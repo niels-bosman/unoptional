@@ -1,0 +1,70 @@
+# How it works
+
+## How it decides
+
+An optional is reported only when all of this holds:
+
+1. Production code supplies it in at least one place. Tests do not count.
+2. No place leaves it out or passes something that can be `undefined`. Here, tests do count. Every project is read in strict mode, so `list[0]` can be `undefined` even if your own settings say otherwise.
+3. No caller can be hidden. See below.
+4. TypeScript accepts all reported optionals as required, tried in memory. A default without a written type cannot be tried that way, and is judged by the first three.
+
+## What it does not report
+
+Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
+
+- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it.
+- **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
+- **Other people's code:** exports of a package without `"private": true`, and names used in files that no tsconfig covers.
+- **Public methods and functions inside objects:** an interface or a base class can call them.
+- **Overloads and function types.**
+
+### Known limits
+
+- `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
+- Values that contradict their type can fool it, for example from a wrong `.d.ts` file.
+- A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
+
+## What `--fix` leaves to you
+
+- **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
+- **Schemas.** Clients outside your repository may leave the value out, and only you can know.
+- **Safety checks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used. [Oxlint finds these](../README.md#use-with-oxlint).
+
+If a file changes during the check, it stops before writing.
+
+`--fix` repeats until nothing is left that it can fix, because one fix can reveal another.
+
+## Accepted findings
+
+`--suppress` writes `unoptional-suppressions.json`. It counts names per file, without line numbers, so it does not change when code moves within a file. After you rename a file, run `--suppress` again.
+
+`--fix` leaves accepted findings as they are, so fixing one new finding never turns into a large change. To work through them, run `npx unoptional --fix --suppress`: it fixes all it can and accepts the rest.
+
+## Choosing what to check
+
+Without arguments it reads every `tsconfig.json` in the folder. You can name one instead: `npx unoptional tsconfig.app.json`. The rest of a monorepo then counts as unknown code, so run it from the root when packages use each other.
+
+For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies, which is why it needs `--runExternalCode`.
+
+## Exit codes
+
+| Code | Meaning                                           |
+| ---- | ------------------------------------------------- |
+| 0    | Nothing new to change                             |
+| 1    | Something to change                               |
+| 2    | The check could not run, and the message says why |
+
+## Speed
+
+It takes a few times as long as a type check. For a large repository, a nightly job may suit better than every commit.
+
+## From code
+
+```ts
+import { findUnnecessaryOptionals } from 'unoptional'
+
+const findings = await findUnnecessaryOptionals({ root: process.cwd() })
+```
+
+TypeScript's API does not run in Bun, so use Node for this.
