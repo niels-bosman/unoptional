@@ -73,6 +73,13 @@ describe('counts every use in a monorepo', () => {
 		}))
 })
 
+test('reads a project that imports JSON', () =>
+	expectMarked({
+		'tsconfig.json': config({ resolveJsonModule: true }),
+		'src/sizes.json': '{ "height": 1 }',
+		'src/main.ts': `import sizes from './sizes.json'\ntype Box = { height?: number } // ← height\nexport const box: Box = { height: sizes.height }`,
+	}))
+
 describe('keeps projects apart when they cannot share one program', () => {
 	const pad = (call: string, mark = '') =>
 		`function pad(text: string, size = 2) { return text.padEnd(size) }${mark}\n${call}`
