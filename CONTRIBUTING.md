@@ -9,6 +9,10 @@ npm run check && npm run lint && npm run self-check
 
 The tests run in Bun, which `npm install` brings along. They start the real command in Node, because TypeScript's API does not run in Bun.
 
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org), such as `fix: follow callers through default exports`. `npm install` sets up a git hook that checks each message, and CI checks them again.
+
 ## A wrong report is the worst bug
 
 A missed optional costs nothing. A wrong one costs trust. When in doubt, the code stays silent, and every reason to stay silent has a test.

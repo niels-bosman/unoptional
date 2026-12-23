@@ -46,6 +46,7 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
 		"prepack": "npm run build",
+		"prepare": "git config core.hooksPath .githooks || true",
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
 		"test": "bun test --concurrent --timeout 60000 --max-concurrency ${JOBS:-8}",
@@ -58,6 +59,8 @@
 	},
 	"devDependencies": {
 		"@chatium/vue-ts-mapper-rs": "^0.2.7",
+		"@commitlint/cli": "^21.3.0",
+		"@commitlint/config-conventional": "^21.3.0",
 		"@sinclair/typebox": "^0.34.52",
 		"@types/bun": "^1.5.0",
 		"@types/node": "^22.20.8",
@@ -71,6 +74,11 @@
 		"valibot": "^1.6.0",
 		"vue": "^3.5.48",
 		"zod": "^4.6.7"
+	},
+	"commitlint": {
+		"extends": [
+			"@commitlint/config-conventional"
+		]
 	},
 	"prettier": {
 		"useTabs": true,
