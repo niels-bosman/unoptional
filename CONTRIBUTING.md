@@ -35,8 +35,25 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 | `evidence/`                  | Plain facts: who calls, who supplies, which types can be trusted        |
 | `verdict.ts`                 | The decision, made from facts alone                                     |
 | `verify.ts`                  | Finding the candidates that TypeScript rejects, in few checks           |
+| `fix.ts`                     | Writing the changes, or nothing at all if a file is not as it was       |
+| `report.ts`                  | The text for people and coding agents                                   |
 
 Two rules keep this simple:
 
 - Only `compiler.ts` and `types.ts` ask TypeScript questions. The rest reads syntax and facts.
 - The ledger in `evidence/ledger.ts` holds plain data, keyed by the place of a declaration. That is why evidence from several projects and threads can be merged.
+
+## Releasing
+
+1. Run `npm version minor` (or `patch`), then `git push --follow-tags`.
+2. Publish a release on GitHub for the new tag.
+
+The [publish workflow](.github/workflows/publish.yml) runs all checks and puts that version on npm. It stores no token: npm trusts the workflow itself.
+
+The very first version is different, because npm can only trust a workflow for a package that exists. Do this once, from your own machine:
+
+```sh
+npm login
+npm publish
+npm trust github unoptional --file publish.yml --repo niels-bosman/unoptional --allow-publish
+```

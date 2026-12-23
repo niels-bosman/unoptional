@@ -1,15 +1,17 @@
 {
 	"name": "unoptional",
 	"version": "0.1.0",
-	"private": true,
-	"description": "Finds optional parameters, props and fields that every caller already supplies.",
+	"description": "Find and fix optional TypeScript parameters, props and fields that every caller already passes.",
 	"keywords": [
 		"typescript",
-		"vue",
-		"react",
-		"lint",
-		"static-analysis",
 		"optional",
+		"optional-parameters",
+		"props",
+		"react",
+		"vue",
+		"static-analysis",
+		"lint",
+		"code-quality",
 		"cli"
 	],
 	"license": "MIT",
@@ -35,11 +37,15 @@
 	"files": [
 		"dist"
 	],
+	"publishConfig": {
+		"access": "public"
+	},
 	"engines": {
 		"node": ">=22.18"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
+		"prepack": "npm run build",
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
 		"test": "bun test --concurrent --timeout 60000 --max-concurrency ${JOBS:-8}",

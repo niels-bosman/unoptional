@@ -13,7 +13,12 @@ describe('the command', () => {
 		const { code, output } = await run(unnecessary)
 
 		expect(output).toBe(
-			'src/main.ts:1:28  parameter `size` can be required: both callers pass it, so the default is never used\n\nFound 1 unnecessary optional.\n',
+			`src/main.ts:1:28  parameter \`size\`: replace the default by \`: number\`, both callers pass it
+
+Found 1 unnecessary optional. Add --fix to make it required.
+To keep one, put \`// unoptional-ignore\` on the line above it.
+A fallback for a required value, such as \`?? 1\`, is never used and can go.
+`,
 		)
 		expect(code).toBe(1)
 	})
@@ -26,7 +31,16 @@ describe('the command', () => {
 		const { output } = await run(unnecessary, ['--json'])
 
 		expect(JSON.parse(output)).toEqual([
-			{ kind: 'parameter', name: 'size', file: 'src/main.ts', line: 1, column: 28, callers: 2, hasDefault: true },
+			{
+				kind: 'parameter',
+				name: 'size',
+				file: 'src/main.ts',
+				line: 1,
+				column: 28,
+				callers: 2,
+				advice: 'replace the default by `: number`',
+				status: 'fixable',
+			},
 		])
 	})
 
@@ -60,6 +74,16 @@ describe('the command', () => {
 			},
 			[],
 			'--runExternalCode',
+		],
+		[
+			'a content mapper that is not installed',
+			{
+				'tsconfig.json': config({}, { contentMappers: [{ package: 'no-such-mapper', extensions: ['.vue'] }] }),
+				'src/App.vue': '<template><i /></template>',
+				'src/main.ts': 'export {}',
+			},
+			['--runExternalCode'],
+			"'no-such-mapper' could not be resolved",
 		],
 	])('exits with 2 and a clear message for %s', async (_, files, args, message) => {
 		const { code, errors } = await run(files, args)

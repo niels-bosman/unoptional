@@ -16,8 +16,12 @@ export type Workspace = {
 	isTest: (file: string) => boolean
 	/** True when the package may be installed by code outside this workspace. */
 	isPublished: (file: string) => boolean
+	/** Without a byte order mark, because TypeScript does not count it in positions. */
 	read: (file: string) => string
 }
+
+/** At the start of a file it only says how the text is stored. */
+export const BYTE_ORDER_MARK = /^\uFEFF/
 
 const listFiles = (root: string) => {
 	try {
@@ -71,6 +75,6 @@ export const openWorkspace = (folder: string): Workspace => {
 		packageNames: new Set([...manifests.values()].flatMap(({ name }) => (typeof name === 'string' ? [name] : []))),
 		isTest: file => TEST.test(relative(root, file)),
 		isPublished: file => isPublishedFolder(dirname(file)),
-		read: file => readFileSync(file, 'utf8'),
+		read: file => readFileSync(file, 'utf8').replace(BYTE_ORDER_MARK, ''),
 	}
 }

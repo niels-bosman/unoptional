@@ -11,6 +11,11 @@ describe('stays silent when TypeScript would reject the change', () => {
 			`const pad = (text?: string, size?: number) => [text, size]\npad(undefined, 1)`,
 		],
 		[
+			'because an optional parameter that stays comes before a default without a type',
+			`const pad = (text: string, size = 2) => [text, size] // ← size\npad('a', 1)`,
+			`const pad = (text?: string, size = 2) => [text, size]\npad(undefined, 1)`,
+		],
+		[
 			'because the type includes undefined and the default removes it',
 			`const pad = (text: string, size: number = 2) => text.padEnd(size + 1) // ← size\npad('a', 1)`,
 			`const pad = (text: string, size: number | undefined = 2) => text.padEnd(size + 1)\npad('a', 1)`,

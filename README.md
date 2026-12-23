@@ -1,51 +1,101 @@
-# unoptional
+<p align="center">
+  <img src=".github/assets/logo.svg" width="120" height="120" alt="">
+</p>
 
-Finds optional parameters, props and fields that every caller already supplies.
+<h1 align="center">unoptional</h1>
 
-```ts
-type Options = { width: number; height?: number }
+<p align="center">
+  Find and fix optional TypeScript parameters, props and fields<br>that every caller already passes.
+</p>
 
-const area = ({ width, height = 1 }: Options) => width * height
+<p align="center">
+  <a href="https://www.npmjs.com/package/unoptional"><img src="https://img.shields.io/npm/v/unoptional?color=3672e0" alt="npm version"></a>
+  <a href="https://github.com/niels-bosman/unoptional/actions/workflows/ci.yml"><img src="https://github.com/niels-bosman/unoptional/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3672e0" alt="MIT license"></a>
+</p>
 
-area({ width: 2, height: 3 })
-area({ width: 4, height: 5 })
+<pre align="center">npx <b>unoptional</b></pre>
+
+A `?` that nobody uses hides mistakes: the next caller can forget the value, and TypeScript says nothing. unoptional looks at every caller, finds the optionals that are never left out, and makes them required.
+
+```diff
+- type Options = { currency?: string }
++ type Options = { currency: string }
+
+- const formatPrice = (amount: number, { currency }: Options, digits = 2) => …
++ const formatPrice = (amount: number, { currency }: Options, digits: number) => …
+
+  formatPrice(10, { currency: 'USD' }, 0)
+  formatPrice(25, { currency: 'GBP' }, 2)
 ```
 
-```
-src/area.ts:1:33  field `height` can be required: both places pass it
+## Features
 
-Found 1 unnecessary optional.
-```
-
-Nobody leaves out `height`, so the `?` and the default only hide mistakes. Make it required, and TypeScript warns the next caller who forgets it.
-
-It checks function, constructor and private method parameters, React and Vue props, and the fields of interfaces and type aliases. With `--schemas` it also checks TypeBox, Zod and Valibot properties.
+- **Fixes what it finds.** `--fix` edits your files, and repeats until nothing is left that it can fix.
+- **Checked by TypeScript.** Changes are first tried in memory. What would not compile is not reported.
+- **Quiet when unsure.** If a caller could be hidden, it says nothing. [See what it skips](#what-it-does-not-report).
+- **React and Vue props**, functions, constructors, private methods, interfaces and type aliases.
+- **TypeBox, Zod and Valibot** schemas, with `--schemas`.
+- **Monorepos.** It reads every `tsconfig.json` and follows calls between packages.
+- **Clear output** for people and coding agents: the place, the change and the reason on one line.
 
 ## Usage
 
-The package is not on npm yet. From a clone:
-
 ```sh
-npm install && npm run build && npm link
-cd ../your-project && unoptional
+npm install --save-dev unoptional
+
+npx unoptional          # report
+npx unoptional --fix    # report and fix
+```
+
+```
+src/price.ts:1:18  field `currency`: remove the `?`, both places pass it
+src/price.ts:3:61  parameter `digits`: replace the default by `: number`, both callers pass it
+
+Found 2 unnecessary optionals. Add --fix to make them required.
+To keep one, put `// unoptional-ignore` on the line above it.
+A fallback for a required value, such as `?? 1`, is never used and can go.
 ```
 
 It needs Node 22.18 or newer. Your project can use any version of TypeScript, because unoptional brings its own.
 
+### Options
+
 ```
 unoptional [tsconfig.json …] [options]
-
-  --schemas            Also check optional properties of TypeBox, Zod and Valibot schemas
-  --runExternalCode    Let content mappers from your dependencies run (needed for Vue)
-  --compiler <name>    typescript (default) or tsrs
-  --json               Print the findings as JSON
 ```
 
-It exits with 0 when it finds nothing, 1 when it finds something, and 2 when it cannot run.
+| Option              | What it does                                                            |
+| ------------------- | ----------------------------------------------------------------------- |
+| `--fix`             | Makes the findings required in your files, where that is safe           |
+| `--schemas`         | Also checks optional properties of TypeBox, Zod and Valibot schemas     |
+| `--runExternalCode` | Lets content mappers from your dependencies run, [needed for Vue](#vue) |
+| `--compiler tsrs`   | Uses the Rust port of TypeScript, which is [faster](#speed)             |
+| `--json`            | Prints the findings as JSON                                             |
+
+| Exit code | Meaning                                           |
+| --------- | ------------------------------------------------- |
+| 0         | Nothing left to change                            |
+| 1         | Something to change                               |
+| 2         | The check could not run, and the message says why |
 
 Without arguments it reads every `tsconfig.json` in the folder. If you name one, the rest of a monorepo counts as unknown code, so run it from the root when packages use each other.
 
-To keep an optional, put `unoptional-ignore` in a comment on the same line or the line above.
+### What `--fix` leaves to you
+
+- **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
+- **Schemas.** Clients outside your repository may leave the value out, and only you can know.
+- **Fallbacks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used.
+
+If a file changes during the check, it stops before writing.
+
+### In CI
+
+```yaml
+- run: npx unoptional
+```
+
+It takes a few times as long as a type check, so a nightly job may suit a large repository better than every commit.
 
 ### Vue
 
@@ -59,9 +109,9 @@ TypeScript 7 reads `.vue` files through a content mapper. Add one to your `tscon
 
 ### Speed
 
-Expect a few times as long as a type check. A small app takes about a second. A large monorepo is spread over several threads, and can take a minute or more.
+A small app takes about a second. A large monorepo is spread over several threads, and can take a minute or more. `--fix` checks again after each round of changes, so it takes at least twice as long.
 
-`--compiler tsrs` uses the Rust port of the compiler. It gives the same findings in less time, about a third less in our measurements. Install `tsrs` in your project for that.
+`--compiler tsrs` gives the same findings in about a third less time in our measurements. Install `tsrs` in your project for that.
 
 ### From code
 
@@ -80,7 +130,7 @@ An optional is reported only when all of this holds:
 1. Production code supplies it in at least one place. Tests do not count.
 2. No place leaves it out or passes something that can be `undefined`. Here, tests do count. Every project is read in strict mode, so `list[0]` can be `undefined` even if your own settings say otherwise.
 3. No caller can be hidden. See below.
-4. TypeScript accepts all reported optionals as required, tried in memory. Your files are never changed.
+4. TypeScript accepts all reported optionals as required, tried in memory. A default without a written type cannot be tried that way, and is judged by the first three.
 
 ## What it does not report
 
@@ -100,7 +150,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Found a wrong report? That is the worst kind of bug here, so please [open an issue](https://github.com/niels-bosman/unoptional/issues). [CONTRIBUTING.md](CONTRIBUTING.md) explains the tests and the code.
 
 ## License
 

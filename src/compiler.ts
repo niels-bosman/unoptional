@@ -159,6 +159,15 @@ const openProject = ({ api, root, read, runExternalCode }: Session, config: stri
 		)
 	}
 
+	// Without its content mapper, a project loses files silently.
+	const broken = program.getConfigFileParsingDiagnostics().find(({ text }) => text.includes('content mapper'))
+
+	if (runExternalCode && broken) {
+		snapshot.dispose()
+
+		throw new UsageError(`${relative(root, config)}: ${broken.text}`)
+	}
+
 	return {
 		types,
 		/** Files of the workspace in this program, without declaration files. */
