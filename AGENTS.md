@@ -13,3 +13,5 @@ A folder in `src` is one module, and its `index.ts` is the only way in. See [the
 Lint messages tell you how to fix the code. Never turn a rule off to get past one.
 
 Commits follow Conventional Commits. The reason for a change goes there, because the code has no comments.
+
+Merging the release pull request puts a version on npm, which cannot be undone. Do that only when a person asks for that release. Never change the version or `CHANGELOG.md` by hand, and never run `npm publish`.

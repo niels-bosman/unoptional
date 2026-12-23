@@ -56,15 +56,8 @@ Only the options in `src/index.ts` may be optional, because they are for people 
 
 ## Releasing
 
-1. Run `npm version minor` (or `patch`), then `git push --follow-tags`.
-2. Publish a release on GitHub for the new tag.
+Merge the pull request named `chore(main): release …`. That is all.
 
-The [publish workflow](.github/workflows/publish.yml) runs all checks and puts that version on npm. It stores no token: npm trusts the workflow itself.
+[release-please](https://github.com/googleapis/release-please) keeps that pull request up to date after every push to `main`. The commit messages decide the version and fill `CHANGELOG.md`: `fix` and `perf` raise the last number, `feat` and breaking changes the middle one. After 1.0.0, a breaking change raises the first.
 
-The very first version is different, because npm can only trust a workflow for a package that exists. Do this once, from your own machine:
-
-```sh
-npm login
-npm publish
-npm trust github unoptional --file publish.yml --repo niels-bosman/unoptional --allow-publish
-```
+After the merge, the [release workflow](.github/workflows/publish.yml) runs all checks and puts the version on npm. It stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version.

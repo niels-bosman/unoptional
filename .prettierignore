@@ -2,3 +2,5 @@ dist
 package-lock.json
 test/open-source/.cache
 test/codebases
+.release-please-manifest.json
+CHANGELOG.md
