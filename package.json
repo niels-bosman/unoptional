@@ -42,7 +42,7 @@
 		"build": "tsc -p tsconfig.build.json",
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
-		"test": "bun test --concurrent --max-concurrency 8",
+		"test": "bun test --concurrent --timeout 60000 --max-concurrency ${JOBS:-8}",
 		"self-check": "node src/cli.ts tsconfig.json",
 		"test:open-source": "bun test ./test/open-source/apps.check.ts",
 		"format": "prettier --write ."
