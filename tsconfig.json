@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"target": "es2024",
+		"lib": ["es2024", "esnext.disposable"],
+		"module": "nodenext",
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"erasableSyntaxOnly": true,
+		"verbatimModuleSyntax": true,
+		"allowImportingTsExtensions": true,
+		"skipLibCheck": true,
+		"types": ["node", "bun"],
+		"noEmit": true
+	},
+	"include": ["src", "test"],
+	"exclude": ["test/codebases", "test/open-source/.cache"]
+}

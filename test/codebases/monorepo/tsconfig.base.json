@@ -1,0 +1,15 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"target": "esnext",
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"skipLibCheck": true,
+		"types": [],
+		"lib": ["esnext", "dom"],
+		"composite": true,
+		"noEmit": false,
+		"emitDeclarationOnly": true,
+		"paths": { "@garden/*": ["./packages/*/src/index.ts"] }
+	}
+}

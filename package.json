@@ -1,0 +1,79 @@
+{
+	"name": "unoptional",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Finds optional parameters, props and fields that every caller already supplies.",
+	"keywords": [
+		"typescript",
+		"vue",
+		"react",
+		"lint",
+		"static-analysis",
+		"optional",
+		"cli"
+	],
+	"license": "MIT",
+	"author": "Niels Bosman <nielsbosman@mail.com>",
+	"homepage": "https://github.com/niels-bosman/unoptional#readme",
+	"bugs": {
+		"url": "https://github.com/niels-bosman/unoptional/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/niels-bosman/unoptional.git"
+	},
+	"type": "module",
+	"bin": {
+		"unoptional": "./dist/cli.js"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"engines": {
+		"node": ">=22.18"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"check": "tsc",
+		"lint": "oxlint --deny-warnings && prettier --check .",
+		"test": "bun test --concurrent --max-concurrency 8",
+		"self-check": "node src/cli.ts tsconfig.json",
+		"test:open-source": "bun test ./test/open-source/apps.check.ts",
+		"format": "prettier --write ."
+	},
+	"dependencies": {
+		"typescript": "~7.1.2"
+	},
+	"devDependencies": {
+		"@chatium/vue-ts-mapper-rs": "^0.2.7",
+		"@sinclair/typebox": "^0.34.52",
+		"@types/bun": "^1.5.0",
+		"@types/node": "^22.20.8",
+		"@types/react": "^19.3.4",
+		"@vue/content-mapper": "^4.0.0-alpha.0",
+		"bun": "^1.5.0",
+		"oxlint": "^1.99.0",
+		"prettier": "^3.10.3",
+		"react": "^19.3.1",
+		"tsrs": "^7.1.0",
+		"valibot": "^1.6.0",
+		"vue": "^3.5.48",
+		"zod": "^4.6.7"
+	},
+	"prettier": {
+		"useTabs": true,
+		"semi": false,
+		"singleQuote": true,
+		"printWidth": 120,
+		"arrowParens": "avoid"
+	},
+	"allowScripts": {
+		"bun": true
+	}
+}

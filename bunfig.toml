@@ -1,0 +1,2 @@
+[test]
+pathIgnorePatterns = ["test/codebases/**", "test/open-source/.cache/**"]
