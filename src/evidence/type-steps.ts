@@ -15,7 +15,7 @@ import {
 	type HeritageClause,
 } from 'typescript/ast'
 import { isMadeByMapper } from '../syntax.ts'
-import { vueComponentKey } from './declarations.ts'
+import { componentKey } from './index-of-names.ts'
 import { argumentOf, CHECKED, FURTHER_OUT, lastNameOf, OTHER, UNCHECKED, type Context, type Step } from './step.ts'
 
 const GENERICS_THAT_ONLY_HOLD_VALUES = new Set(
@@ -55,7 +55,7 @@ const stepOutOfHeritage = (parent: HeritageClause): Step => {
 
 export const stepOutOfType = (parent: Node, child: Node, context: Context): Step => {
 	if (isInterfaceDeclaration(parent) || isTypeAliasDeclaration(parent)) {
-		return isMadeByMapper(parent.name.text) ? argumentOf(vueComponentKey(context.file)) : CHECKED
+		return isMadeByMapper(parent.name.text) ? argumentOf(componentKey(context.file.fileName)) : CHECKED
 	}
 
 	if (isTypeReferenceNode(parent) || isImportTypeNode(parent) || isExpressionWithTypeArguments(parent)) {

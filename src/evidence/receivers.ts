@@ -8,6 +8,7 @@ import {
 	isIdentifier,
 	isImportTypeNode,
 	isMethodDeclaration,
+	isModuleBlock,
 	isNewExpression,
 	isPrivateIdentifier,
 	isPropertyAssignment,
@@ -26,13 +27,14 @@ import {
 	type VariableDeclaration,
 } from 'typescript/ast'
 import { calleeName, hasModifier, isDecorated, keyOf, nameOf, textOf, walk, type FunctionNode } from '../syntax.ts'
-import type { Receiver } from './ledger.ts'
+import type { Receiver } from './index-of-names.ts'
 
 export type DeclaredReceiver = {
 	receiver: Receiver
 	declarations: string[]
 	isExported: boolean
 	isLeaked: boolean
+	isMember: boolean
 }
 
 type Host = { name: string; declarations: Node[]; statements: Node[]; isTraceable: boolean; isLeaked: boolean }
@@ -149,6 +151,8 @@ const hostOf = (fn: FunctionNode): Host => {
 	return isMethodDeclaration(fn) || isSetAccessorDeclaration(fn) ? hostOfMethod(fn) : hostOfValue(fn)
 }
 
+const isInNamespace = ({ parent }: Node) => isModuleBlock(parent)
+
 const startsWithThis = ({ parameters: [first] }: FunctionNode) => Boolean(first) && textOf(first?.name) === 'this'
 
 export const receiverOf = (fn: FunctionNode, file: SourceFile): DeclaredReceiver => {
@@ -166,6 +170,7 @@ export const receiverOf = (fn: FunctionNode, file: SourceFile): DeclaredReceiver
 		declarations: declarations.map(keyOf),
 		isExported: statements.some(statement => hasModifier(statement, SyntaxKind.ExportKeyword)),
 		isLeaked: isLeaked || hasDecorator,
+		isMember: isMethodDeclaration(fn) || isSetAccessorDeclaration(fn) || statements.some(isInNamespace),
 	}
 }
 

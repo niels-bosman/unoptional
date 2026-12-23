@@ -1,25 +1,13 @@
-import { ObjectFlags, TypeFlags, type Checker, type Signature, type Symbol, type Type } from 'typescript/sync'
+import { TypeFlags, type Checker, type Signature, type Symbol, type Type } from 'typescript/sync'
 import { listOf, memoize } from '../collections.ts'
+import type { Ask } from './ask.ts'
+import { createLoaders, SEARCH_DEPTH } from './type-loaders.ts'
+import { createTypeParts, isAny, isComponent, namesOf, partsOf } from './type-parts.ts'
 
 const NEVER_PRESENT = TypeFlags.Any | TypeFlags.Unknown | TypeFlags.Undefined | TypeFlags.Void | TypeFlags.Never
 const GENERIC = TypeFlags.TypeParameter | TypeFlags.IndexedAccess | TypeFlags.Conditional | TypeFlags.Substitution
-const PLAIN_OBJECT = ObjectFlags.Anonymous | ObjectFlags.ObjectLiteral
-const SEARCH_DEPTH = 4
-const COMPONENT = /^(?:Define\w*Component|ComponentPublicInstance|FunctionComponent|\w+ExoticComponent)$/
 
 export type Types = ReturnType<typeof createTypes>
-
-const partsOf = (type: Type): readonly Type[] =>
-	type.isUnionType() || type.isIntersectionType() ? type.getTypes() : []
-
-const namesOf = (type: Type) => [type.getAliasSymbol(), type.getSymbol()].flatMap(listOf)
-
-const isAny = (type: Type) => (type.flags & TypeFlags.Any) !== 0
-
-const plainPropertiesOf = (type: Type): readonly Symbol[] =>
-	type.isObjectType() && (type.objectFlags & PLAIN_OBJECT) !== 0 && type.getCallSignatures().length === 0
-		? type.getProperties()
-		: []
 
 const signaturesOf = (type: Type): Signature[] => [
 	...(type.isObjectType() ? type.getCallSignatures() : []),
@@ -73,13 +61,11 @@ const createPresence = (checker: Checker) => {
 	return isPresent
 }
 
-export const createTypes = (checker: Checker) => {
+export const createTypes = (ask: Ask, checker: Checker) => {
 	const unchecked = new Map<number, boolean>()
-
-	const argumentsOf = (type: Type): readonly Type[] => [
-		...(type.isTypeReference() ? checker.getTypeArguments(type) : []),
-		...type.getAliasTypeArguments(),
-	]
+	const parts = createTypeParts(ask, checker)
+	const { argumentsOf, propertyTypesOf } = parts
+	const loaders = createLoaders(ask, parts)
 
 	const hidesAny = (type: Type, depth: number): boolean => {
 		if (isAny(type) || depth === 0) {
@@ -92,13 +78,12 @@ export const createTypes = (checker: Checker) => {
 		}
 		unchecked.set(type.id, false)
 
-		if (namesOf(type).some(({ name }) => COMPONENT.test(name))) {
+		if (isComponent(type)) {
 			return false
 		}
-		const properties = plainPropertiesOf(type)
 		const answer =
 			[...partsOf(type), ...argumentsOf(type)].some(part => hidesAny(part, depth - 1)) ||
-			(properties.length > 0 && checker.getTypeOfSymbol(properties).some(part => hidesAny(part, depth - 1)))
+			propertyTypesOf(type).some(part => hidesAny(part, depth - 1))
 
 		unchecked.set(type.id, answer)
 
@@ -121,6 +106,7 @@ export const createTypes = (checker: Checker) => {
 			type => type.getProperties().map(({ name }) => name),
 		),
 		signaturesOf,
+		...loaders,
 		symbolsIn: (type: Type) => symbolsWithin(type, SEARCH_DEPTH),
 		withoutNullOrPromise,
 	}

@@ -1,5 +1,3 @@
-import type { Listing } from '../compiler/index.ts'
-
 export type Share = { config: string; files: string[] }
 
 const FILES_PER_SHARE = 800
@@ -9,7 +7,7 @@ const chunksOf = (files: string[]) =>
 		files.slice(at * FILES_PER_SHARE, (at + 1) * FILES_PER_SHARE),
 	)
 
-export const divide = (listings: Listing[], claimed: Iterable<string>): Share[] => {
+export const divide = (listings: Share[], claimed: Iterable<string>): Share[] => {
 	const taken = new Set(claimed)
 
 	return listings.flatMap(({ config, files }) => {

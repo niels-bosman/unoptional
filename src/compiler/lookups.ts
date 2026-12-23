@@ -17,7 +17,7 @@ export type Lookups = ReturnType<typeof createLookups>
 
 export const createLookups = (api: API, { checker, program }: Project) => {
 	const ask = createAsk(api)
-	const types = createTypes(checker)
+	const types = createTypes(ask, checker)
 	const { definitionsOf, definitionsOfSymbol } = createSymbols(ask, checker)
 
 	return {

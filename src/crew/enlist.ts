@@ -21,19 +21,19 @@ const membersFor = (shares: Share[]) => {
 	return Math.min(MAX_MEMBERS, cores, shares.length, Math.ceil(cost / FILES_WORTH_A_MEMBER))
 }
 
-const listShares = (compiler: Compiler, root: string, configs: string[]) => {
+const listPrograms = (compiler: Compiler, root: string, configs: string[]) => {
 	const missing = configs.filter(config => !existsSync(config)).map(config => relative(root, config))
 
 	if (missing.length > 0) {
 		throw new UsageError(`${missing.join(', ')} does not exist.`)
 	}
-	const listings = compiler.list(configs)
+	const programs = compiler.list(configs)
 
-	if (listings.length === 0) {
+	if (programs.length === 0) {
 		throw new UsageError(`No tsconfig.json with files found in ${root}.`)
 	}
 
-	return divide(listings, [])
+	return programs
 }
 
 export const enlist = async (
@@ -45,16 +45,20 @@ export const enlist = async (
 	const compiler = await openCompiler(settings.compiler, { root, read, runExternalCode: settings.runExternalCode })
 
 	try {
-		const shares = listShares(compiler, root, configs)
+		const programs = listPrograms(compiler, root, configs)
+		const shares = divide(programs, [])
 		const count = membersFor(shares)
 		const maxOpenFiles = totalmem() / 2 / count / MEMORY_PER_FILE[settings.compiler]
 
 		if (count === 1) {
-			return { members: [createMember(compiler, workspace, maxOpenFiles)], shares }
+			return { members: [createMember(compiler, workspace, { maxOpenFiles, programs })], shares }
 		}
 		compiler.close()
 
-		return { members: Array.from({ length: count }, () => startThread({ ...settings, maxOpenFiles, root })), shares }
+		return {
+			members: Array.from({ length: count }, () => startThread({ ...settings, maxOpenFiles, programs, root })),
+			shares,
+		}
 	} catch (error) {
 		compiler.close()
 		throw error

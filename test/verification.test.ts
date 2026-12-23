@@ -43,3 +43,9 @@ test('makes two candidates required together when one depends on the other', () 
 	expectMarked({
 		'src/main.ts': `type Outer = { size?: number } // ← size\ntype Inner = { size?: number } // ← size\nconst inner = (options: Inner) => options.size\nconst outer = (options: Outer) => inner(options)\nouter({ size: 1 })\ninner({ size: 2 })\nexport {}`,
 	}))
+
+test('drops one of two changes that only break the code together', () =>
+	expectMarked({
+		'src/types.ts': `export type Box = { width?: number } // ← width\nexport type Crate = { height?: number }\nexport type Lid = { depth?: number } // ← depth\nexport const box: Box = { width: 1 }\nexport const crate: Crate = { height: 1 }\nexport const lid: Lid = { depth: 1 }`,
+		'src/use.ts': `import type { Box, Crate } from './types'\nexport const one: {} extends Box | Crate ? 1 : 2 = 1`,
+	}))

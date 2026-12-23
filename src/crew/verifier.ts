@@ -1,16 +1,58 @@
 import type { Diagnostic } from 'typescript/sync'
 import type { Project } from '../compiler/index.ts'
 import type { Candidate } from '../evidence/index.ts'
+import { wordsIn } from '../syntax.ts'
 import { blame } from './blame.ts'
 
 const identityOf = ({ code, fileName, pos }: Diagnostic) => `${fileName}:${pos}:${code}`
 
-const filesWith = (errors: readonly Diagnostic[]) => [...new Set(errors.map(({ fileName = '' }) => fileName))]
+const TYPE_IS_TOO_DEEP = 2589
+
+const isTooDeep = ({ code }: Diagnostic) => code === TYPE_IS_TOO_DEEP
+
+const filesWith = (errors: readonly Diagnostic[]) => errors.map(({ fileName = '' }) => fileName)
+
+const filesToSearch = (errors: readonly Diagnostic[], candidates: Candidate[], files: string[]) => {
+	const edited = new Set(errors.some(isTooDeep) ? candidates.map(({ file }) => file) : [])
+
+	return [...new Set([...filesWith(errors), ...files.filter(file => edited.has(file))])]
+}
+
+const without = (candidates: Candidate[], left: ReadonlySet<Candidate>) =>
+	candidates.filter(candidate => !left.has(candidate))
+
+const split = (candidates: Candidate[], isLikely: (candidate: Candidate) => boolean) => {
+	const { likely = [], unlikely = [] } = Object.groupBy(candidates, candidate =>
+		isLikely(candidate) ? 'likely' : 'unlikely',
+	)
+	const middle = Math.ceil(candidates.length / 2)
+
+	return likely.length > 0 && unlikely.length > 0
+		? ([likely, unlikely] as const)
+		: ([candidates.slice(0, middle), candidates.slice(middle)] as const)
+}
+
+type Inquiry = { errors: Diagnostic[]; suspects: Candidate[]; trusted: Candidate[] }
 
 export type KnownErrors = Map<string, Set<string>>
 
-export const createVerifier = (project: Project, errorsBefore: KnownErrors) => {
-	const present = new Set(project.fileNames)
+export type Scene = {
+	project: Project
+	files: string[]
+	errorsBefore: KnownErrors
+	read: (file: string) => string
+}
+
+export const createFindBreaking = ({ errorsBefore, files, project, read }: Scene) => {
+	const loaded = new Set(project.fileNames)
+	const present = files.filter(file => loaded.has(file))
+
+	const mentionedIn = (errors: Diagnostic[]) => {
+		const broken = new Set(filesWith(errors))
+		const words = new Set([...broken].flatMap(file => [...wordsIn(read(file))]))
+
+		return ({ file, name }: Candidate) => broken.has(file) || words.has(name)
+	}
 
 	const isNew = (error: Diagnostic) => {
 		const { fileName = '' } = error
@@ -24,34 +66,36 @@ export const createVerifier = (project: Project, errorsBefore: KnownErrors) => {
 	const newErrors = (candidates: Candidate[], files: string[]) =>
 		candidates.length === 0
 			? []
-			: project.withBlanks(
-					candidates.flatMap(({ blanks }) => blanks),
-					edited => edited.errorsIn(files).filter(isNew),
-				)
+			: project
+					.errorsWithout(
+						candidates.flatMap(({ blanks }) => blanks),
+						files,
+					)
+					.filter(isNew)
 
-	const search = (candidates: Candidate[], files: string[], errors: Diagnostic[]): Candidate[] => {
-		if (errors.length === 0 || candidates.length === 1) {
-			return errors.length === 0 ? [] : candidates
+	const search = ({ errors, suspects, trusted }: Inquiry): Candidate[] => {
+		if (errors.length === 0 || suspects.length < 2) {
+			return errors.length === 0 ? [] : suspects
 		}
-		const blamed = new Set(errors.flatMap(error => blame(error, candidates)))
-		const searchIn = (rest: Candidate[]) => search(rest, files, newErrors(rest, files))
+		const files = filesToSearch(errors, [...trusted, ...suspects], present)
+
+		const check = (next: Candidate[], known: Candidate[]) =>
+			search({ errors: newErrors([...known, ...next], files), suspects: next, trusted: known })
+
+		const blamed = new Set(errors.flatMap(error => blame(error, suspects)))
 
 		if (blamed.size > 0) {
-			return [...blamed, ...searchIn(candidates.filter(candidate => !blamed.has(candidate)))]
+			return [...blamed, ...check(without(suspects, blamed), trusted)]
 		}
-		const middle = Math.ceil(candidates.length / 2)
+		const [first, second] = split(suspects, mentionedIn(errors))
+		const breaking = check(first, trusted)
+		const known = [...trusted, ...without(first, new Set(breaking))]
 
-		return [...searchIn(candidates.slice(0, middle)), ...searchIn(candidates.slice(middle))]
+		return breaking.length === 0
+			? search({ errors, suspects: second, trusted: known })
+			: [...breaking, ...check(second, known)]
 	}
 
-	return {
-		findBreaking: (candidates: Candidate[], files: string[]) => {
-			const errors = newErrors(
-				candidates,
-				files.filter(file => present.has(file)),
-			)
-
-			return search(candidates, filesWith(errors), errors).map(({ key }) => key)
-		},
-	}
+	return (candidates: Candidate[]) =>
+		search({ errors: newErrors(candidates, present), suspects: candidates, trusted: [] }).map(({ key }) => key)
 }

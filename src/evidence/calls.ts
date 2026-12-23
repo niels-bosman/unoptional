@@ -8,34 +8,21 @@ import {
 } from 'typescript/ast'
 import { listOf, relate } from '../collections.ts'
 import type { Project } from '../compiler/index.ts'
-import { ancestorsOf, isHandwritten, isInSource, keyOf, layersOf, originalStart } from '../syntax.ts'
+import { ancestorsOf, isHandwritten, keyOf, layersOf } from '../syntax.ts'
 import type { ParameterCandidate } from './candidates.ts'
-import { isVueComponent, receiversAmong, recordReceiver } from './declarations.ts'
-import type { Ledger, Receiver } from './ledger.ts'
-import { inProduction, type Name, type Survey } from './survey.ts'
-import { countsEveryMention, hasTemplate, templateOf, type Template } from './templates.ts'
-import { useOf, type Use } from './uses.ts'
+import { componentKey, receiversOf, targetOf, type Index, type Receiver } from './index-of-names.ts'
+import type { Ledger, Records } from './ledger.ts'
+import { inProduction, type Survey } from './survey.ts'
+import { countsEveryMention, hasTemplate } from './templates.ts'
+import { usesIn, type Found } from './found-uses.ts'
 
-type Found = { name: Name; survey: Survey; template: Template; start: number; use: Use }
 type Reached = Found & { receiver: Receiver }
 type Value = { receiver: Receiver; node: Expression }
 type Argument = { candidate: ParameterCandidate; site: string; value: Expression; isEvidence: boolean }
 
-const usesIn = (survey: Survey, receiverNames: ReadonlySet<string>): Found[] => {
-	const template = templateOf(survey.file)
-
-	return [...survey.names]
-		.filter(([text]) => receiverNames.has(text))
-		.flatMap(([, names]) => names)
-		.map(name => ({ name, start: originalStart(name, survey.file) }))
-		.filter(({ start }) => isInSource(start))
-		.map(({ name, start }) => ({ name, survey, template, start, use: useOf(name, start, template) }))
-		.filter(({ use }) => use.kind !== 'mention' || hasTemplate(template))
-}
-
 const siteOfUse = ({ start, survey }: Found) => `${survey.file.fileName}:${start}`
 
-const parametersByReceiver = ({ candidates }: Ledger) =>
+const parametersByReceiver = ({ candidates }: Index) =>
 	Map.groupBy(
 		[...candidates.values()].filter(candidate => candidate.kind === 'parameter'),
 		({ receiver }) => receiver,
@@ -76,7 +63,7 @@ const recordCall = (
 const recordMarkup = ({ receiver, ...found }: Reached, { marks, relations }: Ledger) => {
 	relate(relations.usesByReceiver, receiver.key, siteOfUse(found))
 
-	if (!isVueComponent(receiver)) {
+	if (receiver.key !== componentKey(receiver.file)) {
 		marks.passedAroundReceivers.add(receiver.key)
 	}
 }
@@ -113,8 +100,6 @@ const recordCallbacks = (surveys: Survey[], ledger: Ledger): Value[] =>
 			.filter(({ node }) => isHandwritten(node, file))
 			.flatMap(({ declared, node }) => {
 				const { receiver } = declared
-
-				recordReceiver(ledger, declared)
 
 				if (receiver.name === '') {
 					relate(ledger.relations.usesByReceiver, receiver.key, keyOf(node))
@@ -160,12 +145,14 @@ const recordArguments = (project: Project, given: Argument[], { marks, relations
 	}
 }
 
-export const recordCalls = (project: Project, surveys: Survey[], ledger: Ledger) => {
-	const parameters = parametersByReceiver(ledger)
-	const found = surveys.flatMap(survey => usesIn(survey, ledger.marks.receiverNames))
+export const recordCalls = (project: Project, surveys: Survey[], { index, ledger }: Records) => {
+	const parameters = parametersByReceiver(index)
+	const found = surveys.flatMap(survey => usesIn(survey, index))
 	const reached = project
 		.definitionsOf(found, ({ name }) => name)
-		.flatMap(([use, definitions]) => receiversAmong(ledger, definitions).map(receiver => ({ ...use, receiver })))
+		.flatMap(([use, definitions]) =>
+			receiversOf(index, definitions.map(targetOf)).map(receiver => ({ ...use, receiver })),
+		)
 	const given: Argument[] = []
 	const values: Value[] = []
 

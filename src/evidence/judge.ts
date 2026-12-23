@@ -2,7 +2,8 @@ import { addAll, relatedTo } from '../collections.ts'
 import { fileOfKey, wordsIn } from '../syntax.ts'
 import type { Workspace } from '../workspace.ts'
 import type { Candidate, ParameterCandidate } from './candidates.ts'
-import { mergeLedgers, type Ledger, type Receiver } from './ledger.ts'
+import type { Receiver } from './index-of-names.ts'
+import { mergeLedgers, type Evidence, type Records } from './ledger.ts'
 
 export type Judgement = {
 	candidate: Candidate
@@ -12,7 +13,7 @@ export type Judgement = {
 }
 
 type Settings = { schemas: boolean }
-type Case = { ledger: Ledger; workspace: Workspace }
+type Case = Records & { workspace: Workspace }
 
 const IGNORE = 'unoptional-ignore'
 
@@ -36,11 +37,12 @@ const followAll = (starts: Iterable<string>, next: (from: string) => Iterable<st
 	return reached
 }
 
-const createReach = ({ ledger, workspace }: Case) => {
-	const { marks, receivers, relations } = ledger
+const createReach = ({ index, ledger, workspace }: Case) => {
+	const { marks, relations } = ledger
+	const { receivers, receiversByDeclaration } = index
 	const exposed = followAll(marks.openModules, file => relatedTo(relations.reexportsByFile, file))
 	const exposedReceivers = new Set(
-		[...relations.receiversByDeclaration]
+		[...receiversByDeclaration]
 			.filter(([declaration]) => exposed.has(declaration))
 			.flatMap(([, declared]) => [...declared]),
 	)
@@ -82,8 +84,12 @@ const distrustedTypes = ({ ledger, workspace }: Case, { canReceiveUnseen }: Reac
 	)
 }
 
-const reasonsForParameter = ({ ledger }: Case, { isReachable }: Reach, { receiver: key }: ParameterCandidate) => {
-	const receiver = ledger.receivers.get(key)
+const reasonsForParameter = (
+	{ index, ledger }: Case,
+	{ isReachable }: Reach,
+	{ receiver: key }: ParameterCandidate,
+) => {
+	const receiver = index.receivers.get(key)
 
 	if (!receiver) {
 		return ['its function is unknown']
@@ -146,14 +152,14 @@ const byPlace = (a: Candidate, b: Candidate) => {
 	return a.file < b.file ? -1 : 1
 }
 
-export const judge = (ledgers: Ledger[], workspace: Workspace, settings: Settings): Judgement[] => {
+export const judge = ({ index, ledgers }: Evidence, workspace: Workspace, settings: Settings): Judgement[] => {
 	const ledger = mergeLedgers(ledgers)
 	const { markupSuppliersByCandidate, suppliersByCandidate } = ledger.relations
 
-	recordNamesOutsideProjects({ ledger, workspace })
-	const reasonsToKeep = createReasons({ ledger, workspace }, settings)
+	recordNamesOutsideProjects({ index, ledger, workspace })
+	const reasonsToKeep = createReasons({ index, ledger, workspace }, settings)
 
-	return [...ledger.candidates.values()].toSorted(byPlace).map(candidate => {
+	return [...index.candidates.values()].toSorted(byPlace).map(candidate => {
 		const callers = relatedTo(suppliersByCandidate, candidate.key).size
 
 		return {

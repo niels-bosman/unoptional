@@ -1,13 +1,15 @@
 import { basename, dirname, join, relative } from 'node:path'
-import type { API, Snapshot } from 'typescript/sync'
+import type { API, Diagnostic, Snapshot } from 'typescript/sync'
 import { UsageError } from '../errors.ts'
+import { createDraft, type Edit } from './draft.ts'
 import { createLookups, type Lookups } from './lookups.ts'
-
-export type Edit = { file: string; start: number; end: number }
+import type { Program } from './programs.ts'
 
 export type Project = Lookups & {
 	fileNames: string[]
-	withBlanks: <Answer>(edits: Edit[], use: (project: Project) => Answer) => Answer
+	declarationFiles: string[]
+	errorsWithout: (edits: Edit[], names: string[]) => readonly Diagnostic[]
+	closeDraft: () => void
 }
 
 export type Session = { api: API; root: string; read: (file: string) => string; runExternalCode: boolean }
@@ -24,15 +26,7 @@ const STRICTEST = {
 
 const strictVersionOf = (config: string) => join(dirname(config), `${basename(config, '.json')}.unoptional.json`)
 
-const blank = (text: string, edits: Edit[]) =>
-	edits.reduce(
-		(current, { end, start }) =>
-			current.slice(0, start) + current.slice(start, end).replaceAll(/[^\r\n]/g, ' ') + current.slice(end),
-		text,
-	)
-
-const blankFiles = ({ read }: Session, edits: Edit[]): Record<string, string> =>
-	Object.fromEntries([...Map.groupBy(edits, ({ file }) => file)].map(([file, own]) => [file, blank(read(file), own)]))
+const isDeclarationFile = (file: string) => /\.d\.[cm]?ts$/.test(file)
 
 const projectIn = (session: Session, snapshot: Snapshot, config: string): Project => {
 	const { api, root, runExternalCode } = session
@@ -43,9 +37,11 @@ const projectIn = (session: Session, snapshot: Snapshot, config: string): Projec
 		throw new UsageError(`TypeScript cannot open ${name}.`)
 	}
 	const { id, program } = project
-	const fileNames = program
+	const draft = createDraft(session, snapshot, id)
+	const ownFiles = program
 		.getSourceFileNames()
-		.filter(file => file.startsWith(`${root}/`) && !file.includes('/node_modules/') && !/\.d\.[cm]?ts$/.test(file))
+		.filter(file => file.startsWith(`${root}/`) && !file.includes('/node_modules/'))
+	const fileNames = ownFiles.filter(file => !isDeclarationFile(file))
 	const mapperProblem = program.getConfigFileParsingDiagnostics().find(({ text }) => text.includes('content mapper'))
 
 	if (!runExternalCode && fileNames.some(file => !/\.[cm]?[jt]sx?$/.test(file))) {
@@ -61,28 +57,27 @@ const projectIn = (session: Session, snapshot: Snapshot, config: string): Projec
 	return {
 		...createLookups(api, project),
 		fileNames,
-		withBlanks: (edits, use) => {
-			const files = blankFiles(session, edits)
-			const edited = snapshot.update({
-				fileSystem: { kind: 'layer', files },
-				fileNotifications: { changed: Object.keys(files) },
-				ensurePrograms: [id],
-			})
-			const answer = use(projectIn(session, edited, config))
+		declarationFiles: ownFiles.filter(isDeclarationFile),
+		errorsWithout: (edits, names) => {
+			const edited = draft.apply(edits).getConfiguredProject(strictVersionOf(config))
 
-			edited.dispose()
-
-			return answer
+			return edited && names.length > 0 ? edited.program.getSemanticDiagnostics(names) : []
 		},
+		closeDraft: draft.close,
 	}
 }
 
 export const createShelf = (session: Session) => {
 	const opened: Snapshot[] = []
+	const projects: Project[] = []
 
-	const open = (config: string): Project => {
+	const open = ({ config, files, isMerged }: Program): Project => {
 		const strictVersion = strictVersionOf(config)
-		const content = JSON.stringify({ extends: `./${basename(config)}`, compilerOptions: STRICTEST })
+		const content = JSON.stringify({
+			extends: `./${basename(config)}`,
+			compilerOptions: STRICTEST,
+			...(isMerged ? { files, include: [] } : {}),
+		})
 		const latest = opened.at(-1)
 		const request = {
 			openProjects: [strictVersion],
@@ -91,11 +86,18 @@ export const createShelf = (session: Session) => {
 		const snapshot = latest ? latest.update(request) : session.api.createSnapshot(request)
 
 		opened.push(snapshot)
+		const project = projectIn(session, snapshot, config)
 
-		return projectIn(session, snapshot, config)
+		projects.push(project)
+
+		return project
 	}
 
 	const closeProjects = () => {
+		for (const { closeDraft } of projects.splice(0)) {
+			closeDraft()
+		}
+
 		for (const snapshot of opened.splice(0)) {
 			snapshot.dispose()
 		}

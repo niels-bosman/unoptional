@@ -1,18 +1,25 @@
 import { memoize } from '../collections.ts'
-import type { Compiler, Project } from '../compiler/index.ts'
-import { createRecorder, type Candidate, type Ledger } from '../evidence/index.ts'
+import type { Compiler, Program, Project } from '../compiler/index.ts'
+import { createIndex, createRecorder, type Candidate, type Index, type Ledger } from '../evidence/index.ts'
 import type { Workspace } from '../workspace.ts'
 import type { Share } from './share.ts'
-import { createVerifier, type KnownErrors } from './verifier.ts'
+import { createFindBreaking, type KnownErrors } from './verifier.ts'
+
+export type Surveyed = { loaded: string[]; index: Index }
 
 export type Member = {
-	read: (share: Share) => Promise<string[]>
+	survey: (share: Share) => Promise<Surveyed>
+	learn: (index: Index) => Promise<void>
+	read: (share: Share) => Promise<void>
 	report: () => Promise<Ledger>
 	findBreaking: (share: Share, candidates: Candidate[]) => Promise<string[]>
 	close: () => void
 }
 
-const createOpen = (compiler: Compiler, maxOpenFiles: number) => {
+export type Equipment = { programs: Program[]; maxOpenFiles: number }
+
+const createOpen = (compiler: Compiler, { maxOpenFiles, programs }: Equipment) => {
+	const programOf = new Map(programs.map(program => [program.config, program]))
 	const opened = new Map<string, Project>()
 
 	return (config: string) => {
@@ -27,7 +34,7 @@ const createOpen = (compiler: Compiler, maxOpenFiles: number) => {
 			opened.clear()
 			compiler.closeProjects()
 		}
-		const project = compiler.open(config)
+		const project = compiler.open(programOf.get(config) ?? { config, files: [], isMerged: false })
 
 		opened.set(config, project)
 
@@ -35,25 +42,32 @@ const createOpen = (compiler: Compiler, maxOpenFiles: number) => {
 	}
 }
 
-export const createMember = (compiler: Compiler, workspace: Workspace, maxOpenFiles: number): Member => {
+export const createMember = (compiler: Compiler, workspace: Workspace, equipment: Equipment): Member => {
 	const recorder = createRecorder(workspace)
-	const open = createOpen(compiler, maxOpenFiles)
+	const known = { index: createIndex() }
+	const open = createOpen(compiler, equipment)
 	const errorsBefore = memoize(
 		(config: string) => config,
 		(): KnownErrors => new Map(),
 	)
 
 	return {
-		read: async ({ config, files }) => {
+		survey: async ({ config, files }) => {
 			const project = open(config)
 
-			recorder.read(project, files)
-
-			return project.fileNames
+			return { loaded: project.fileNames, index: recorder.survey(project, files) }
+		},
+		learn: async index => {
+			known.index = index
+		},
+		read: async ({ config, files }) => {
+			recorder.read(open(config), files, known.index)
 		},
 		report: async () => recorder.ledger,
 		findBreaking: async ({ config, files }, candidates) =>
-			createVerifier(open(config), errorsBefore(config)).findBreaking(candidates, files),
+			createFindBreaking({ project: open(config), files, errorsBefore: errorsBefore(config), read: workspace.read })(
+				candidates,
+			),
 		close: compiler.close,
 	}
 }
