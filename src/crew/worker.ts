@@ -22,10 +22,8 @@ const answer = (member: Member, request: Request) => {
 	switch (request.method) {
 		case 'survey':
 			return member.survey(request.share)
-		case 'focus':
-			return member.focus(request.focus)
 		case 'record':
-			return member.record(request.stage, request.share)
+			return member.record(request.shares, request.focus)
 		case 'findBreaking':
 			return member.findBreaking(request.share, request.candidates)
 		case 'close':

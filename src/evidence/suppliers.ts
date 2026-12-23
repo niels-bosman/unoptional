@@ -10,13 +10,11 @@ import {
 	isSpreadAssignment,
 	type Node,
 } from 'typescript/ast'
-import type { Type } from 'typescript/sync'
-import type { Project } from '../compiler/index.ts'
 import { calleeName, isHandwritten, isMadeByMapper, textOf } from '../syntax.ts'
-import { type Literal } from './literals.ts'
+import type { Literal } from './literals.ts'
 import type { Survey } from './survey.ts'
 
-export type Asked = { literal: Literal; survey: Survey; type: Type }
+export type Supplier = { literal: Literal; survey: Survey }
 
 const isPartOfSpread = ({ parent }: Node): boolean =>
 	isSpreadAssignment(parent) ||
@@ -45,22 +43,11 @@ const isPlainElement = (literal: Literal) => {
 	)
 }
 
-const isSupplier = (literal: Literal, { file }: Survey) =>
+const isSupplier = ({ literal, survey }: Supplier) =>
 	!isPlainElement(literal) &&
 	!isPartOfSpread(literal) &&
 	calleeOf(literal) !== 'withDefaults' &&
-	(isHandwritten(literal, file) || isMarkup(literal))
+	(isHandwritten(literal, survey.file) || isMarkup(literal))
 
-export const askedLiterals = (project: Project, surveys: Survey[]): Asked[] => {
-	const literals = surveys.flatMap(survey =>
-		survey.literals.filter(literal => isSupplier(literal, survey)).map(literal => ({ literal, survey })),
-	)
-
-	const expectations = project.expectedTypesOf(literals, ({ literal }) => literal)
-
-	project.types.loadParts(expectations.map(([, expected]) => expected))
-
-	return expectations
-		.map(([found, expected]) => ({ ...found, type: project.types.withoutNullOrPromise(expected) }))
-		.filter(({ type }) => !project.types.isPartial(type))
-}
+export const suppliersIn = (surveys: Survey[]) =>
+	surveys.flatMap(survey => survey.literals.map((literal): Supplier => ({ literal, survey }))).filter(isSupplier)

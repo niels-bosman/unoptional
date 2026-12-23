@@ -1,31 +1,17 @@
-import type { Diagnostic } from 'typescript/sync'
+import type { Problem } from '../compiler/index.ts'
 import type { Candidate } from '../evidence/index.ts'
 
-const messagesOf = ({ messageChain = [], text }: Diagnostic): string[] => [text, ...messageChain.flatMap(messagesOf)]
-
-const namesIn = (message: string) => {
-	const quoted = [...message.matchAll(/'([\w$.]+)'/g)].flatMap(([, name = '']) => name.split('.'))
-	const [, listed = ''] = /': ([\w$, ]+)/.exec(message) ?? []
-
-	return [...quoted, ...listed.split(', ')]
-}
-
-const atPlace = (error: Diagnostic, candidates: Candidate[]) => {
-	const places = [error, ...(error.relatedInformation ?? [])]
-
-	return candidates.filter(({ blanks, file, start }) =>
-		places.some(({ fileName, pos }) => fileName === file && pos >= start && blanks.some(({ end }) => pos <= end)),
+const atPlace = ({ places }: Problem, candidates: Candidate[]) =>
+	candidates.filter(({ blanks, file, start }) =>
+		places.some(
+			place => place.file === file && place.position >= start && blanks.some(({ end }) => place.position <= end),
+		),
 	)
-}
 
-const byName = (error: Diagnostic, candidates: Candidate[]) => {
-	const names = new Set(messagesOf(error).flatMap(namesIn))
+const byName = ({ names }: Problem, candidates: Candidate[]) => candidates.filter(({ name }) => names.includes(name))
 
-	return candidates.filter(({ name }) => names.has(name))
-}
+const lastBefore = ({ file, position }: Problem, candidates: Candidate[]) =>
+	candidates.filter(candidate => candidate.file === file && candidate.start < position).slice(-1)
 
-const lastBefore = ({ fileName, pos }: Diagnostic, candidates: Candidate[]) =>
-	candidates.filter(({ file, start }) => file === fileName && start < pos).slice(-1)
-
-export const blame = (error: Diagnostic, candidates: Candidate[]): Candidate[] =>
-	[atPlace, byName, lastBefore].map(find => find(error, candidates)).find(found => found.length > 0) ?? []
+export const blame = (problem: Problem, candidates: Candidate[]): Candidate[] =>
+	[atPlace, byName, lastBefore].map(find => find(problem, candidates)).find(found => found.length > 0) ?? []

@@ -8,7 +8,7 @@ import {
 } from 'typescript/ast'
 import { listOf, relate } from '../collections.ts'
 import type { Project } from '../compiler/index.ts'
-import { ancestorsOf, isHandwritten, keyOf, layersOf } from '../syntax.ts'
+import { ancestorsOf, isHandwritten, keyOf } from '../syntax.ts'
 import type { ParameterCandidate } from './candidates.ts'
 import { componentKey, receiversOf, targetOf, type Index, type Receiver } from './index-of-names.ts'
 import type { Ledger, Records } from './ledger.ts'
@@ -110,29 +110,17 @@ const recordCallbacks = (surveys: Survey[], { index, ledger }: Records): Value[]
 	)
 
 const recordExpectations = (project: Project, values: Value[], { marks, relations }: Ledger) => {
-	const { isGeneric, isUnchecked, signaturesOf } = project.types
-
-	for (const [{ node, receiver }, expected] of project.expectedTypesOf(values, value => value.node)) {
-		const signatures = signaturesOf(expected)
-		const takesAnything =
-			signatures.length === 0 || signatures.some(signature => project.parameterTypesOf(signature).some(isUnchecked))
-
+	for (const [{ node, receiver }, calls] of project.expectedCallsOf(values, value => value.node)) {
 		relate(relations.usesByReceiver, receiver.key, keyOf(node))
 
-		if (!isGeneric(expected) && takesAnything) {
+		if (calls === 'unchecked') {
 			marks.leakedReceivers.add(receiver.key)
 		}
 	}
 }
 
 const recordArguments = (project: Project, given: Argument[], { marks, relations }: Ledger) => {
-	const layers = given.flatMap(argument => layersOf(argument.value).map(node => ({ argument, node })))
-	const possiblyAbsent = new Set(
-		project
-			.typesOf(layers, ({ node }) => node)
-			.filter(([, type]) => !project.types.isPresent(type))
-			.map(([{ argument }]) => argument),
-	)
+	const possiblyAbsent = project.possiblyAbsent(given, ({ value }) => [value])
 
 	for (const argument of given) {
 		const { candidate, isEvidence, site } = argument

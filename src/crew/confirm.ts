@@ -1,4 +1,4 @@
-import type { Candidate, Reach } from '../evidence/index.ts'
+import type { Candidate, Investigation, Judgement } from '../evidence/index.ts'
 import { runAll, tasksOf, type Post } from './posts.ts'
 import type { Share } from './share.ts'
 
@@ -20,11 +20,11 @@ const mergeByProject = (shares: LoadedShare[]): LoadedShare[] =>
 		loaded: new Set(own.flatMap(({ loaded }) => [...loaded])),
 	}))
 
-export const createConfirm = (posts: Array<Post<LoadedShare>>, reach: Reach) => {
+export const createConfirm = (posts: Array<Post<LoadedShare>>, { filesAffectedBy }: Investigation) => {
 	const projects = posts.map(({ member, tasks }) => ({ member, tasks: mergeByProject(tasks) }))
 
 	const findBreaking = async ({ candidates, changed }: Round) => {
-		const affected = reach.filesAffectedBy(changed.filter(isTestable).map(({ key }) => key))
+		const affected = filesAffectedBy(changed.filter(isTestable).map(({ key }) => key))
 
 		const jobsIn = ({ config, files, loaded }: LoadedShare) => {
 			const present = candidates.filter(candidate => isTestable(candidate) && loaded.has(candidate.file))
@@ -42,7 +42,7 @@ export const createConfirm = (posts: Array<Post<LoadedShare>>, reach: Reach) => 
 		return new Set(tasksOf(breaking).flat())
 	}
 
-	const confirm = async (round: Round): Promise<Candidate[]> => {
+	const acceptedIn = async (round: Round): Promise<Candidate[]> => {
 		const { candidates } = round
 		const breaking = await findBreaking(round)
 		const accepted = new Set(candidates.map(({ key }) => key).filter(key => !breaking.has(key)))
@@ -53,11 +53,16 @@ export const createConfirm = (posts: Array<Post<LoadedShare>>, reach: Reach) => 
 
 		return rest.length === candidates.length
 			? rest
-			: confirm({
+			: acceptedIn({
 					candidates: rest,
 					changed: candidates.filter(candidate => !isAccepted(candidate)),
 				})
 	}
 
-	return (candidates: Candidate[]) => confirm({ candidates, changed: candidates })
+	return async (judgements: Judgement[]): Promise<Judgement[]> => {
+		const candidates = judgements.map(({ candidate }) => candidate)
+		const accepted = new Set(await acceptedIn({ candidates, changed: candidates }))
+
+		return judgements.filter(({ candidate }) => accepted.has(candidate))
+	}
 }

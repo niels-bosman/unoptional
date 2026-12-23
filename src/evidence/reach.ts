@@ -1,15 +1,14 @@
 import { memoize } from '../collections.ts'
+import { isJavaScript } from '../file-names.ts'
 import { fileOfKey } from '../syntax.ts'
 import { UNKNOWN_FILE, type Ledger } from './ledger.ts'
-import { EVERYTHING } from './module-links.ts'
+import { EVERYTHING, isExportOfAll } from './module-links.ts'
 
 type Spot = { file: string; name: string }
 type Graph = ReturnType<typeof createGraph>
 type Walk = ReturnType<typeof createWalk>
 
-export type Reach = ReturnType<typeof createReach>
-
-const isJavaScript = (file: string) => /\.[cm]?jsx?$/.test(file)
+export type FilesAffectedBy = (keys: string[]) => ReadonlySet<string>
 
 const createGraph = ({ outlines }: Ledger) => {
 	const imports = [...outlines].flatMap(([file, outline]) =>
@@ -75,7 +74,7 @@ const createWalk = ({ namesIn, scripts }: Graph) => {
 const reachImporters = ({ file: target, name }: Spot, { importersOf }: Graph, { reach }: Walk) => {
 	for (const { file, imported, local } of importersOf.get(target) ?? []) {
 		if (imported === name || imported === EVERYTHING || name === EVERYTHING) {
-			reach(file, local.startsWith(`export ${EVERYTHING} `) ? name : local)
+			reach(file, isExportOfAll(local) ? name : local)
 		}
 	}
 }
@@ -103,24 +102,22 @@ const visit = (spot: Spot, graph: Graph, walk: Walk) => {
 	reachImporters(spot, graph, walk)
 }
 
-export const createReach = (ledger: Ledger) => {
+export const createReach = (ledger: Ledger): FilesAffectedBy => {
 	const graph = createGraph(ledger)
 
-	return {
-		filesAffectedBy: (keys: string[]): ReadonlySet<string> => {
-			const walk = createWalk(graph)
+	return keys => {
+		const walk = createWalk(graph)
 
-			reachImporters({ file: UNKNOWN_FILE, name: EVERYTHING }, graph, walk)
+		reachImporters({ file: UNKNOWN_FILE, name: EVERYTHING }, graph, walk)
 
-			for (const key of keys) {
-				walk.reach(fileOfKey(key), key)
-			}
+		for (const key of keys) {
+			walk.reach(fileOfKey(key), key)
+		}
 
-			for (const spot of walk.queue) {
-				visit(spot, graph, walk)
-			}
+		for (const spot of walk.queue) {
+			visit(spot, graph, walk)
+		}
 
-			return walk.affected
-		},
+		return walk.affected
 	}
 }

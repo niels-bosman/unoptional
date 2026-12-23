@@ -38,7 +38,7 @@ A folder in `src` is one module. Its `index.ts` is the only file that others may
 | `index.ts`        | The whole pipeline behind one function                                        |
 | `command/`        | Arguments, exit codes, and the text for people and agents                     |
 | `workspace.ts`    | Git, tsconfig files, packages, and what counts as a test                      |
-| `compiler/`       | The TypeScript API: batching, caching, strict settings, edits in memory       |
+| `compiler/`       | The TypeScript API: types, batching, open projects, edits in memory           |
 | `evidence/`       | Who calls, who supplies, which types can be trusted, and the decision from it |
 | `crew/`           | Workers, how work is shared, and finding what TypeScript rejects              |
 | `fix.ts`          | Writing the changes, or nothing at all if a file is not as it was             |
@@ -47,14 +47,14 @@ A folder in `src` is one module. Its `index.ts` is the only file that others may
 A run has three steps, and workers share each of them:
 
 1. **Survey.** Read every file once and list what is optional, who can receive it, and which files depend on which.
-2. **Investigate.** Three stages, from cheap to expensive: `link` follows the names of types, `screen` finds who calls and who supplies, and `trust` looks for values that TypeScript did not check. Before each stage, `evidence/investigation.ts` drops every candidate that already has a reason to stay, so a stage only looks at what is left and at the files it can reach.
+2. **Investigate.** Three stages, from cheap to expensive: `link` follows the names of types, `screen` finds who calls and who supplies, and `trust` looks for values that TypeScript did not check. Each stage in `evidence/stages.ts` first drops every candidate that already has a reason to stay, so it only looks at what is left and at the files it can reach.
 3. **Confirm.** Make the findings required in memory, and let TypeScript check the files that a change can reach.
 
 Opening a project costs the most. So `crew/share.ts` plans the work once: a worker keeps its files through every step, and only a project that is too large for one worker is split. Projects with equal settings and equal global types are opened as one (`compiler/programs.ts`), and questions to TypeScript go in batches. `test/reach.test.ts` holds a case for every way in which a type can reach another file. The findings may never depend on how the work was divided.
 
 Two rules keep this simple:
 
-- Only `compiler/` asks TypeScript questions. The rest reads syntax and facts.
+- Only `compiler/` asks TypeScript questions, and lint checks that. The rest reads syntax and facts, and never sees a type: it asks `compiler/lookups.ts` a whole question about many places at once.
 - The ledger in `evidence/ledger.ts` holds plain data, keyed by the place of a declaration. That is why evidence from several projects and workers can be merged.
 
 ## Code style

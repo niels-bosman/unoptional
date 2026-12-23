@@ -1,11 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { CompilerOptions } from 'typescript/sync'
-import { listOf, memoize } from '../collections.ts'
+import { claim, listOf, memoize, pairsOf } from '../collections.ts'
+import { isDeclarationFile, isScript } from '../file-names.ts'
 
 export type Program = { config: string; files: string[]; isMerged: boolean }
 export type ParsedConfig = { config: string; files: string[]; options: CompilerOptions }
-type ClaimedConfig = ParsedConfig & { own: string[] }
 
 const OPTIONS_WITHOUT_EFFECT_ON_TYPES = new Set([
 	'composite',
@@ -55,7 +55,7 @@ const settingsOf = ({ config, files, options }: ParsedConfig) => {
 	const folder = dirname(config)
 	const { types = [] } = options
 	const relevant = Object.entries(options).filter(([name]) => !OPTIONS_WITHOUT_EFFECT_ON_TYPES.has(name))
-	const standsAlone = types.includes('*') || files.some(file => !/\.[cm]?[jt]sx?$/.test(file))
+	const standsAlone = types.includes('*') || !files.every(isScript)
 
 	return JSON.stringify([
 		relevant.toSorted(([a], [b]) => a.localeCompare(b)),
@@ -65,7 +65,7 @@ const settingsOf = ({ config, files, options }: ParsedConfig) => {
 }
 
 const isGlobal = (file: string, read: (file: string) => string) => {
-	if (/\.d\.[cm]?ts$/.test(file)) {
+	if (isDeclarationFile(file)) {
 		return true
 	}
 	const text = read(file)
@@ -85,20 +85,6 @@ const originsOfGlobals = (file: string, read: (file: string) => string) => {
 		: [file]
 }
 
-const claimFiles = (configs: ParsedConfig[]): ClaimedConfig[] => {
-	const taken = new Set<string>()
-
-	return configs.map(parsed => {
-		const own = parsed.files.filter(file => !taken.has(file))
-
-		for (const file of own) {
-			taken.add(file)
-		}
-
-		return { ...parsed, own }
-	})
-}
-
 export const mergePrograms = (configs: ParsedConfig[], read: (file: string) => string): Program[] => {
 	const globalsOf = memoize(
 		({ config }: ParsedConfig) => config,
@@ -106,7 +92,9 @@ export const mergePrograms = (configs: ParsedConfig[], read: (file: string) => s
 	)
 	const originsOf = (parsed: ParsedConfig) =>
 		[...new Set(globalsOf(parsed).flatMap(file => originsOfGlobals(file, read)))].toSorted().join('\n')
-	const alikeBySettings = [...Map.groupBy(claimFiles(configs), settingsOf).values()]
+	const ownFiles = claim(configs.map(({ files }) => files))
+	const claimed = pairsOf(configs, ownFiles).map(([parsed, own]) => ({ ...parsed, own }))
+	const alikeBySettings = [...Map.groupBy(claimed, settingsOf).values()]
 	const alikeByGlobals = alikeBySettings.flatMap(alike =>
 		alike.length > 1 ? [...Map.groupBy(alike, parsed => originsOf(parsed)).values()] : [alike],
 	)

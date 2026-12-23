@@ -13,7 +13,7 @@ export type Judgement = {
 }
 
 export type Known = 'names' | 'supplies' | 'everything'
-export type Case = Records & { workspace: Workspace; schemas: boolean; known: Known }
+export type Inquiry = Records & { workspace: Workspace; schemas: boolean; known: Known }
 
 const IGNORE = 'unoptional-ignore'
 
@@ -27,7 +27,7 @@ export const recordNamesOutsideProjects = ({ ledger }: Records, { isTest, read, 
 	}
 }
 
-const createReach = ({ index, known, ledger, workspace }: Case) => {
+const createExposure = ({ index, known, ledger, workspace }: Inquiry) => {
 	const { marks, relations } = ledger
 	const { receivers, receiversByDeclaration } = index
 	const exposed = followAll(marks.openModules, file => relatedTo(relations.reexportsByFile, file))
@@ -56,9 +56,9 @@ const createReach = ({ index, known, ledger, workspace }: Case) => {
 	return { isReachable, canReceiveUnseen }
 }
 
-type Reach = ReturnType<typeof createReach>
+type Exposure = ReturnType<typeof createExposure>
 
-const distrustedTypes = ({ ledger, workspace }: Case, { canReceiveUnseen }: Reach) => {
+const distrustedTypes = ({ ledger, workspace }: Inquiry, { canReceiveUnseen }: Exposure) => {
 	const { marks, relations } = ledger
 	const usedOutside = [...relations.namesByExportedType]
 		.filter(
@@ -76,8 +76,8 @@ const distrustedTypes = ({ ledger, workspace }: Case, { canReceiveUnseen }: Reac
 }
 
 const reasonsForParameter = (
-	{ index, ledger }: Case,
-	{ isReachable }: Reach,
+	{ index, ledger }: Inquiry,
+	{ isReachable }: Exposure,
 	{ receiver: key }: ParameterCandidate,
 ) => {
 	const receiver = index.receivers.get(key)
@@ -101,15 +101,15 @@ const isIgnored = ({ file, start }: Candidate, { read }: Workspace) => {
 	return `${linesBefore.join('\n')}${restOfLine}`.includes(IGNORE)
 }
 
-const createReasons = (inquiry: Case) => {
+const createReasons = (inquiry: Inquiry) => {
 	const { known, ledger, schemas, workspace } = inquiry
-	const reach = createReach(inquiry)
-	const distrusted = distrustedTypes(inquiry, reach)
+	const exposure = createExposure(inquiry)
+	const distrusted = distrustedTypes(inquiry, exposure)
 
 	const reasonsByKind = (candidate: Candidate) => {
 		switch (candidate.kind) {
 			case 'parameter':
-				return reasonsForParameter(inquiry, reach, candidate)
+				return reasonsForParameter(inquiry, exposure, candidate)
 			case 'property':
 				return candidate.owners.some(owner => distrusted.has(owner))
 					? ['its type can hold values that TypeScript did not check']
@@ -139,7 +139,7 @@ const createReasons = (inquiry: Case) => {
 	}
 }
 
-export const judge = (candidates: Candidate[], inquiry: Case): Judgement[] => {
+export const judge = (candidates: Candidate[], inquiry: Inquiry): Judgement[] => {
 	const { markupSuppliersByCandidate, suppliersByCandidate } = inquiry.ledger.relations
 	const reasonsToKeep = createReasons(inquiry)
 
