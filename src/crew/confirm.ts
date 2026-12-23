@@ -1,13 +1,10 @@
 import type { Candidate, Reach } from '../evidence/index.ts'
+import { runAll, tasksOf, type Post } from './posts.ts'
 import type { Share } from './share.ts'
 
 export type LoadedShare = Share & { loaded: ReadonlySet<string> }
 
-type Job = { share: Share; candidates: Candidate[] }
-type FindBreaking = (jobs: Job[]) => Promise<string[][]>
 type Round = { candidates: Candidate[]; changed: Candidate[] }
-
-const FILES_PER_CHECK = 200
 
 const followsAnOptional = (candidate: Candidate, accepted: ReadonlySet<string>) =>
 	candidate.kind === 'parameter' &&
@@ -16,36 +13,38 @@ const followsAnOptional = (candidate: Candidate, accepted: ReadonlySet<string>) 
 
 const isTestable = ({ blanks }: Candidate) => blanks.length > 0
 
-const chunksOf = (files: string[]) =>
-	Array.from({ length: Math.ceil(files.length / FILES_PER_CHECK) }, (_, at) =>
-		files.slice(at * FILES_PER_CHECK, (at + 1) * FILES_PER_CHECK),
-	)
-
-export const createConfirm = (shares: LoadedShare[], reach: Reach, findBreaking: FindBreaking) => {
-	const projects = [...Map.groupBy(shares, ({ config }) => config)].map(([config, own]) => ({
+const mergeByProject = (shares: LoadedShare[]): LoadedShare[] =>
+	[...Map.groupBy(shares, ({ config }) => config)].map(([config, own]) => ({
 		config,
 		files: own.flatMap(({ files }) => files),
 		loaded: new Set(own.flatMap(({ loaded }) => [...loaded])),
 	}))
 
-	const jobsFor = ({ candidates, changed }: Round): Job[] => {
+export const createConfirm = (posts: Array<Post<LoadedShare>>, reach: Reach) => {
+	const projects = posts.map(({ member, tasks }) => ({ member, tasks: mergeByProject(tasks) }))
+
+	const findBreaking = async ({ candidates, changed }: Round) => {
 		const affected = reach.filesAffectedBy(changed.filter(isTestable).map(({ key }) => key))
 
-		return projects
-			.filter(({ loaded }) => changed.some(({ file }) => loaded.has(file)))
-			.flatMap(({ config, files, loaded }) => {
-				const present = candidates.filter(candidate => isTestable(candidate) && loaded.has(candidate.file))
-				const edited = new Set(present.map(({ file }) => file))
-				const isSuspect = (file: string) => affected.has(file) || edited.has(file)
-				const suspects = present.length > 0 ? files.filter(isSuspect) : []
+		const jobsIn = ({ config, files, loaded }: LoadedShare) => {
+			const present = candidates.filter(candidate => isTestable(candidate) && loaded.has(candidate.file))
+			const edited = new Set(present.map(({ file }) => file))
+			const suspects = files.filter(file => affected.has(file) || edited.has(file))
+			const isTouched = changed.some(({ file }) => loaded.has(file))
 
-				return chunksOf(suspects).map(chunk => ({ share: { config, files: chunk }, candidates: present }))
-			})
+			return isTouched && present.length > 0 && suspects.length > 0
+				? [{ share: { config, files: suspects }, candidates: present }]
+				: []
+		}
+		const jobs = projects.map(({ member, tasks }) => ({ member, tasks: tasks.flatMap(jobsIn) }))
+		const breaking = await runAll(jobs, (member, { candidates: own, share }) => member.findBreaking(share, own))
+
+		return new Set(tasksOf(breaking).flat())
 	}
 
 	const confirm = async (round: Round): Promise<Candidate[]> => {
 		const { candidates } = round
-		const breaking = new Set((await findBreaking(jobsFor(round))).flat())
+		const breaking = await findBreaking(round)
 		const accepted = new Set(candidates.map(({ key }) => key).filter(key => !breaking.has(key)))
 
 		const isAccepted = (candidate: Candidate) => accepted.has(candidate.key) && !followsAnOptional(candidate, accepted)

@@ -14,7 +14,7 @@ type Outlined = { survey: Survey; outline: Outline }
 const targetsOf = (project: Project, specifiers: StringLiteral[]) =>
 	new Map(
 		project
-			.definitionsOf(specifiers, node => node)
+			.definitionsOf([...new Set(specifiers)], node => node)
 			.map(([specifier, definitions]) => [
 				specifier,
 				definitions

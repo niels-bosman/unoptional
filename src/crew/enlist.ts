@@ -4,25 +4,20 @@ import { relative } from 'node:path'
 import { openCompiler, type Compiler, type Program } from '../compiler/index.ts'
 import { UsageError } from '../errors.ts'
 import type { Workspace } from '../workspace.ts'
-import { createMember, type Member } from './member.ts'
+import { createMember } from './member.ts'
 import type { Settings } from './messages.ts'
-import { divide, MAX_FILES_PER_SHARE, type Share } from './share.ts'
-import { startThread } from './thread.ts'
+import type { Post } from './posts.ts'
+import { COST_OF_OPENING, planFor, type Share } from './share.ts'
+import { hire, startWorker } from './thread.ts'
 
-const MAX_MEMBERS = 8
+const MAX_MEMBERS = 16
 const MEMORY_PER_FILE = { tsrs: 150_000, typescript: 650_000 }
 const FILES_WORTH_A_MEMBER = 400
-const COST_OF_OPENING = 150
 
-const plan = (programs: Program[]) => {
-	const files = new Set(programs.flatMap(program => program.files)).size
-	const cores = Math.max(1, Math.floor(availableParallelism() / 2))
-	const worthwhile = Math.ceil((files + programs.length * COST_OF_OPENING) / FILES_WORTH_A_MEMBER)
-	const wanted = Math.min(MAX_MEMBERS, cores, worthwhile)
-	const shares = divide(programs, [], Math.min(MAX_FILES_PER_SHARE, Math.ceil(files / wanted)))
+const handsFor = (files: number, programs: number) =>
+	Math.min(MAX_MEMBERS, availableParallelism(), Math.ceil((files + programs * COST_OF_OPENING) / FILES_WORTH_A_MEMBER))
 
-	return { shares, count: Math.min(wanted, shares.length) }
-}
+const countFiles = (programs: Program[]) => new Set(programs.flatMap(({ files }) => files)).size
 
 const listPrograms = (compiler: Compiler, root: string, configs: string[]) => {
 	const missing = configs.filter(config => !existsSync(config)).map(config => relative(root, config))
@@ -43,26 +38,36 @@ export const enlist = async (
 	workspace: Workspace,
 	configs: string[],
 	settings: Settings,
-): Promise<{ members: Member[]; shares: Share[] }> => {
-	const { read, root } = workspace
+): Promise<Array<Post<Share>>> => {
+	const { listed, read, root, sources } = workspace
+	const hands = configs === workspace.configs ? handsFor(sources.size, configs.length) : 0
+	const waiting = Array.from({ length: hands > 1 ? hands : 0 }, startWorker)
 	const compiler = await openCompiler(settings.compiler, { root, read, runExternalCode: settings.runExternalCode })
 
 	try {
 		const programs = listPrograms(compiler, root, configs)
-		const { count, shares } = plan(programs)
-		const maxOpenFiles = totalmem() / 2 / count / MEMORY_PER_FILE[settings.compiler]
+		const plan = planFor(programs, handsFor(countFiles(programs), programs.length))
+		const maxOpenFiles = totalmem() / 2 / plan.length / MEMORY_PER_FILE[settings.compiler]
 
-		if (count === 1) {
-			return { members: [createMember(compiler, workspace, { maxOpenFiles, programs })], shares }
+		if (plan.length === 1) {
+			return plan.map(tasks => ({ member: createMember(compiler, workspace, { maxOpenFiles, programs }), tasks }))
 		}
+		const files = [...listed].join('\0')
+
 		compiler.close()
 
-		return {
-			members: Array.from({ length: count }, () => startThread({ ...settings, maxOpenFiles, programs, root })),
-			shares,
-		}
+		return plan.map(tasks => {
+			const own = programs.filter(({ config }) => tasks.some(task => task.config === config))
+			const worker = waiting.pop() ?? startWorker()
+
+			return { member: hire(worker, { ...settings, files, maxOpenFiles, programs: own, root }), tasks }
+		})
 	} catch (error) {
 		compiler.close()
 		throw error
+	} finally {
+		for (const worker of waiting) {
+			void worker.terminate()
+		}
 	}
 }

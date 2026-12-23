@@ -16,6 +16,16 @@ export const addAll = <Item>(target: Set<Item>, items: Iterable<Item>) => {
 	}
 }
 
+export const followAll = (starts: Iterable<string>, next: (from: string) => Iterable<string>) => {
+	const reached = new Set(starts)
+
+	for (const from of reached) {
+		addAll(reached, next(from))
+	}
+
+	return reached
+}
+
 export const listOf = <Item>(item: Item): Array<NonNullable<Item>> => (item == null ? [] : [item])
 
 export const pairsOf = <Item, Answer>(items: readonly Item[], answers: readonly Answer[]) =>

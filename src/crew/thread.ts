@@ -26,16 +26,15 @@ const receive = async <Answer>(worker: Worker, request: Request): Promise<Answer
 	}
 }
 
-export const startThread = (settings: WorkerSettings): Member => {
-	const worker = new Worker(WORKER)
+export const startWorker = () => new Worker(WORKER)
 
+export const hire = (worker: Worker, settings: WorkerSettings): Member => {
 	worker.postMessage(settings)
 
 	return {
 		survey: share => receive(worker, { method: 'survey', share }),
-		learn: index => receive(worker, { method: 'learn', index }),
-		read: share => receive(worker, { method: 'read', share }),
-		report: () => receive(worker, { method: 'report' }),
+		focus: focus => receive(worker, { method: 'focus', focus }),
+		record: (stage, share) => receive(worker, { method: 'record', stage, share }),
 		findBreaking: (share, candidates) => receive(worker, { method: 'findBreaking', share, candidates }),
 		close: () => {
 			const request: Request = { method: 'close' }

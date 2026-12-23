@@ -1,70 +1,88 @@
-import { createReach, mergeIndexes, type Candidate, type Evidence, type Index } from '../evidence/index.ts'
+import {
+	createInvestigation,
+	type Candidate,
+	type Focus,
+	type Judgement,
+	type Question,
+	type Stage,
+} from '../evidence/index.ts'
 import type { Workspace } from '../workspace.ts'
-import { createConfirm, type LoadedShare } from './confirm.ts'
+import { createConfirm } from './confirm.ts'
 import { enlist } from './enlist.ts'
 import type { Settings } from './messages.ts'
-import { createQueue, type Queue } from './queue.ts'
-import { divide, MAX_FILES_PER_SHARE, type Share } from './share.ts'
+import { runAll, tasksOf, type Post } from './posts.ts'
+import { claim, sliceInto, type Share } from './share.ts'
 
 export type Crew = {
-	gather: () => Promise<Evidence>
-	confirm: (candidates: Candidate[]) => Promise<Candidate[]>
+	investigate: (question: Question) => Promise<Case>
 	close: () => void
 }
 
-type SurveyedShare = LoadedShare & { index: Index }
+type Case = { judgements: Judgement[]; confirm: (candidates: Candidate[]) => Promise<Candidate[]> }
+type SurveyedShare = Awaited<ReturnType<typeof surveyAll>>[number]['tasks'][number]
 
-const surveyAll = (queue: Queue, shares: Share[]) =>
-	queue.run(
-		shares.map(share => ({ share })),
-		async (member, { share }): Promise<SurveyedShare> => {
-			const { index, loaded } = await member.survey(share)
+const surveyAll = (posts: Array<Post<Share>>) =>
+	runAll(posts, async (member, { config, files }) => {
+		const { loaded, ...found } = await member.survey({ config, files })
 
-			return { ...share, index, loaded: new Set(loaded) }
-		},
+		return { ...found, config, files, loaded: new Set(loaded) }
+	})
+
+const planUnlisted = (posts: Array<Post<SurveyedShare>>): Array<Post<Share>> => {
+	const surveyed = tasksOf(posts)
+	const loadedBy = new Map(surveyed.map(({ config, loaded }) => [config, [...loaded]]))
+	const unlisted = claim(
+		[...loadedBy].map(([config, files]) => ({ config, files })),
+		surveyed.flatMap(({ files }) => files),
 	)
 
-const listUnlisted = (listed: Share[], surveyed: LoadedShare[]) => {
-	const loadedBy = new Map(surveyed.map(({ config, loaded }) => [config, [...loaded]]))
-	const configs = new Set(listed.map(({ config }) => config))
-	const listings = [...configs].map(config => ({ config, files: loadedBy.get(config) ?? [] }))
-	const claimed = listed.flatMap(({ files }) => files)
+	return posts.map(post => ({
+		member: post.member,
+		tasks: unlisted.flatMap(({ config, files }) => {
+			const holders = posts.filter(({ tasks }) => tasks.some(task => task.config === config))
+			const own = sliceInto(files, holders.length)[holders.indexOf(post)] ?? []
 
-	return divide(listings, claimed, MAX_FILES_PER_SHARE).filter(({ files }) => files.length > 0)
+			return own.length > 0 ? [{ config, files: own }] : []
+		}),
+	}))
 }
 
 export const openCrew = async (workspace: Workspace, configs: string[], settings: Settings): Promise<Crew> => {
-	const { members, shares } = await enlist(workspace, configs, settings)
-	const queue = createQueue(members)
-	const loaded: LoadedShare[] = []
-	const evidence: Evidence = { index: mergeIndexes([]), ledgers: [] }
+	const posts = await enlist(workspace, configs, settings)
+
+	const record = async (stage: Stage, focus: Focus, surveyed: Array<Post<Share>>) => {
+		await Promise.all(posts.map(({ member }) => member.focus(focus)))
+
+		return tasksOf(await runAll(surveyed, (member, { config, files }) => member.record(stage, { config, files })))
+	}
 
 	return {
-		gather: async () => {
-			const listed = await surveyAll(queue, shares)
-			const unlisted = await surveyAll(queue, listUnlisted(shares, listed))
-			const surveyed = [...listed, ...unlisted]
-
-			loaded.push(...surveyed.map(({ config, files, loaded: names }) => ({ config, files, loaded: names })))
-			evidence.index = mergeIndexes(surveyed.map(({ index }) => index))
-			await Promise.all(members.map(member => member.learn(evidence.index)))
-			await queue.run(
-				surveyed.map(share => ({ share })),
-				(member, { share }) => member.read({ config: share.config, files: share.files }),
-			)
-			evidence.ledgers = await Promise.all(members.map(member => member.report()))
-
-			return evidence
-		},
-		confirm: candidates => {
-			const confirm = createConfirm(loaded, createReach(evidence.ledgers), jobs =>
-				queue.run(jobs, (member, job) => member.findBreaking(job.share, job.candidates)),
+		investigate: async question => {
+			const listed = await surveyAll(posts)
+			const unlisted = await surveyAll(planUnlisted(listed))
+			const surveyed = listed.map(({ member, tasks }, at) => ({
+				member,
+				tasks: [...tasks, ...(unlisted[at]?.tasks ?? [])],
+			}))
+			const found = tasksOf(surveyed)
+			const investigation = createInvestigation(
+				found.map(({ index }) => index),
+				workspace,
+				question,
 			)
 
-			return confirm(candidates)
+			found.map(({ ledger }) => ledger).forEach(investigation.add)
+
+			for (const { focus, stage } of investigation.stages) {
+				const ledgers = await record(stage, focus(), surveyed)
+
+				ledgers.forEach(investigation.add)
+			}
+
+			return { judgements: investigation.judge(), confirm: createConfirm(surveyed, investigation.reach()) }
 		},
 		close: () => {
-			for (const member of members) {
+			for (const { member } of posts) {
 				member.close()
 			}
 		},

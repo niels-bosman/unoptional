@@ -2,7 +2,7 @@ import { parentPort } from 'node:worker_threads'
 import { listOf } from '../collections.ts'
 import { openCompiler } from '../compiler/index.ts'
 import { UsageError } from '../errors.ts'
-import { openWorkspace } from '../workspace.ts'
+import { describeWorkspace } from '../workspace.ts'
 import { createMember, type Member } from './member.ts'
 import type { Reply, Request, WorkerSettings } from './messages.ts'
 
@@ -11,8 +11,8 @@ const THREADS_PER_COMPILER = '2'
 process.env.GOMAXPROCS ??= THREADS_PER_COMPILER
 process.env.RAYON_NUM_THREADS ??= THREADS_PER_COMPILER
 
-const join = async ({ compiler: name, root, runExternalCode, ...equipment }: WorkerSettings) => {
-	const workspace = openWorkspace(root)
+const join = async ({ compiler: name, files, root, runExternalCode, ...equipment }: WorkerSettings) => {
+	const workspace = describeWorkspace(root, files.split('\0'))
 	const compiler = await openCompiler(name, { root: workspace.root, read: workspace.read, runExternalCode })
 
 	return createMember(compiler, workspace, equipment)
@@ -22,12 +22,10 @@ const answer = (member: Member, request: Request) => {
 	switch (request.method) {
 		case 'survey':
 			return member.survey(request.share)
-		case 'learn':
-			return member.learn(request.index)
-		case 'read':
-			return member.read(request.share)
-		case 'report':
-			return member.report()
+		case 'focus':
+			return member.focus(request.focus)
+		case 'record':
+			return member.record(request.stage, request.share)
 		case 'findBreaking':
 			return member.findBreaking(request.share, request.candidates)
 		case 'close':

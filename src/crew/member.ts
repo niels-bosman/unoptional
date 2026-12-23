@@ -1,17 +1,16 @@
 import { memoize } from '../collections.ts'
 import type { Compiler, Program, Project } from '../compiler/index.ts'
-import { createIndex, createRecorder, type Candidate, type Index, type Ledger } from '../evidence/index.ts'
+import { createRecorder, type Candidate, type Focus, type Index, type Ledger, type Stage } from '../evidence/index.ts'
 import type { Workspace } from '../workspace.ts'
 import type { Share } from './share.ts'
 import { createFindBreaking, type KnownErrors } from './verifier.ts'
 
-export type Surveyed = { loaded: string[]; index: Index }
+export type Surveyed = { loaded: string[]; index: Index; ledger: Ledger }
 
 export type Member = {
 	survey: (share: Share) => Promise<Surveyed>
-	learn: (index: Index) => Promise<void>
-	read: (share: Share) => Promise<void>
-	report: () => Promise<Ledger>
+	focus: (focus: Focus) => Promise<void>
+	record: (stage: Stage, share: Share) => Promise<Ledger>
 	findBreaking: (share: Share, candidates: Candidate[]) => Promise<string[]>
 	close: () => void
 }
@@ -44,7 +43,7 @@ const createOpen = (compiler: Compiler, { maxOpenFiles, programs }: Equipment) =
 
 export const createMember = (compiler: Compiler, workspace: Workspace, equipment: Equipment): Member => {
 	const recorder = createRecorder(workspace)
-	const known = { index: createIndex() }
+	const focuses: Focus[] = []
 	const open = createOpen(compiler, equipment)
 	const errorsBefore = memoize(
 		(config: string) => config,
@@ -55,15 +54,20 @@ export const createMember = (compiler: Compiler, workspace: Workspace, equipment
 		survey: async ({ config, files }) => {
 			const project = open(config)
 
-			return { loaded: project.fileNames, index: recorder.survey(project, files) }
+			return { loaded: project.fileNames, ...recorder.survey(project, files) }
 		},
-		learn: async index => {
-			known.index = index
+		focus: async focus => {
+			focuses.splice(0, 1, focus)
 		},
-		read: async ({ config, files }) => {
-			recorder.read(open(config), files, known.index)
+		record: async (stage, { config, files }) => {
+			const [focus] = focuses
+
+			if (!focus) {
+				throw new Error(`Cannot ${stage} without a focus.`)
+			}
+
+			return recorder.record(stage, open(config), files, focus)
 		},
-		report: async () => recorder.ledger,
 		findBreaking: async ({ config, files }, candidates) =>
 			createFindBreaking({ project: open(config), files, errorsBefore: errorsBefore(config), read: workspace.read })(
 				candidates,
