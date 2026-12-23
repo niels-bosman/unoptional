@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { memoize } from './collections.ts'
+import { isDeclarationFile } from './file-names.ts'
 import { isRecord, parseJson } from './json.ts'
 
 const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|mdx)$/
-const DECLARATION_FILE = /\.d\.[cm]?ts$/
 const TEST =
 	/(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|tests?|e2e|cypress|\.storybook)\/|\.(?:test|spec|test-d|stories|story|cy|e2e|mocks?|fixtures?)\.[^/]+$/
 
@@ -70,7 +70,7 @@ export const describeWorkspace = (root: string, files: string[]): Workspace => {
 		root,
 		configs: files.filter(file => basename(file) === 'tsconfig.json').toSorted(deepestFirst),
 		listed: new Set(files),
-		sources: new Set(files.filter(file => SOURCE.test(file) && !DECLARATION_FILE.test(file))),
+		sources: new Set(files.filter(file => SOURCE.test(file) && !isDeclarationFile(file))),
 		packageNames: new Set([...manifests.values()].flatMap(({ names }) => names)),
 		isTest: file => TEST.test(relative(root, file)),
 		isPublished: file => isPublishedFolder(dirname(file)),

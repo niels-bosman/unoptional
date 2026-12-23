@@ -1,6 +1,5 @@
-import type { CompilerName } from '../compiler/index.ts'
-import type { Candidate, Focus, Stage } from '../evidence/index.ts'
-import type { Equipment } from './member.ts'
+import type { CompilerName, Equipment } from '../compiler/index.ts'
+import type { Candidate, Focus } from '../evidence/index.ts'
 import type { Share } from './share.ts'
 
 export type Settings = { compiler: CompilerName; runExternalCode: boolean }
@@ -9,8 +8,7 @@ export type WorkerSettings = Settings & Equipment & { root: string; files: strin
 
 export type Request =
 	| { method: 'survey'; share: Share }
-	| { method: 'focus'; focus: Focus }
-	| { method: 'record'; stage: Stage; share: Share }
+	| { method: 'record'; shares: Share[]; focus: Focus }
 	| { method: 'findBreaking'; share: Share; candidates: Candidate[] }
 	| { method: 'close' }
 

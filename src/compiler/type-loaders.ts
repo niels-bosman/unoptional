@@ -4,7 +4,7 @@ import { isAny, isComponent, partsOf, type TypeParts } from './type-parts.ts'
 
 export const SEARCH_DEPTH = 4
 
-const uniqueTypes = (types: Type[]) => [...new Map(types.map(type => [type.id, type])).values()]
+export const uniqueTypes = (types: Type[]) => [...new Map(types.map(type => [type.id, type])).values()]
 
 const loadLevels = (types: Type[], loadLevel: (level: Type[]) => Type[]) => {
 	const seen = new Set<number>()

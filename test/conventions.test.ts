@@ -29,6 +29,11 @@ test.each<[string, string, string]>([
 	['an optional field', `export type Box = { size?: number }\n`, 'no-optional'],
 	['a cast', `export const size = JSON.parse('1') as number\n`, 'consistent-type-assertions'],
 	['a non-null assertion', `export const first = (sizes: number[]) => sizes[0]!\n`, 'no-non-null-assertion'],
+	[
+		'a question to TypeScript outside src/compiler',
+		`import type { Type } from 'typescript/sync'\nexport const idOf = ({ id }: Type) => id\n`,
+		'only-compiler-asks',
+	],
 	['any', `export const show = (value: any) => String(value)\n`, 'no-explicit-any'],
 ])('rejects %s', async (_, code, rule) => {
 	const { code: exitCode, output } = await lint(code)

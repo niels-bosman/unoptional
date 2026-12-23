@@ -4,11 +4,11 @@ import { openWorkspace } from '../src/workspace.ts'
 
 const [name = '', folder = '.'] = process.argv.slice(2)
 const workspace = openWorkspace(folder)
-const crew = await openCrew(workspace, workspace.configs, { compiler: 'tsrs', runExternalCode: true })
+const crew = await openCrew(workspace, { compiler: 'tsrs', configs: [], runExternalCode: true })
 
 try {
-	const { confirm, judgements: accepted } = await crew.investigate({ schemas: true, about: 'everything' })
-	const confirmed = new Set((await confirm(accepted.map(({ candidate }) => candidate))).map(({ key }) => key))
+	const { confirm, judgements: unnecessary } = await crew.investigate({ schemas: true, about: 'everything' })
+	const confirmed = new Set((await confirm(unnecessary)).map(({ candidate }) => candidate.key))
 	const { judgements } = await crew.investigate({ schemas: true, about: { name } })
 
 	for (const judgement of judgements) {

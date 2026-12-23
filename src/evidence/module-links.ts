@@ -15,6 +15,10 @@ export const DEFAULT = 'default'
 
 export type Import = { local: string; imported: string; specifier: StringLiteral }
 
+const nameOfExport = (exported: string, from: string) => `export ${exported} from ${from}`
+
+export const isExportOfAll = (local: string) => local.startsWith(nameOfExport(EVERYTHING, ''))
+
 type Links = { dependencies: Relation; imports: Import[] }
 
 export const importsIn = ({ importClause, moduleSpecifier }: ImportDeclaration): Import[] => {
@@ -42,7 +46,7 @@ export const recordExport = (node: ExportDeclaration, { dependencies, imports }:
 
 	const link = (exported: string, imported: string) => {
 		for (const specifier of from) {
-			const local = `export ${exported} from ${specifier.text}`
+			const local = nameOfExport(exported, specifier.text)
 
 			imports.push({ local, imported, specifier })
 			relate(dependencies, exported, local)

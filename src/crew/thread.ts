@@ -33,8 +33,7 @@ export const hire = (worker: Worker, settings: WorkerSettings): Member => {
 
 	return {
 		survey: share => receive(worker, { method: 'survey', share }),
-		focus: focus => receive(worker, { method: 'focus', focus }),
-		record: (stage, share) => receive(worker, { method: 'record', stage, share }),
+		record: (shares, focus) => receive(worker, { method: 'record', shares, focus }),
 		findBreaking: (share, candidates) => receive(worker, { method: 'findBreaking', share, candidates }),
 		close: () => {
 			const request: Request = { method: 'close' }

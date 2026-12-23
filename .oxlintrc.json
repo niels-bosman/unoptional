@@ -9,6 +9,7 @@
 		"house/no-comments": "error",
 		"house/no-undefined-type": "error",
 		"house/no-optional": "error",
+		"house/only-compiler-asks": "error",
 		"eslint/no-undefined": "error",
 		"eslint/no-await-in-loop": "off",
 		"eslint/no-shadow": "off",
@@ -66,6 +67,7 @@
 			}
 		},
 		{ "files": ["src/index.ts"], "rules": { "house/no-optional": "off" } },
+		{ "files": ["src/compiler/**"], "rules": { "house/only-compiler-asks": "off" } },
 		{
 			"files": ["test/**"],
 			"rules": {

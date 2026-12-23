@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { availableParallelism, totalmem } from 'node:os'
-import { relative } from 'node:path'
+import { relative, resolve } from 'node:path'
 import { openCompiler, type Compiler, type Program } from '../compiler/index.ts'
 import { UsageError } from '../errors.ts'
 import type { Workspace } from '../workspace.ts'
@@ -11,7 +11,6 @@ import { COST_OF_OPENING, planFor, type Share } from './share.ts'
 import { hire, startWorker } from './thread.ts'
 
 const MAX_MEMBERS = 16
-const MEMORY_PER_FILE = { tsrs: 150_000, typescript: 650_000 }
 const FILES_WORTH_A_MEMBER = 400
 
 const handsFor = (files: number, programs: number) =>
@@ -36,21 +35,21 @@ const listPrograms = (compiler: Compiler, root: string, configs: string[]) => {
 
 export const enlist = async (
 	workspace: Workspace,
-	configs: string[],
-	settings: Settings,
+	{ configs: given, ...settings }: Settings & { configs: string[] },
 ): Promise<Array<Post<Share>>> => {
 	const { listed, read, root, sources } = workspace
-	const hands = configs === workspace.configs ? handsFor(sources.size, configs.length) : 0
+	const configs = given.length > 0 ? given.map(config => resolve(root, config)) : workspace.configs
+	const hands = given.length > 0 ? 0 : handsFor(sources.size, configs.length)
 	const waiting = Array.from({ length: hands > 1 ? hands : 0 }, startWorker)
 	const compiler = await openCompiler(settings.compiler, { root, read, runExternalCode: settings.runExternalCode })
 
 	try {
 		const programs = listPrograms(compiler, root, configs)
 		const plan = planFor(programs, handsFor(countFiles(programs), programs.length))
-		const maxOpenFiles = totalmem() / 2 / plan.length / MEMORY_PER_FILE[settings.compiler]
+		const memory = totalmem() / 2 / plan.length
 
 		if (plan.length === 1) {
-			return plan.map(tasks => ({ member: createMember(compiler, workspace, { maxOpenFiles, programs }), tasks }))
+			return plan.map(tasks => ({ member: createMember(compiler, workspace, { memory, programs }), tasks }))
 		}
 		const files = [...listed].join('\0')
 
@@ -60,7 +59,7 @@ export const enlist = async (
 			const own = programs.filter(({ config }) => tasks.some(task => task.config === config))
 			const worker = waiting.pop() ?? startWorker()
 
-			return { member: hire(worker, { ...settings, files, maxOpenFiles, programs: own, root }), tasks }
+			return { member: hire(worker, { ...settings, files, memory, programs: own, root }), tasks }
 		})
 	} catch (error) {
 		compiler.close()

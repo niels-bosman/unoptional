@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path'
 import { isSourceFile, type StringLiteral } from 'typescript/ast'
 import type { Project } from '../compiler/index.ts'
+import { isDeclarationFile } from '../file-names.ts'
 import type { Workspace } from '../workspace.ts'
 import { UNKNOWN_FILE, type FileOutline, type Ledger } from './ledger.ts'
 import { isOnlyAName } from './exposed-names.ts'
@@ -34,7 +35,7 @@ const targetsByPath = (specifier: StringLiteral, { sources }: Workspace) => {
 }
 
 const targetsOrGuess = (specifier: StringLiteral, targets: string[], workspace: Workspace) => {
-	if (targets.some(file => !/\.d\.[cm]?ts$/.test(file) || workspace.listed.has(file))) {
+	if (targets.some(file => !isDeclarationFile(file) || workspace.listed.has(file))) {
 		return targets
 	}
 

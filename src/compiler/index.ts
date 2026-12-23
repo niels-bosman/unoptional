@@ -6,11 +6,15 @@ import { createShelf, type Session } from './project.ts'
 export type { Definition } from './symbols.ts'
 export type { Program } from './programs.ts'
 export type { Edit } from './draft.ts'
+export type { Problem } from './problems.ts'
 export type { Project } from './project.ts'
 
 export const COMPILERS = ['tsrs', 'typescript'] as const
 export type CompilerName = (typeof COMPILERS)[number]
 export type Compiler = Awaited<ReturnType<typeof openCompiler>>
+export type Equipment = { programs: Program[]; memory: number }
+
+const MEMORY_PER_FILE = { tsrs: 150_000, typescript: 650_000 }
 
 const load = (name: CompilerName) => (name === 'tsrs' ? import('tsrs/sync') : import('typescript/sync'))
 
@@ -39,7 +43,8 @@ export const openCompiler = async (name: CompilerName, { read, root, runExternal
 
 	return {
 		list: (configs: string[]) => listPrograms(api, configs, read),
-		...createShelf({ api, root, read, runExternalCode }),
+		projectsOf: ({ memory, programs }: Equipment) =>
+			createShelf({ api, root, read, runExternalCode }, { programs, maxOpenFiles: memory / MEMORY_PER_FILE[name] }),
 		close: () => {
 			api.close()
 		},

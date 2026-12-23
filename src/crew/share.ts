@@ -1,3 +1,4 @@
+import { claim, pairsOf } from '../collections.ts'
 import type { Program } from '../compiler/index.ts'
 
 export type Share = { config: string; files: string[] }
@@ -11,24 +12,11 @@ export const sliceInto = (files: string[], count: number) =>
 		files.slice(Math.floor((at * files.length) / count), Math.floor(((at + 1) * files.length) / count)),
 	)
 
-export const claim = (listings: Share[], claimed: Iterable<string>): Share[] => {
-	const taken = new Set(claimed)
-
-	return listings.map(({ config, files }) => {
-		const own = files.filter(file => !taken.has(file))
-
-		for (const file of own) {
-			taken.add(file)
-		}
-
-		return { config, files: own }
-	})
-}
-
 const totalOf = (shares: Share[]) => shares.reduce((sum, share) => sum + weightOf(share), 0)
 
 export const planFor = (programs: Program[], hands: number): Share[][] => {
-	const claims = claim(programs, [])
+	const ownFiles = claim(programs.map(({ files }) => files))
+	const claims = pairsOf(programs, ownFiles).map(([{ config }, files]): Share => ({ config, files }))
 	const filesPerSlice = Math.max(COST_OF_OPENING, totalOf(claims) / hands - COST_OF_OPENING)
 
 	const slice = ({ config, files }: Share) => {

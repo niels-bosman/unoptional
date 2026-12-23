@@ -7,8 +7,6 @@ import { createTypeParts, isAny, isComponent, namesOf, partsOf } from './type-pa
 const NEVER_PRESENT = TypeFlags.Any | TypeFlags.Unknown | TypeFlags.Undefined | TypeFlags.Void | TypeFlags.Never
 const GENERIC = TypeFlags.TypeParameter | TypeFlags.IndexedAccess | TypeFlags.Conditional | TypeFlags.Substitution
 
-export type Types = ReturnType<typeof createTypes>
-
 const signaturesOf = (type: Type): Signature[] => [
 	...(type.isObjectType() ? type.getCallSignatures() : []),
 	...partsOf(type).flatMap(signaturesOf),
@@ -65,7 +63,7 @@ export const createTypes = (ask: Ask, checker: Checker) => {
 	const unchecked = Array.from({ length: SEARCH_DEPTH + 1 }, () => new Map<number, boolean>())
 	const parts = createTypeParts(ask, checker)
 	const { argumentsOf, propertyTypesOf } = parts
-	const loaders = createLoaders(ask, parts)
+	const { loadParts, ...loaders } = createLoaders(ask, parts)
 
 	const hidesAny = (type: Type, depth: number): boolean => {
 		if (isAny(type) || depth === 0) {
@@ -88,19 +86,33 @@ export const createTypes = (ask: Ask, checker: Checker) => {
 			? []
 			: [...namesOf(type), ...[...partsOf(type), ...argumentsOf(type)].flatMap(part => symbolsWithin(part, depth - 1))]
 
+	const isUnchecked = (type: Type) => hidesAny(type, SEARCH_DEPTH)
+
+	const takesAnything = (signature: Signature) =>
+		signature.parameters.some((_, at) => isUnchecked(checker.getParameterType(signature, at)))
+
 	return {
 		isAny,
 		isPresent: createPresence(checker),
-		isPartial: (type: Type) => type.getAliasSymbol()?.name === 'Partial',
-		isGeneric: (type: Type) => (type.flags & TypeFlags.TypeParameter) !== 0,
-		isUnchecked: (type: Type) => hidesAny(type, SEARCH_DEPTH),
+		isUnchecked,
+		isCalledUnchecked: (type: Type) => {
+			const isGeneric = (type.flags & TypeFlags.TypeParameter) !== 0
+			const signatures = isGeneric ? [] : signaturesOf(type)
+
+			return !isGeneric && (signatures.length === 0 || signatures.some(takesAnything))
+		},
 		propertyNamesOf: memoize(
 			(type: Type) => type.id,
 			type => type.getProperties().map(({ name }) => name),
 		),
-		signaturesOf,
-		...loaders,
 		symbolsIn: (type: Type) => symbolsWithin(type, SEARCH_DEPTH),
-		withoutNullOrPromise,
+		valuesExpectedIn: <Item>(expectations: Array<[Item, Type]>) => {
+			loadParts(expectations.map(([, expected]) => expected))
+
+			return expectations
+				.map(([item, expected]): [Item, Type] => [item, withoutNullOrPromise(expected)])
+				.filter(([, type]) => type.getAliasSymbol()?.name !== 'Partial')
+		},
+		...loaders,
 	}
 }

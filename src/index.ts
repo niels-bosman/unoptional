@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { pairsOf } from './collections.ts'
 import type { CompilerName } from './compiler/index.ts'
 import { openCrew } from './crew/index.ts'
 import { describe, type Finding } from './finding.ts'
@@ -34,14 +34,11 @@ type Settings = ReturnType<typeof completeOptions>
 const checkOnce = async (settings: Settings): Promise<Finding[]> => {
 	const { compiler, configs, fix, runExternalCode, schemas, suppressions } = settings
 	const workspace = openWorkspace(settings.root)
-	const { root } = workspace
-	const given = configs.map(config => resolve(root, config))
-	const crew = await openCrew(workspace, given.length > 0 ? given : workspace.configs, { compiler, runExternalCode })
+	const crew = await openCrew(workspace, { compiler, configs, runExternalCode })
 
 	try {
 		const { confirm, judgements } = await crew.investigate({ schemas, about: 'everything' })
-		const confirmed = new Set(await confirm(judgements.map(({ candidate }) => candidate)))
-		const reported = judgements.filter(({ candidate }) => confirmed.has(candidate))
+		const reported = await confirm(judgements)
 		const findings = suppress(
 			reported.map(judgement => describe(judgement, workspace)),
 			suppressions,
@@ -50,16 +47,18 @@ const checkOnce = async (settings: Settings): Promise<Finding[]> => {
 		if (!fix) {
 			return findings
 		}
-		const wanted = reported.map(({ candidate }) => candidate).filter((_, at) => findings[at]?.status === 'fixable')
+		const found = pairsOf(reported, findings)
+		const wanted = found.filter(([, { status }]) => status === 'fixable').map(([judgement]) => judgement)
 		const fixed = new Set(wanted.length === reported.length ? wanted : await confirm(wanted))
 
-		applyFixes([...fixed], root)
+		applyFixes(
+			[...fixed].map(({ candidate }) => candidate),
+			workspace.root,
+		)
 
-		return findings.map((finding, at): Finding => {
-			const isFixed = reported.slice(at, at + 1).some(({ candidate }) => fixed.has(candidate))
-
-			return finding.status === 'fixable' ? { ...finding, status: isFixed ? 'fixed' : 'manual' } : finding
-		})
+		return found.map(([judgement, finding]): Finding =>
+			finding.status === 'fixable' ? { ...finding, status: fixed.has(judgement) ? 'fixed' : 'manual' } : finding,
+		)
 	} finally {
 		crew.close()
 	}

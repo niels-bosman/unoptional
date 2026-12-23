@@ -24,7 +24,7 @@ import { listOf } from '../collections.ts'
 import { calleeName, isFunctionNode, type FunctionNode } from '../syntax.ts'
 import { EVERYTHING, type Import } from './module-links.ts'
 
-const isMarkup = (node: Node) => isJsxElement(node) || isJsxFragment(node) || isJsxSelfClosingElement(node)
+const isJsx = (node: Node) => isJsxElement(node) || isJsxFragment(node) || isJsxSelfClosingElement(node)
 
 const LITERALS = new Set([
 	SyntaxKind.NullKeyword,
@@ -45,7 +45,7 @@ const hasFixedType = (value: Expression): boolean => {
 		return hasFixedType(value.whenTrue) && hasFixedType(value.whenFalse)
 	}
 
-	return isMarkup(value) || LITERALS.has(value.kind)
+	return isJsx(value) || LITERALS.has(value.kind)
 }
 
 const resultsOf = (body: Node): Expression[] => {
@@ -105,7 +105,7 @@ export const namesExposedBy = (root: Node, { candidates, imports }: Scope): Set<
 	const names = new Set<string>()
 
 	const step = (node: Node) => {
-		if (isMarkup(node)) {
+		if (isJsx(node)) {
 			return
 		}
 

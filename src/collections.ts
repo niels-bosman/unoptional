@@ -31,6 +31,18 @@ export const listOf = <Item>(item: Item): Array<NonNullable<Item>> => (item == n
 export const pairsOf = <Item, Answer>(items: readonly Item[], answers: readonly Answer[]) =>
 	items.flatMap((item, at) => listOf(answers[at]).map((answer): [Item, NonNullable<Answer>] => [item, answer]))
 
+export const claim = (lists: string[][]) => {
+	const taken = new Set<string>()
+
+	return lists.map(list => {
+		const own = list.filter(item => !taken.has(item))
+
+		addAll(taken, own)
+
+		return own
+	})
+}
+
 export const memoize = <Input, Answer>(keyOf: (input: Input) => unknown, compute: (input: Input) => Answer) => {
 	const answers = new Map<unknown, { answer: Answer }>()
 

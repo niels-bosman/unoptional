@@ -1,7 +1,7 @@
-import { isExportSpecifier, SyntaxKind, type Expression, type Node } from 'typescript/ast'
-import type { Type } from 'typescript/sync'
+import { isExportSpecifier, SyntaxKind, type Node } from 'typescript/ast'
 import { addAll, relate } from '../collections.ts'
 import type { Definition, Project } from '../compiler/index.ts'
+import { isJavaScript } from '../file-names.ts'
 import {
 	hasModifier,
 	isAmbient,
@@ -12,13 +12,13 @@ import {
 	wordsIn,
 } from '../syntax.ts'
 import type { Ledger, Records } from './ledger.ts'
-import { propertiesIn, spreadsOf, type Literal } from './literals.ts'
+import { propertiesIn, spreadsOf } from './literals.ts'
 import { placeOf } from './places.ts'
 import { inProduction, type Name, type Survey } from './survey.ts'
 import { isTypeDeclaration, typeOwnersOf } from './type-owners.ts'
 
 const isUnverifiable = ({ file }: Survey) =>
-	/\.[cm]?jsx?$/.test(file.fileName) || /^\s*(?:\/\/|\/\*)\s*@ts-nocheck/m.test(file.originalText)
+	isJavaScript(file.fileName) || /^\s*(?:\/\/|\/\*)\s*@ts-nocheck/m.test(file.originalText)
 
 const silencedLinesIn = ({ file }: Survey) =>
 	[...file.originalText.matchAll(/(@ts-(?:ignore|expect-error)[^\n]*\n)[^\n]*/g)].map(
@@ -81,50 +81,15 @@ export const recordMentions = (project: Project, surveys: Survey[], records: Rec
 	}
 }
 
-type IsSuspect = (type: Type) => boolean
-
-const expectedSuspects = (project: Project, values: Expression[], isSuspect: IsSuspect) => {
-	const expectations = project.expectedTypesOf(values, value => value)
-
-	project.types.loadNeighbours(expectations.map(([, expected]) => expected))
-
-	return expectations.filter(([, expected]) => isSuspect(expected))
-}
-
-const uncheckedTargets = (project: Project, surveys: Survey[], isSuspect: IsSuspect) => {
-	const flows = surveys.flatMap(survey => survey.flows)
-	const targets = expectedSuspects(project, flows, isSuspect)
-	const actuals = project
-		.typesOf(targets, ([value]) => value)
-		.filter(([[, expected], actual]) => actual.id !== expected.id)
-
-	project.types.loadContents(actuals.map(([, actual]) => actual))
-
-	return actuals.filter(([, actual]) => project.types.isUnchecked(actual)).map(([[, expected]]) => expected)
-}
-
-const handwrittenSpreads = (literal: Literal, { file }: Survey) =>
-	propertiesIn(literal)
-		.flatMap(spreadsOf)
-		.filter(spread => isAnyLayerHandwritten(spread, file))
-
-const targetsOfUncheckedSpreads = (project: Project, surveys: Survey[], isSuspect: IsSuspect) => {
-	const spreadsByLiteral = new Map<Expression, Expression[]>(
-		surveys.flatMap(survey =>
-			survey.literals
-				.map(literal => [literal, handwrittenSpreads(literal, survey)] as const)
-				.filter(([, spreads]) => spreads.length > 0),
-		),
-	)
-	const spreads = expectedSuspects(project, [...spreadsByLiteral.keys()], isSuspect).flatMap(([literal, expected]) =>
-		(spreadsByLiteral.get(literal) ?? []).map(spread => ({ spread, expected })),
-	)
-	const types = project.typesOf(spreads, ({ spread }) => spread)
-
-	project.types.loadContents(types.map(([, type]) => type))
-
-	return types.filter(([, type]) => project.types.isUnchecked(type)).map(([{ expected }]) => expected)
-}
+const flowsIn = (survey: Survey) => [
+	...survey.flows.map(value => ({ value, target: value })),
+	...survey.literals.flatMap(literal =>
+		propertiesIn(literal)
+			.flatMap(spreadsOf)
+			.filter(spread => isAnyLayerHandwritten(spread, survey.file))
+			.map(value => ({ value, target: literal })),
+	),
+]
 
 const silencedLiteralsIn = (survey: Survey) => {
 	const lines = silencedLinesIn(survey)
@@ -146,14 +111,6 @@ export const recordUncheckedFlows = (
 	{ marks }: Ledger,
 	suspects: ReadonlySet<string>,
 ) => {
-	const isSuspect = (type: Type) => project.ownTypesIn(type).some(key => suspects.has(key))
-	const distrusted: Type[] = [
-		...targetsOfUncheckedSpreads(project, surveys, isSuspect),
-		...expectedSuspects(project, surveys.flatMap(silencedLiteralsIn), isSuspect).map(([, expected]) => expected),
-		...uncheckedTargets(project, surveys, isSuspect),
-	]
-
-	for (const type of distrusted) {
-		addAll(marks.distrustedTypes, project.ownTypesIn(type))
-	}
+	addAll(marks.distrustedTypes, project.typesExpectedAt(surveys.flatMap(silencedLiteralsIn), suspects))
+	addAll(marks.distrustedTypes, project.typesFilledUnchecked(surveys.flatMap(flowsIn), suspects))
 }
