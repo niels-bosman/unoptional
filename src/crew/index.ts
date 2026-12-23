@@ -4,7 +4,7 @@ import { createConfirm, type LoadedShare } from './confirm.ts'
 import { enlist } from './enlist.ts'
 import type { Settings } from './messages.ts'
 import { createQueue, type Queue } from './queue.ts'
-import { divide, type Share } from './share.ts'
+import { divide, MAX_FILES_PER_SHARE, type Share } from './share.ts'
 
 export type Crew = {
 	gather: () => Promise<Evidence>
@@ -30,7 +30,7 @@ const listUnlisted = (listed: Share[], surveyed: LoadedShare[]) => {
 	const listings = [...configs].map(config => ({ config, files: loadedBy.get(config) ?? [] }))
 	const claimed = listed.flatMap(({ files }) => files)
 
-	return divide(listings, claimed).filter(({ files }) => files.length > 0)
+	return divide(listings, claimed, MAX_FILES_PER_SHARE).filter(({ files }) => files.length > 0)
 }
 
 export const openCrew = async (workspace: Workspace, configs: string[], settings: Settings): Promise<Crew> => {

@@ -1,24 +1,27 @@
 import { existsSync } from 'node:fs'
 import { availableParallelism, totalmem } from 'node:os'
 import { relative } from 'node:path'
-import { openCompiler, type Compiler } from '../compiler/index.ts'
+import { openCompiler, type Compiler, type Program } from '../compiler/index.ts'
 import { UsageError } from '../errors.ts'
 import type { Workspace } from '../workspace.ts'
 import { createMember, type Member } from './member.ts'
 import type { Settings } from './messages.ts'
-import { divide, type Share } from './share.ts'
+import { divide, MAX_FILES_PER_SHARE, type Share } from './share.ts'
 import { startThread } from './thread.ts'
 
 const MAX_MEMBERS = 8
 const MEMORY_PER_FILE = { tsrs: 150_000, typescript: 650_000 }
-const FILES_WORTH_A_MEMBER = 800
+const FILES_WORTH_A_MEMBER = 400
 const COST_OF_OPENING = 150
 
-const membersFor = (shares: Share[]) => {
-	const cost = shares.reduce((sum, { files }) => sum + files.length + COST_OF_OPENING, 0)
+const plan = (programs: Program[]) => {
+	const files = new Set(programs.flatMap(program => program.files)).size
 	const cores = Math.max(1, Math.floor(availableParallelism() / 2))
+	const worthwhile = Math.ceil((files + programs.length * COST_OF_OPENING) / FILES_WORTH_A_MEMBER)
+	const wanted = Math.min(MAX_MEMBERS, cores, worthwhile)
+	const shares = divide(programs, [], Math.min(MAX_FILES_PER_SHARE, Math.ceil(files / wanted)))
 
-	return Math.min(MAX_MEMBERS, cores, shares.length, Math.ceil(cost / FILES_WORTH_A_MEMBER))
+	return { shares, count: Math.min(wanted, shares.length) }
 }
 
 const listPrograms = (compiler: Compiler, root: string, configs: string[]) => {
@@ -46,8 +49,7 @@ export const enlist = async (
 
 	try {
 		const programs = listPrograms(compiler, root, configs)
-		const shares = divide(programs, [])
-		const count = membersFor(shares)
+		const { count, shares } = plan(programs)
 		const maxOpenFiles = totalmem() / 2 / count / MEMORY_PER_FILE[settings.compiler]
 
 		if (count === 1) {
