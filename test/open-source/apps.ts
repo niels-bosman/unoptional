@@ -1,8 +1,6 @@
-export type App = {
-	repository: string
-	commit: string
-	folder: string
-	install: string[]
+import type { Source } from '../support/clone.ts'
+
+export type App = Source & {
 	files: Record<string, string>
 	args: string[]
 	reviewedFindings: string[]

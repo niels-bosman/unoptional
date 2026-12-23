@@ -45,6 +45,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
+		"benchmark": "node scripts/benchmark.ts",
 		"prepack": "npm run build",
 		"prepare": "git config core.hooksPath .githooks || true",
 		"verify": "node scripts/verify.ts",

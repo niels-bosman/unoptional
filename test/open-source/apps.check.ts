@@ -1,49 +1,25 @@
 import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { findingsIn, namesOf } from '../support/cli.ts'
+import { cloneOnce } from '../support/clone.ts'
 import { apps, type App } from './apps.ts'
 
 const modules = resolve(import.meta.dirname, '../../node_modules')
-const cache = join(import.meta.dirname, '.cache')
 
 setDefaultTimeout(300_000)
 
-const run = async (command: string[], cwd: string) => {
-	const { exited, stderr } = Bun.spawn(command, { cwd, stdout: 'ignore', stderr: 'pipe' })
-	const [code, errors] = await Promise.all([exited, new Response(stderr).text()])
+const prepare = (name: string, app: App) =>
+	cloneOnce(name, app, root => {
+		for (const [file, content] of Object.entries(app.files)) {
+			writeFileSync(join(root, file), content)
+		}
+		const mapper = join(root, 'node_modules/@vue/content-mapper')
 
-	if (code !== 0) {
-		throw new Error(`${command.join(' ')} failed:\n${errors}`)
-	}
-}
-
-const prepare = async (name: string, { commit, files, folder, install, repository }: App) => {
-	const clone = join(cache, `${name}-${commit}`)
-	const root = join(clone, folder)
-	const done = join(clone, '.ready')
-
-	if (existsSync(done)) {
-		return root
-	}
-	mkdirSync(clone, { recursive: true })
-	await run(['git', 'init', '--quiet'], clone)
-	await run(['git', 'fetch', '--quiet', '--depth', '1', repository, commit], clone)
-	await run(['git', 'checkout', '--quiet', '--force', 'FETCH_HEAD'], clone)
-	await run(['npx', '--yes', ...install], root)
-
-	for (const [file, content] of Object.entries(files)) {
-		writeFileSync(join(root, file), content)
-	}
-	const mapper = join(root, 'node_modules/@vue/content-mapper')
-
-	if (existsSync(join(root, 'node_modules/@vue')) && !existsSync(mapper)) {
-		symlinkSync(join(modules, '@vue/content-mapper'), mapper)
-	}
-	writeFileSync(done, '')
-
-	return root
-}
+		if (existsSync(join(root, 'node_modules/@vue')) && !existsSync(mapper)) {
+			symlinkSync(join(modules, '@vue/content-mapper'), mapper)
+		}
+	})
 
 describe.each(Object.entries(apps))('%s', (name, app) => {
 	let root: string
