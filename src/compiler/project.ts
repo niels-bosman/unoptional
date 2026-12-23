@@ -77,10 +77,10 @@ const projectIn = (session: Session, snapshot: Snapshot, config: string): Projec
 	}
 }
 
-export const createOpener = (session: Session) => {
+export const createShelf = (session: Session) => {
 	const opened: Snapshot[] = []
 
-	return (config: string): Project => {
+	const open = (config: string): Project => {
 		const strictVersion = strictVersionOf(config)
 		const content = JSON.stringify({ extends: `./${basename(config)}`, compilerOptions: STRICTEST })
 		const latest = opened.at(-1)
@@ -94,4 +94,12 @@ export const createOpener = (session: Session) => {
 
 		return projectIn(session, snapshot, config)
 	}
+
+	const closeProjects = () => {
+		for (const snapshot of opened.splice(0)) {
+			snapshot.dispose()
+		}
+	}
+
+	return { open, closeProjects }
 }

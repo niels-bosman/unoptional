@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { API } from 'typescript/sync'
-import { createOpener, type Session } from './project.ts'
+import { createShelf, type Session } from './project.ts'
 
 export type { Definition } from './symbols.ts'
 export type { Edit, Project } from './project.ts'
@@ -37,7 +37,7 @@ export const openCompiler = async (name: CompilerName, { read, root, runExternal
 
 	return {
 		list: (configs: string[]) => listProjects(api, configs),
-		open: createOpener({ api, root, read, runExternalCode }),
+		...createShelf({ api, root, read, runExternalCode }),
 		close: () => {
 			api.close()
 		},

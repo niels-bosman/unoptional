@@ -11,11 +11,11 @@ const THREADS_PER_COMPILER = '2'
 process.env.GOMAXPROCS ??= THREADS_PER_COMPILER
 process.env.RAYON_NUM_THREADS ??= THREADS_PER_COMPILER
 
-const join = async ({ compiler: name, root, runExternalCode }: WorkerSettings) => {
+const join = async ({ compiler: name, maxOpenFiles, root, runExternalCode }: WorkerSettings) => {
 	const workspace = openWorkspace(root)
 	const compiler = await openCompiler(name, { root: workspace.root, read: workspace.read, runExternalCode })
 
-	return createMember(compiler, workspace)
+	return createMember(compiler, workspace, maxOpenFiles)
 }
 
 const answer = (member: Member, request: Request) => {

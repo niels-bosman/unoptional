@@ -7,11 +7,10 @@ const identityOf = ({ code, fileName, pos }: Diagnostic) => `${fileName}:${pos}:
 
 const filesWith = (errors: readonly Diagnostic[]) => [...new Set(errors.map(({ fileName = '' }) => fileName))]
 
-export type Verifier = ReturnType<typeof createVerifier>
+export type KnownErrors = Map<string, Set<string>>
 
-export const createVerifier = (project: Project) => {
+export const createVerifier = (project: Project, errorsBefore: KnownErrors) => {
 	const present = new Set(project.fileNames)
-	const errorsBefore = new Map<string, Set<string>>()
 
 	const isNew = (error: Diagnostic) => {
 		const { fileName = '' } = error

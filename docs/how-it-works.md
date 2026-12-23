@@ -61,7 +61,7 @@ A small app takes less than a second. A large monorepo takes longer, because eve
 
 - The compiler is [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers. `--compiler typescript` uses Microsoft's own, which also runs on less common systems such as FreeBSD.
 - Projects are opened once and stay open. A change is tried by updating them in memory, as an editor does.
-- Up to eight workers share the projects. There is one for every 3 GB of memory at most, because each keeps its projects open.
+- Up to eight workers share the projects. A worker closes its projects when they fill its part of half the memory, so a small computer is slower but does not run out.
 
 ## From code
 

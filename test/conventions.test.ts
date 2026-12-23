@@ -12,9 +12,9 @@ const lint = async (code: string) => {
 	try {
 		writeFileSync(file, code)
 		const command = [join(root, 'node_modules/.bin/oxlint'), '-c', join(root, '.oxlintrc.json'), file]
-		const { stdout } = Bun.spawn(command, { cwd: root, stdout: 'pipe' })
+		const { exited, stdout } = Bun.spawn(command, { cwd: root, stdout: 'pipe' })
 
-		return await new Response(stdout).text()
+		return { code: await exited, output: await new Response(stdout).text() }
 	} finally {
 		rmSync(folder, { recursive: true })
 	}
@@ -31,11 +31,14 @@ test.each<[string, string, string]>([
 	['a non-null assertion', `export const first = (sizes: number[]) => sizes[0]!\n`, 'no-non-null-assertion'],
 	['any', `export const show = (value: any) => String(value)\n`, 'no-explicit-any'],
 ])('rejects %s', async (_, code, rule) => {
-	expect(await lint(code)).toContain(rule)
+	const { code: exitCode, output } = await lint(code)
+
+	expect(output).toContain(rule)
+	expect(exitCode).toBe(1)
 })
 
 test('accepts clean code, optional chaining and a shebang', async () => {
 	const code = `#!/usr/bin/env node\nexport const lengths = (names: string[][]) => names.map(name => name[0]?.length ?? 0)\n`
 
-	expect(await lint(code)).not.toContain('error')
+	expect((await lint(code)).code).toBe(0)
 })

@@ -4,7 +4,7 @@ import type { Share } from './share.ts'
 
 export type Settings = { compiler: CompilerName; runExternalCode: boolean }
 
-export type WorkerSettings = Settings & { root: string }
+export type WorkerSettings = Settings & { root: string; maxOpenFiles: number }
 
 export type Request =
 	| { method: 'read'; share: Share }

@@ -10,16 +10,15 @@ import { divide, type Share } from './share.ts'
 import { startThread } from './thread.ts'
 
 const MAX_MEMBERS = 8
-const MEMORY_PER_MEMBER = 3 * 1024 ** 3
+const MEMORY_PER_FILE = { tsrs: 150_000, typescript: 650_000 }
 const FILES_WORTH_A_MEMBER = 800
 const COST_OF_OPENING = 150
 
 const membersFor = (shares: Share[]) => {
 	const cost = shares.reduce((sum, { files }) => sum + files.length + COST_OF_OPENING, 0)
-	const affordable = Math.min(availableParallelism() / 2, totalmem() / MEMORY_PER_MEMBER)
-	const useful = Math.min(MAX_MEMBERS, shares.length, Math.ceil(cost / FILES_WORTH_A_MEMBER))
+	const cores = Math.max(1, Math.floor(availableParallelism() / 2))
 
-	return Math.min(useful, Math.max(1, Math.floor(affordable)))
+	return Math.min(MAX_MEMBERS, cores, shares.length, Math.ceil(cost / FILES_WORTH_A_MEMBER))
 }
 
 const listShares = (compiler: Compiler, root: string, configs: string[]) => {
@@ -48,13 +47,14 @@ export const enlist = async (
 	try {
 		const shares = listShares(compiler, root, configs)
 		const count = membersFor(shares)
+		const maxOpenFiles = totalmem() / 2 / count / MEMORY_PER_FILE[settings.compiler]
 
 		if (count === 1) {
-			return { members: [createMember(compiler, workspace)], shares }
+			return { members: [createMember(compiler, workspace, maxOpenFiles)], shares }
 		}
 		compiler.close()
 
-		return { members: Array.from({ length: count }, () => startThread({ ...settings, root })), shares }
+		return { members: Array.from({ length: count }, () => startThread({ ...settings, maxOpenFiles, root })), shares }
 	} catch (error) {
 		compiler.close()
 		throw error
