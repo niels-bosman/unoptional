@@ -1,0 +1,78 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["eslint", "typescript", "unicorn", "import", "oxc"],
+	"jsPlugins": ["./lint/plugin.js"],
+	"categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+	"options": { "typeAware": true },
+	"ignorePatterns": ["dist", "lint", "test/codebases", "test/open-source/.cache"],
+	"rules": {
+		"house/no-comments": "error",
+		"house/no-undefined-type": "error",
+		"house/no-optional": "error",
+		"eslint/no-undefined": "error",
+		"eslint/no-await-in-loop": "off",
+		"eslint/no-shadow": "off",
+		"oxc/no-map-spread": "off",
+		"typescript/consistent-return": "off",
+		"unicorn/require-post-message-target-origin": "off",
+		"typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+		"typescript/no-explicit-any": "error",
+		"typescript/no-non-null-assertion": "error",
+		"typescript/no-unsafe-argument": "error",
+		"typescript/no-unsafe-assignment": "error",
+		"typescript/no-unsafe-call": "error",
+		"typescript/no-unsafe-member-access": "error",
+		"typescript/no-unsafe-return": "error",
+		"typescript/no-floating-promises": "error",
+		"typescript/no-misused-promises": "error",
+		"typescript/no-unnecessary-condition": "error",
+		"typescript/no-useless-default-assignment": "error",
+		"typescript/switch-exhaustiveness-check": "error",
+		"import/no-cycle": "error",
+		"eslint/complexity": ["error", 12],
+		"eslint/max-depth": ["error", 3],
+		"eslint/max-params": ["error", 4],
+		"eslint/max-lines": ["error", 200],
+		"eslint/max-lines-per-function": ["error", 60],
+		"eslint/no-nested-ternary": "error"
+	},
+	"overrides": [
+		{
+			"files": ["src/**"],
+			"rules": {
+				"eslint/no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"group": ["**/command/*", "!**/command/index.ts"],
+								"message": "A folder is one module. Import command/index.ts, and export there what you need."
+							},
+							{
+								"group": ["**/compiler/*", "!**/compiler/index.ts"],
+								"message": "A folder is one module. Import compiler/index.ts, and export there what you need."
+							},
+							{
+								"group": ["**/crew/*", "!**/crew/index.ts"],
+								"message": "A folder is one module. Import crew/index.ts, and export there what you need."
+							},
+							{
+								"group": ["**/evidence/*", "!**/evidence/index.ts"],
+								"message": "A folder is one module. Import evidence/index.ts, and export there what you need."
+							}
+						]
+					}
+				]
+			}
+		},
+		{ "files": ["src/index.ts"], "rules": { "house/no-optional": "off" } },
+		{
+			"files": ["test/**"],
+			"rules": {
+				"eslint/max-lines": ["error", 260],
+				"eslint/max-lines-per-function": "off",
+				"unicorn/consistent-function-scoping": "off"
+			}
+		}
+	]
+}

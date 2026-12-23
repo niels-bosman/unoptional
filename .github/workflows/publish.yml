@@ -1,7 +1,5 @@
 name: Publish to npm
 
-# Publish a release on GitHub with a tag such as v0.2.0, and this puts that version on npm.
-# npm trusts this workflow by its file name, so there is no token to store. See CONTRIBUTING.md.
 on:
   release:
     types: [published]
@@ -26,9 +24,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
       - run: npm ci
-      - run: npm run check
-      - run: npm run lint
-      - run: npm test
+      - run: npm run verify
         env:
           JOBS: 3
       - run: npm publish

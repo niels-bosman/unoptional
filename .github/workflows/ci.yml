@@ -39,13 +39,10 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npm run lint
       - run: npm run build
-      - run: npm test
+      - run: npm run verify
         env:
           JOBS: 3
-      - run: npm run self-check
 
   open-source:
     runs-on: ubuntu-latest

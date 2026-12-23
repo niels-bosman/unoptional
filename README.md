@@ -54,6 +54,7 @@ You need Node 22.18 or newer. Any TypeScript version in your project is fine.
 - **Few false alarms.** It stays silent when it cannot see every caller, and tests changes with TypeScript first.
 - **React and Vue props**, functions, constructors, interfaces and type aliases.
 - **Monorepos.** It follows calls between packages.
+- **Fast.** It uses [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler, on several cores.
 - **Made for people and agents.** Each line says where, what to change and why.
 
 ## Existing projects
@@ -71,7 +72,7 @@ To keep a single optional, put `// unoptional-ignore` on the line above it.
 Once a value is required, checks like `currency ?? 'EUR'` are dead code. [Oxlint](https://oxc.rs/docs/guide/usage/linter/type-aware) finds those. Install it and add two rules to `.oxlintrc.json`:
 
 ```sh
-npm install --save-dev oxlint oxlint-tsgolint
+npm install --save-dev oxlint tsrs
 ```
 
 ```json
@@ -96,14 +97,14 @@ Install `@vue/content-mapper`, add it to your `tsconfig.json`, and run `npx unop
 
 ## Options
 
-| Option              | What it does                                        |
-| ------------------- | --------------------------------------------------- |
-| `--fix`             | Fix what is safe to fix                             |
-| `--suppress`        | Accept current findings and report only new ones    |
-| `--schemas`         | Also check TypeBox, Zod and Valibot schemas         |
-| `--runExternalCode` | Allow the content mapper that Vue needs             |
-| `--compiler tsrs`   | Use the faster Rust compiler (install `tsrs` first) |
-| `--json`            | Print the findings as JSON                          |
+| Option                  | What it does                                     |
+| ----------------------- | ------------------------------------------------ |
+| `--fix`                 | Fix what is safe to fix                          |
+| `--suppress`            | Accept current findings and report only new ones |
+| `--schemas`             | Also check TypeBox, Zod and Valibot schemas      |
+| `--runExternalCode`     | Allow the content mapper that Vue needs          |
+| `--compiler typescript` | Use Microsoft's compiler instead of `tsrs`       |
+| `--json`                | Print the findings as JSON                       |
 
 It exits with 1 when it finds something, so it works in CI as it is.
 

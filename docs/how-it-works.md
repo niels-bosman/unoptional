@@ -57,7 +57,11 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ## Speed
 
-It takes a few times as long as a type check. For a large repository, a nightly job may suit better than every commit.
+A small app takes less than a second. A large monorepo takes longer, because every project is type-checked twice: before and after the change.
+
+- The compiler is [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers. `--compiler typescript` uses Microsoft's own, which also runs on less common systems such as FreeBSD.
+- Projects are opened once and stay open. A change is tried by updating them in memory, as an editor does.
+- Up to eight workers share the projects. There is one for every 3 GB of memory at most, because each keeps its projects open.
 
 ## From code
 

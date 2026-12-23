@@ -2,9 +2,9 @@
 
 ```sh
 npm install
-npm test                    # small cases and the example codebases
+npm run verify              # types, lint, the tool on itself, and all tests, at the same time
 npm run test:open-source    # two real apps from GitHub, cloned on the first run
-npm run check && npm run lint && npm run self-check
+npm run why -- size ../app  # why is `size` in that folder reported, or not?
 ```
 
 The tests run in Bun, which `npm install` brings along. They start the real command in Node, because TypeScript's API does not run in Bun.
@@ -27,26 +27,32 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 
 ## How the code is organised
 
-| Module                       | What it hides                                                           |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `index.ts`                   | The whole pipeline behind one function                                  |
-| `workspace.ts`               | Git, tsconfig files, packages, and what counts as a test                |
-| `plan.ts`                    | Which project reads which file, and how the work is divided             |
-| `crew.ts`, `worker.ts`       | Whether the work runs in this thread or in several                      |
-| `investigator.ts`            | One share of the work: gather evidence, later test the candidates       |
-| `compiler.ts`, `types.ts`    | The TypeScript API: batching, caching, strict settings, edits in memory |
-| `survey.ts`, `candidates.ts` | One pass over a file that collects everything of interest               |
-| `evidence/`                  | Plain facts: who calls, who supplies, which types can be trusted        |
-| `verdict.ts`                 | The decision, made from facts alone                                     |
-| `verify.ts`                  | Finding the candidates that TypeScript rejects, in few checks           |
-| `fix.ts`                     | Writing the changes, or nothing at all if a file is not as it was       |
-| `suppressions.ts`            | The file with accepted findings, and which findings it covers           |
-| `report.ts`                  | The text for people and coding agents                                   |
+A folder in `src` is one module. Its `index.ts` is the only file that others may import, and lint checks that.
+
+| Module            | What it hides                                                                 |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `index.ts`        | The whole pipeline behind one function                                        |
+| `command/`        | Arguments, exit codes, and the text for people and agents                     |
+| `workspace.ts`    | Git, tsconfig files, packages, and what counts as a test                      |
+| `compiler/`       | The TypeScript API: batching, caching, strict settings, edits in memory       |
+| `evidence/`       | Who calls, who supplies, which types can be trusted, and the decision from it |
+| `crew/`           | Workers, how work is shared, and finding what TypeScript rejects              |
+| `fix.ts`          | Writing the changes, or nothing at all if a file is not as it was             |
+| `suppressions.ts` | The file with accepted findings, and which findings it covers                 |
 
 Two rules keep this simple:
 
-- Only `compiler.ts` and `types.ts` ask TypeScript questions. The rest reads syntax and facts.
-- The ledger in `evidence/ledger.ts` holds plain data, keyed by the place of a declaration. That is why evidence from several projects and threads can be merged.
+- Only `compiler/` asks TypeScript questions. The rest reads syntax and facts.
+- The ledger in `evidence/ledger.ts` holds plain data, keyed by the place of a declaration. That is why evidence from several projects and workers can be merged.
+
+## Code style
+
+Lint enforces it, and each message says what to do instead:
+
+- No comments, no `undefined`, no optional values, no casts, no `any`, no `!`.
+- Files stay under 200 lines and functions under 60.
+
+Only the options in `src/index.ts` may be optional, because they are for people who call the package. The markers in `test/codebases` look like comments, but the tests read them.
 
 ## Releasing
 
