@@ -62,7 +62,7 @@ const createPresence = (checker: Checker) => {
 }
 
 export const createTypes = (ask: Ask, checker: Checker) => {
-	const unchecked = new Map<number, boolean>()
+	const unchecked = Array.from({ length: SEARCH_DEPTH + 1 }, () => new Map<number, boolean>())
 	const parts = createTypeParts(ask, checker)
 	const { argumentsOf, propertyTypesOf } = parts
 	const loaders = createLoaders(ask, parts)
@@ -71,21 +71,14 @@ export const createTypes = (ask: Ask, checker: Checker) => {
 		if (isAny(type) || depth === 0) {
 			return isAny(type)
 		}
-		const known = unchecked.get(type.id)
-
-		if (typeof known === 'boolean') {
-			return known
-		}
-		unchecked.set(type.id, false)
-
-		if (isComponent(type)) {
-			return false
-		}
+		const answers = unchecked[depth]
 		const answer =
-			[...partsOf(type), ...argumentsOf(type)].some(part => hidesAny(part, depth - 1)) ||
-			propertyTypesOf(type).some(part => hidesAny(part, depth - 1))
+			answers?.get(type.id) ??
+			(!isComponent(type) &&
+				([...partsOf(type), ...argumentsOf(type)].some(part => hidesAny(part, depth - 1)) ||
+					propertyTypesOf(type).some(part => hidesAny(part, depth - 1))))
 
-		unchecked.set(type.id, answer)
+		answers?.set(type.id, answer)
 
 		return answer
 	}
