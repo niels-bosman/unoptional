@@ -11,7 +11,7 @@ import {
 	originalStart,
 	wordsIn,
 } from '../syntax.ts'
-import type { Ledger } from './ledger.ts'
+import type { Ledger, Records } from './ledger.ts'
 import { propertiesIn, spreadsOf } from './literals.ts'
 import { placeOf } from './places.ts'
 import { inProduction, type Name, type Survey } from './survey.ts'
@@ -25,8 +25,9 @@ const silencedLinesIn = ({ file }: Survey) =>
 		({ 0: match, 1: directive = '', index }) => ({ start: index + directive.length, end: index + match.length }),
 	)
 
-const recordPlace = (type: string, mention: Node, { file }: Survey, { marks, relations }: Ledger) => {
-	const place = placeOf(mention, { file, ownTypeNames: marks.typeNames })
+const recordPlace = (type: string, mention: Node, { file }: Survey, { index, ledger }: Records) => {
+	const { marks, relations } = ledger
+	const place = placeOf(mention, { file, ownTypeNames: index.typeNames })
 
 	if (place.kind === 'unchecked' || isAmbient(mention)) {
 		marks.distrustedTypes.add(type)
@@ -39,8 +40,8 @@ const isImportName = ({ kind }: Node) => kind === SyntaxKind.ImportSpecifier || 
 
 const isNameOf = (name: Name, declaration: Node) => 'name' in declaration && declaration.name === name
 
-const recordMention = (name: Name, { key, node }: Definition, survey: Survey, ledger: Ledger) => {
-	const { mentionsByType, namesByExportedType } = ledger.relations
+const recordMention = (name: Name, { key, node }: Definition, survey: Survey, records: Records) => {
+	const { mentionsByType, namesByExportedType } = records.ledger.relations
 	const isOwnName = isNameOf(name, node)
 	const isExportedHere = node.getSourceFile() === survey.file && hasModifier(node, SyntaxKind.ExportKeyword)
 
@@ -50,14 +51,14 @@ const recordMention = (name: Name, { key, node }: Definition, survey: Survey, le
 		for (const owner of typeOwnersOf(name)) {
 			relate(mentionsByType, owner, key)
 		}
-		recordPlace(key, name, survey, ledger)
+		recordPlace(key, name, survey, records)
 	}
 }
 
-const recordMentions = (project: Project, surveys: Survey[], ledger: Ledger) => {
+const recordMentions = (project: Project, surveys: Survey[], records: Records) => {
 	const mentions = surveys.flatMap(survey =>
 		[...survey.names]
-			.filter(([text]) => ledger.marks.typeNames.has(text))
+			.filter(([text]) => records.index.typeNames.has(text))
 			.flatMap(([, names]) => names)
 			.filter(name => isHandwritten(name, survey.file))
 			.map(name => ({ name, survey })),
@@ -65,27 +66,30 @@ const recordMentions = (project: Project, surveys: Survey[], ledger: Ledger) => 
 
 	for (const [{ name, survey }, definitions] of project.definitionsOf(mentions, mention => mention.name)) {
 		for (const definition of definitions.filter(({ node }) => isTypeDeclaration(node))) {
-			recordMention(name, definition, survey, ledger)
+			recordMention(name, definition, survey, records)
 		}
 	}
 
 	for (const survey of surveys) {
 		for (const literal of survey.typeLiterals.filter(node => isHandwritten(node, survey.file))) {
-			recordPlace(keyOf(literal), literal, survey, ledger)
+			recordPlace(keyOf(literal), literal, survey, records)
 		}
 	}
 }
 
 const uncheckedTargets = (project: Project, surveys: Survey[]) => {
 	const flows = surveys.flatMap(survey => survey.flows)
-	const targets = project
-		.expectedTypesOf(flows, value => value)
-		.filter(([, expected]) => project.ownTypesIn(expected).length > 0)
+	const expectations = project.expectedTypesOf(flows, value => value)
 
-	return project
+	project.types.loadNeighbours(expectations.map(([, expected]) => expected))
+	const targets = expectations.filter(([, expected]) => project.ownTypesIn(expected).length > 0)
+	const actuals = project
 		.typesOf(targets, ([value]) => value)
-		.filter(([[, expected], actual]) => actual.id !== expected.id && project.types.isUnchecked(actual))
-		.map(([[, expected]]) => expected)
+		.filter(([[, expected], actual]) => actual.id !== expected.id)
+
+	project.types.loadContents(actuals.map(([, actual]) => actual))
+
+	return actuals.filter(([, actual]) => project.types.isUnchecked(actual)).map(([[, expected]]) => expected)
 }
 
 const literalsWithUncheckedSpread = (project: Project, surveys: Survey[]) => {
@@ -98,10 +102,11 @@ const literalsWithUncheckedSpread = (project: Project, surveys: Survey[]) => {
 		),
 	)
 
-	return project
-		.typesOf(spreads, ({ spread }) => spread)
-		.filter(([, type]) => project.types.isUnchecked(type))
-		.map(([{ literal }]) => literal)
+	const types = project.typesOf(spreads, ({ spread }) => spread)
+
+	project.types.loadContents(types.map(([, type]) => type))
+
+	return types.filter(([, type]) => project.types.isUnchecked(type)).map(([{ literal }]) => literal)
 }
 
 const silencedLiteralsIn = (survey: Survey) => {
@@ -133,12 +138,13 @@ const recordUncheckedFlows = (project: Project, surveys: Survey[], { marks }: Le
 	}
 }
 
-export const recordTrust = (project: Project, surveys: Survey[], ledger: Ledger) => {
+export const recordTrust = (project: Project, surveys: Survey[], records: Records) => {
+	const { ledger } = records
 	const production = inProduction(surveys)
 
 	for (const { file } of surveys.filter(isUnverifiable)) {
 		addAll(ledger.marks.namesUsedOutside, wordsIn(file.originalText))
 	}
-	recordMentions(project, production, ledger)
+	recordMentions(project, production, records)
 	recordUncheckedFlows(project, production, ledger)
 }

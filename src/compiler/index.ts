@@ -1,34 +1,36 @@
 import { join } from 'node:path'
 import type { API } from 'typescript/sync'
+import { mergePrograms, type ParsedConfig, type Program } from './programs.ts'
 import { createShelf, type Session } from './project.ts'
 
 export type { Definition } from './symbols.ts'
-export type { Edit, Project } from './project.ts'
+export type { Program } from './programs.ts'
+export type { Edit } from './draft.ts'
+export type { Project } from './project.ts'
 
 export const COMPILERS = ['tsrs', 'typescript'] as const
 export type CompilerName = (typeof COMPILERS)[number]
 export type Compiler = Awaited<ReturnType<typeof openCompiler>>
-export type Listing = { config: string; files: string[] }
 
 const load = (name: CompilerName) => (name === 'tsrs' ? import('tsrs/sync') : import('typescript/sync'))
 
-const listProjects = (api: API, configs: string[]) => {
+const listPrograms = (api: API, configs: string[], read: Session['read']): Program[] => {
 	const seen = new Set<string>()
 
-	const visit = (config: string): Listing[] => {
+	const visit = (config: string): ParsedConfig[] => {
 		if (seen.has(config)) {
 			return []
 		}
 		seen.add(config)
-		const { fileNames, projectReferences = [] } = api.parseConfigFile(config)
+		const { fileNames, options, projectReferences = [] } = api.parseConfigFile(config)
 		const references = projectReferences.map(({ path }) =>
 			path.endsWith('.json') ? path : join(path, 'tsconfig.json'),
 		)
 
-		return [...references.flatMap(visit), ...(fileNames.length > 0 ? [{ config, files: [...fileNames] }] : [])]
+		return [...references.flatMap(visit), ...(fileNames.length > 0 ? [{ config, files: [...fileNames], options }] : [])]
 	}
 
-	return configs.flatMap(visit)
+	return mergePrograms(configs.flatMap(visit), read)
 }
 
 export const openCompiler = async (name: CompilerName, { read, root, runExternalCode }: Omit<Session, 'api'>) => {
@@ -36,7 +38,7 @@ export const openCompiler = async (name: CompilerName, { read, root, runExternal
 	const api = new API({ cwd: root, runExternalCode })
 
 	return {
-		list: (configs: string[]) => listProjects(api, configs),
+		list: (configs: string[]) => listPrograms(api, configs, read),
 		...createShelf({ api, root, read, runExternalCode }),
 		close: () => {
 			api.close()

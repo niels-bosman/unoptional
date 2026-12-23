@@ -32,6 +32,8 @@ export const startThread = (settings: WorkerSettings): Member => {
 	worker.postMessage(settings)
 
 	return {
+		survey: share => receive(worker, { method: 'survey', share }),
+		learn: index => receive(worker, { method: 'learn', index }),
 		read: share => receive(worker, { method: 'read', share }),
 		report: () => receive(worker, { method: 'report' }),
 		findBreaking: (share, candidates) => receive(worker, { method: 'findBreaking', share, candidates }),

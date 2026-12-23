@@ -44,6 +44,14 @@ A folder in `src` is one module. Its `index.ts` is the only file that others may
 | `fix.ts`          | Writing the changes, or nothing at all if a file is not as it was             |
 | `suppressions.ts` | The file with accepted findings, and which findings it covers                 |
 
+A run has three steps, and workers share each of them:
+
+1. **Survey.** Read every file once and list what is optional and who can receive it.
+2. **Read.** Look only at names from that list, and record who calls, who supplies, and which files get which types.
+3. **Confirm.** Make the findings required in memory, and let TypeScript check the files that a change can reach.
+
+Opening a project costs the most. So projects with equal settings and equal global types are opened as one (`compiler/programs.ts`), and questions to TypeScript go in batches. `test/reach.test.ts` holds a case for every way in which a type can reach another file. The findings may never depend on how the work was divided.
+
 Two rules keep this simple:
 
 - Only `compiler/` asks TypeScript questions. The rest reads syntax and facts.

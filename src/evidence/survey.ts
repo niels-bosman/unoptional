@@ -3,6 +3,7 @@ import {
 	isExportSpecifier,
 	isIdentifier,
 	isImportClause,
+	isImportEqualsDeclaration,
 	isImportSpecifier,
 	isInterfaceDeclaration,
 	isJsxAttributes,
@@ -28,6 +29,7 @@ import {
 } from 'typescript/ast'
 import { listOf } from '../collections.ts'
 import { calleeName, isAmbient, isFunctionNode, isHandwritten, walk, type FunctionNode } from '../syntax.ts'
+import { specifiersIn } from './exposed-names.ts'
 import { candidatesAt, type Candidate } from './candidates.ts'
 import { flowsAt } from './flows.ts'
 import type { Literal } from './literals.ts'
@@ -41,6 +43,9 @@ export type Survey = {
 	isTest: boolean
 	names: Map<string, Name[]>
 	candidates: Candidate[]
+	candidateNodes: Map<Node, string>
+	loads: StringLiteral[]
+	texts: Set<string>
 	receivers: DeclaredReceiver[]
 	callbacks: Array<{ node: FunctionNode; declared: DeclaredReceiver }>
 	wrappers: Array<{ variable: VariableDeclaration; wrapped: Expression }>
@@ -60,7 +65,9 @@ const collectName = (name: Name, { names }: Survey) => {
 	names.set(name.text, known)
 }
 
-const collectSpecifier = (node: StringLiteral, { specifiers }: Survey) => {
+const collectText = (node: StringLiteral, { specifiers, texts }: Survey) => {
+	texts.add(node.text)
+
 	if ('moduleSpecifier' in node.parent && node.parent.moduleSpecifier === node) {
 		specifiers.push(node)
 	}
@@ -93,6 +100,7 @@ const collectRename = (node: Node, { renames }: Survey) => {
 	} else if (
 		isNamespaceImport(node) ||
 		isNamespaceExport(node) ||
+		isImportEqualsDeclaration(node) ||
 		((isImportSpecifier(node) || isExportSpecifier(node)) && node.propertyName)
 	) {
 		renames.push(...[node.name].filter(isIdentifier))
@@ -120,12 +128,16 @@ const collectCall = (call: CallExpression, { dynamicImports, file, wrappers }: S
 }
 
 const collectOther = (node: Node, survey: Survey) => {
-	const { candidates, file, flows, isTest, literals } = survey
+	const { candidateNodes, candidates, file, flows, isTest, literals, loads } = survey
 
 	if (!isTest) {
-		candidates.push(...candidatesAt(node, file).filter(() => !isAmbient(node)))
+		for (const candidate of candidatesAt(node, file).filter(() => !isAmbient(node))) {
+			candidates.push(candidate)
+			candidateNodes.set(node, candidate.key)
+		}
 	}
 	flows.push(...flowsAt(node, file))
+	loads.push(...specifiersIn(node))
 	collectFunction(node, survey)
 	collectType(node, survey)
 	collectRename(node, survey)
@@ -143,6 +155,9 @@ export const surveyFile = (file: SourceFile, isTest: boolean): Survey => {
 		isTest,
 		names: new Map(),
 		candidates: [],
+		candidateNodes: new Map(),
+		loads: [],
+		texts: new Set(),
 		receivers: [],
 		callbacks: [],
 		wrappers: [],
@@ -159,7 +174,7 @@ export const surveyFile = (file: SourceFile, isTest: boolean): Survey => {
 		if (isIdentifier(node) || isPrivateIdentifier(node)) {
 			collectName(node, survey)
 		} else if (isStringLiteral(node)) {
-			collectSpecifier(node, survey)
+			collectText(node, survey)
 		} else {
 			collectOther(node, survey)
 		}

@@ -15,6 +15,7 @@ export type Workspace = {
 	root: string
 	configs: string[]
 	sources: ReadonlySet<string>
+	listed: ReadonlySet<string>
 	packageNames: ReadonlySet<string>
 	isTest: (file: string) => boolean
 	isPublished: (file: string) => boolean
@@ -72,6 +73,7 @@ export const openWorkspace = (folder: string): Workspace => {
 	return {
 		root,
 		configs: files.filter(file => basename(file) === 'tsconfig.json').toSorted(deepestFirst),
+		listed: new Set(files),
 		sources: new Set(files.filter(file => SOURCE.test(file) && !DECLARATION_FILE.test(file))),
 		packageNames: new Set([...manifests.values()].flatMap(({ names }) => names)),
 		isTest: file => TEST.test(relative(root, file)),

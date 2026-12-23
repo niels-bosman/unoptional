@@ -24,7 +24,7 @@ import {
 	type TypeNode,
 } from 'typescript/ast'
 import { calleeName, isDecorated, isFunctionNode, keyOf, type FunctionNode } from '../syntax.ts'
-import { vueComponentKey } from './declarations.ts'
+import { componentKey } from './index-of-names.ts'
 import {
 	argumentOf,
 	CHECKED,
@@ -97,7 +97,7 @@ const stepOutOfCall = (call: CallExpression | NewExpression, { file }: Context):
 	const [first] = call.arguments ?? []
 
 	if (callee === 'defineProps') {
-		return argumentOf(vueComponentKey(file))
+		return argumentOf(componentKey(file.fileName))
 	}
 
 	if ((callee === 'forwardRef' || callee === 'memo') && first && isFunctionNode(first)) {

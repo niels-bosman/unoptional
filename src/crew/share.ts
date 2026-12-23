@@ -1,15 +1,13 @@
-import type { Listing } from '../compiler/index.ts'
-
 export type Share = { config: string; files: string[] }
 
-const FILES_PER_SHARE = 800
+export const MAX_FILES_PER_SHARE = 800
 
-const chunksOf = (files: string[]) =>
-	Array.from({ length: Math.max(1, Math.ceil(files.length / FILES_PER_SHARE)) }, (_, at) =>
-		files.slice(at * FILES_PER_SHARE, (at + 1) * FILES_PER_SHARE),
+const chunksOf = (files: string[], size: number) =>
+	Array.from({ length: Math.max(1, Math.ceil(files.length / size)) }, (_, at) =>
+		files.slice(at * size, (at + 1) * size),
 	)
 
-export const divide = (listings: Listing[], claimed: Iterable<string>): Share[] => {
+export const divide = (listings: Share[], claimed: Iterable<string>, size: number): Share[] => {
 	const taken = new Set(claimed)
 
 	return listings.flatMap(({ config, files }) => {
@@ -19,6 +17,6 @@ export const divide = (listings: Listing[], claimed: Iterable<string>): Share[] 
 			taken.add(file)
 		}
 
-		return chunksOf(own).map(chunk => ({ config, files: chunk }))
+		return chunksOf(own, size).map(chunk => ({ config, files: chunk }))
 	})
 }

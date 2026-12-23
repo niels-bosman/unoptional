@@ -1,58 +1,23 @@
-import {
-	isBinaryExpression,
-	isCallExpression,
-	isConditionalExpression,
-	isJsxAttributes,
-	isJsxSpreadAttribute,
-	isNewExpression,
-	isParenthesizedExpression,
-	isSpreadAssignment,
-	type Expression,
-	type Node,
-} from 'typescript/ast'
+import { isJsxAttributes, type Expression } from 'typescript/ast'
 import type { Type } from 'typescript/sync'
 import { addAll, listOf, relate } from '../collections.ts'
 import type { Project } from '../compiler/index.ts'
-import { calleeName, isHandwritten, isMadeByMapper, keyOf, layersOf, nameOf, siteOf } from '../syntax.ts'
-import type { Ledger } from './ledger.ts'
+import { keyOf, layersOf, nameOf, siteOf } from '../syntax.ts'
+import { askedLiterals, isMarkup, type Asked } from './asked-literals.ts'
+import type { Index } from './index-of-names.ts'
+import type { Records } from './ledger.ts'
 import { propertiesIn, spreadsOf, valuesOf, type Literal, type Property } from './literals.ts'
 import type { Survey } from './survey.ts'
 
 type Holder = { kind: 'type'; type: Type } | { kind: 'written' } | { kind: 'nobody' }
 type Wanted = { name: string; candidates: string[] }
-type Asked = { literal: Literal; survey: Survey; type: Type }
 type Supply = Asked & Wanted & { values: Expression[]; holder: Holder }
 
-const isPartOfSpread = ({ parent }: Node): boolean =>
-	isSpreadAssignment(parent) ||
-	isJsxSpreadAttribute(parent) ||
-	((isParenthesizedExpression(parent) || isBinaryExpression(parent) || isConditionalExpression(parent)) &&
-		isPartOfSpread(parent))
-
-const calleeOf = ({ parent }: Literal) =>
-	isCallExpression(parent) || isNewExpression(parent) ? calleeName(parent.expression) : ''
-
-const isMarkup = (literal: Literal) => isJsxAttributes(literal) || isMadeByMapper(calleeOf(literal))
-
-const isSupplier = (literal: Literal, { file }: Survey) =>
-	!isPartOfSpread(literal) &&
-	calleeOf(literal) !== 'withDefaults' &&
-	(isHandwritten(literal, file) || isMarkup(literal))
-
-const askedLiterals = (project: Project, surveys: Survey[]): Asked[] => {
-	const literals = surveys.flatMap(survey =>
-		survey.literals.filter(literal => isSupplier(literal, survey)).map(literal => ({ literal, survey })),
-	)
-
-	return project
-		.expectedTypesOf(literals, ({ literal }) => literal)
-		.map(([found, expected]) => ({ ...found, type: project.types.withoutNullOrPromise(expected) }))
-		.filter(({ type }) => !project.types.isPartial(type))
-}
-
-const wantedByType = (project: Project, types: Type[], { candidates }: Ledger) => {
+const wantedByType = (project: Project, types: Type[], { candidates }: Index) => {
 	const names = new Set([...candidates.values()].filter(({ kind }) => kind !== 'parameter').map(({ name }) => name))
 	const unique = [...new Map(types.map(type => [type.id, type])).values()]
+
+	project.types.loadProperties(unique)
 	const properties = unique.flatMap(type =>
 		project.types
 			.propertyNamesOf(type)
@@ -102,11 +67,11 @@ const createHolderOf = (project: Project, literals: Literal[]) => {
 	}
 }
 
-const suppliesOf = (project: Project, asked: Asked[], ledger: Ledger): Supply[] => {
+const suppliesOf = (project: Project, asked: Asked[], index: Index): Supply[] => {
 	const wanted = wantedByType(
 		project,
 		asked.map(({ type }) => type),
-		ledger,
+		index,
 	)
 	const relevant = asked.filter(({ type }) => wanted.has(type.id))
 	const holderOf = createHolderOf(
@@ -157,9 +122,9 @@ const surelyPresent = (project: Project, supplies: Supply[]) => {
 	)
 }
 
-export const recordSupplies = (project: Project, surveys: Survey[], ledger: Ledger) => {
+export const recordSupplies = (project: Project, surveys: Survey[], { index, ledger }: Records) => {
 	const { marks, relations } = ledger
-	const supplies = suppliesOf(project, askedLiterals(project, surveys), ledger)
+	const supplies = suppliesOf(project, askedLiterals(project, surveys), index)
 	const present = surelyPresent(project, supplies)
 	const suppliedInProduction = supplies.filter(supply => present.has(supply) && !supply.survey.isTest)
 

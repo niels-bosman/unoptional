@@ -1,24 +1,27 @@
 import { addAll, pairsOf, type Relation } from '../collections.ts'
-import type { Candidate } from './candidates.ts'
+import type { Index } from './index-of-names.ts'
 
-export type Receiver = {
-	key: string
-	name: string
-	file: string
-	isTraceable: boolean
-	isComponent: boolean
+export const UNKNOWN_FILE = 'unknown'
+
+export type FileOutline = {
+	imports: Array<{ local: string; imported: string; targets: string[] }>
+	names: string[]
+	dependents: Array<[name: string, dependents: string[]]>
+	globals: string[]
+	usedGlobals: string[]
+	usedMembers: string[]
 }
-
-export type Ledger = ReturnType<typeof createLedger>
 
 const relation = (): Relation => new Map()
 const marks = () => new Set<string>()
 
+export type Ledger = ReturnType<typeof createLedger>
+export type Records = { index: Index; ledger: Ledger }
+export type Evidence = { index: Index; ledgers: Ledger[] }
+
 export const createLedger = () => ({
-	candidates: new Map<string, Candidate>(),
-	receivers: new Map<string, Receiver>(),
+	outlines: new Map<string, FileOutline>(),
 	relations: {
-		receiversByDeclaration: relation(),
 		receiversByArrivingType: relation(),
 		usesByReceiver: relation(),
 		suppliersByCandidate: relation(),
@@ -33,9 +36,6 @@ export const createLedger = () => ({
 		passedAroundReceivers: marks(),
 		leakedReceivers: marks(),
 		distrustedTypes: marks(),
-		receiverNames: marks(),
-		typeNames: marks(),
-		namespaceNames: marks(),
 		accessedNames: marks(),
 		namesUsedOutside: marks(),
 		loadedFiles: marks(),
@@ -43,7 +43,7 @@ export const createLedger = () => ({
 	},
 })
 
-const mergeRelation = (target: Relation, source: Relation) => {
+export const mergeRelation = (target: Relation, source: Relation) => {
 	for (const [from, to] of source) {
 		const known = target.get(from) ?? new Set()
 
@@ -53,12 +53,8 @@ const mergeRelation = (target: Relation, source: Relation) => {
 }
 
 const mergeInto = (merged: Ledger, ledger: Ledger) => {
-	for (const [key, candidate] of ledger.candidates) {
-		merged.candidates.set(key, candidate)
-	}
-
-	for (const [key, receiver] of ledger.receivers) {
-		merged.receivers.set(key, receiver)
+	for (const [file, outline] of ledger.outlines) {
+		merged.outlines.set(file, outline)
 	}
 
 	for (const [target, source] of pairsOf(Object.values(merged.relations), Object.values(ledger.relations))) {

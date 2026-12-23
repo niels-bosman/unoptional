@@ -17,7 +17,7 @@ import type { Definition, Project } from '../compiler/index.ts'
 import { wordsIn } from '../syntax.ts'
 import type { Workspace } from '../workspace.ts'
 import { recordDynamicImports } from './dynamic-imports.ts'
-import type { Ledger } from './ledger.ts'
+import type { Ledger, Records } from './ledger.ts'
 import { shouldResolve } from './specifiers.ts'
 import { inProduction, type Name, type Survey } from './survey.ts'
 
@@ -70,14 +70,14 @@ const readsOneMember = (name: Name) => {
 	)
 }
 
-const recordNamespaces = (project: Project, surveys: Survey[], { marks }: Ledger) => {
+const recordNamespaces = (project: Project, surveys: Survey[], { index, ledger }: Records) => {
 	const uses = surveys
-		.flatMap(({ names }) => [...names].filter(([text]) => marks.namespaceNames.has(text)).flatMap(([, own]) => own))
+		.flatMap(({ names }) => [...names].filter(([text]) => index.namespaceNames.has(text)).flatMap(([, own]) => own))
 		.filter(name => !isDeclarationOfName(name) && !readsOneMember(name))
 
 	for (const [, definitions] of project.definitionsOf(uses, name => name)) {
 		addAll(
-			marks.openModules,
+			ledger.marks.openModules,
 			filesAmong(definitions).map(({ fileName }) => fileName),
 		)
 	}
@@ -97,12 +97,13 @@ const recordPropertyReads = (surveys: Survey[], { marks }: Ledger) => {
 	}
 }
 
-export const recordModules = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
+export const recordModules = (project: Project, surveys: Survey[], records: Records, workspace: Workspace) => {
+	const { ledger } = records
 	const production = inProduction(surveys)
 
 	recordSpecifiers(project, production, ledger, workspace)
 	recordReexports(project, production, ledger)
-	recordNamespaces(project, production, ledger)
+	recordNamespaces(project, production, records)
 	recordDynamicImports(project, production, ledger, workspace)
 	recordPropertyReads(production, ledger)
 }

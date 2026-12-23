@@ -73,6 +73,98 @@ describe('counts every use in a monorepo', () => {
 		}))
 })
 
+describe('keeps projects apart when they cannot share one program', () => {
+	const pad = (call: string, mark = '') =>
+		`function pad(text: string, size = 2) { return text.padEnd(size) }${mark}\n${call}`
+	const one = 'packages/one'
+	const two = 'packages/two'
+
+	test('because their scripts declare the same global', () =>
+		expectMarked({
+			[`${one}/tsconfig.json`]: config(),
+			[`${one}/main.ts`]: pad(`pad('a', 1)`, ' // ← size'),
+			[`${two}/tsconfig.json`]: config(),
+			[`${two}/main.ts`]: pad(`pad('a')`),
+		}))
+
+	test('because their paths point into their own folder', () => {
+		const paths = config({ paths: { '@/*': ['./*'] } })
+		const main = (call: string) => `import { pad } from '@/pad'\n${call}`
+
+		return expectMarked({
+			[`${one}/tsconfig.json`]: paths,
+			[`${one}/pad.ts`]: `export const pad = (text: string, size = 2) => text.padEnd(size) // ← size`,
+			[`${one}/main.ts`]: main(`pad('a', 1)`),
+			[`${two}/tsconfig.json`]: paths,
+			[`${two}/pad.ts`]: `export const pad = (text: string, size = 2) => text.padEnd(size)`,
+			[`${two}/main.ts`]: main(`pad('a')`),
+		})
+	})
+
+	const kit = (isStrict: boolean): Files => ({
+		'node_modules/kit/package.json': `{ "name": "kit" }`,
+		'node_modules/kit/client.d.ts': `type IsStrict = ${isStrict}`,
+	})
+	const ownTypes = (isStrict: boolean): Files => ({ 'types/kit/index.d.ts': `type IsStrict = ${isStrict}` })
+	const reference = { 'env.d.ts': `/// <reference types="kit/client" />\n` }
+
+	test.each<[string, (isStrict: boolean) => Files, object]>([
+		['their settings load another version of a package', kit, { types: ['kit/client'] }],
+		['a declaration file loads another version of a package', isStrict => ({ ...kit(isStrict), ...reference }), {}],
+		['their settings load types from their own folder', ownTypes, { types: ['./types/kit'] }],
+	])('because %s', (_, filesFor, options) => {
+		const project = (folder: string, isStrict: boolean): Files =>
+			Object.fromEntries(
+				Object.entries({ ...filesFor(isStrict), 'tsconfig.json': config(options, { include: ['*.ts'] }) }).map(
+					([file, content]) => [`${folder}/${file}`, content],
+				),
+			)
+
+		return expectSilencedBy(
+			{
+				...project(one, false),
+				...project(two, true),
+				[`${one}/box.ts`]: `export type Box = { height?: number } // ← height\nexport const box: Box = { height: 1 }`,
+			},
+			{
+				[`${two}/main.ts`]: `import type { Box } from '../one/box'\nexport const size: {} extends Box ? 1 : IsStrict extends true ? 2 : 1 = 1`,
+			},
+		)
+	})
+
+	test('because a script that loads a module declares the same global', () =>
+		expectMarked({
+			[`${one}/tsconfig.json`]: config(),
+			[`${one}/main.ts`]: pad(`import('./more')\npad('a', 1)`, ' // ← size'),
+			[`${one}/more.ts`]: 'export {}',
+			[`${two}/tsconfig.json`]: config(),
+			[`${two}/main.ts`]: pad(`import('./more')\npad('a')`),
+			[`${two}/more.ts`]: 'export {}',
+		}))
+})
+
+describe('counts uses in projects that share one program', () => {
+	const files: Files = {
+		'packages/boxes/tsconfig.json': config(),
+		'packages/boxes/index.ts': `export const pad = (text: string, size = 2) => text.padEnd(size) // ← size`,
+		'packages/web/tsconfig.json': config(),
+		'packages/web/main.ts': `import { pad } from '../boxes/index'\npad('a', 1)`,
+		'packages/api/tsconfig.json': config(),
+		'packages/api/main.ts': `import { pad } from '../boxes/index'\npad('b', 1)`,
+	}
+
+	test('and reports what all of them supply', () => expectMarked(files))
+
+	test('and stays silent when one leaves it out', () =>
+		expectSilencedBy(files, { 'packages/api/main.ts': `import { pad } from '../boxes/index'\npad('b')` }))
+
+	test('also when a config above them covers the same files', () =>
+		expectSilencedBy(
+			{ ...files, 'tsconfig.json': config({}, { include: ['packages'] }) },
+			{ 'packages/api/main.ts': `import { pad } from '../boxes/index'\npad('b')` },
+		))
+})
+
 describe('stays silent when a module is reached as a whole', () => {
 	const files: Files = {
 		'src/page.ts': `export type Box = { height?: number } // ← height\nexport const open = (box: Box, wide?: boolean) => [box, wide] // ← wide`,

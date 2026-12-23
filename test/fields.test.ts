@@ -136,6 +136,12 @@ describe('stays silent about a field', () => {
 			more(`type Shelf = { box: Box }\ndeclare const loose: { box: any }\nexport const shelf: Shelf = loose`),
 		],
 		[
+			'when any hides in a type that also occurs deep inside another one',
+			more(
+				`type Shelf = { box: Box }\ntype Loose = { shelf: { box: any } }\ndeclare const deep: { a: { b: { c: Loose } } }\ndeclare const loose: Loose\nexport const first: { a: { b: { c: { shelf: Shelf } } } } = deep\nexport const second: { shelf: Shelf } = loose`,
+			),
+		],
+		[
 			'when any hides in an inferred variable',
 			more(
 				`type Shelf = { box: Box }\nconst loose = { box: JSON.parse('{}') }\nconst keep = (shelf: Shelf) => shelf\nkeep(loose)`,
