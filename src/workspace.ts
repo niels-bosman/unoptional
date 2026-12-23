@@ -48,11 +48,7 @@ const readManifest = (file: string) => {
 
 const deepestFirst = (a: string, b: string) => b.split('/').length - a.split('/').length || a.localeCompare(b)
 
-export const openWorkspace = (folder: string): Workspace => {
-	const root = realpathSync(resolve(folder))
-	const files = listFiles(root)
-		.map(file => join(root, file))
-		.filter(file => existsSync(file))
+export const describeWorkspace = (root: string, files: string[]): Workspace => {
 	const manifests = new Map(
 		files.filter(file => basename(file) === 'package.json').map(file => [dirname(file), readManifest(file)]),
 	)
@@ -80,4 +76,15 @@ export const openWorkspace = (folder: string): Workspace => {
 		isPublished: file => isPublishedFolder(dirname(file)),
 		read,
 	}
+}
+
+export const openWorkspace = (folder: string) => {
+	const root = realpathSync(resolve(folder))
+
+	return describeWorkspace(
+		root,
+		listFiles(root)
+			.map(file => join(root, file))
+			.filter(file => existsSync(file)),
+	)
 }

@@ -17,7 +17,6 @@ const marks = () => new Set<string>()
 
 export type Ledger = ReturnType<typeof createLedger>
 export type Records = { index: Index; ledger: Ledger }
-export type Evidence = { index: Index; ledgers: Ledger[] }
 
 export const createLedger = () => ({
 	outlines: new Map<string, FileOutline>(),
@@ -52,7 +51,7 @@ export const mergeRelation = (target: Relation, source: Relation) => {
 	}
 }
 
-const mergeInto = (merged: Ledger, ledger: Ledger) => {
+export const mergeInto = (merged: Ledger, ledger: Ledger) => {
 	for (const [file, outline] of ledger.outlines) {
 		merged.outlines.set(file, outline)
 	}
@@ -64,8 +63,4 @@ const mergeInto = (merged: Ledger, ledger: Ledger) => {
 	for (const [target, source] of pairsOf(Object.values(merged.marks), Object.values(ledger.marks))) {
 		addAll(target, source)
 	}
-
-	return merged
 }
-
-export const mergeLedgers = (ledgers: Ledger[]) => ledgers.reduce(mergeInto, createLedger())

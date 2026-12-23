@@ -94,10 +94,10 @@ const recordHiddenTemplateUses = (reached: Reached[], ledger: Ledger) => {
 	}
 }
 
-const recordCallbacks = (surveys: Survey[], ledger: Ledger): Value[] =>
+const recordCallbacks = (surveys: Survey[], { index, ledger }: Records): Value[] =>
 	surveys.flatMap(({ callbacks, file }) =>
 		callbacks
-			.filter(({ node }) => isHandwritten(node, file))
+			.filter(({ declared, node }) => index.receivers.has(declared.receiver.key) && isHandwritten(node, file))
 			.flatMap(({ declared, node }) => {
 				const { receiver } = declared
 
@@ -170,6 +170,6 @@ export const recordCalls = (project: Project, surveys: Survey[], { index, ledger
 		}
 	}
 	recordHiddenTemplateUses(reached, ledger)
-	recordExpectations(project, [...values, ...recordCallbacks(inProduction(surveys), ledger)], ledger)
+	recordExpectations(project, [...values, ...recordCallbacks(inProduction(surveys), { index, ledger })], ledger)
 	recordArguments(project, given, ledger)
 }

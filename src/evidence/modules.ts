@@ -70,8 +70,8 @@ const readsOneMember = (name: Name) => {
 	)
 }
 
-const recordNamespaces = (project: Project, surveys: Survey[], { index, ledger }: Records) => {
-	const uses = surveys
+export const recordNamespaces = (project: Project, surveys: Survey[], { index, ledger }: Records) => {
+	const uses = inProduction(surveys)
 		.flatMap(({ names }) => [...names].filter(([text]) => index.namespaceNames.has(text)).flatMap(([, own]) => own))
 		.filter(name => !isDeclarationOfName(name) && !readsOneMember(name))
 
@@ -97,13 +97,11 @@ const recordPropertyReads = (surveys: Survey[], { marks }: Ledger) => {
 	}
 }
 
-export const recordModules = (project: Project, surveys: Survey[], records: Records, workspace: Workspace) => {
-	const { ledger } = records
+export const recordModules = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
 	const production = inProduction(surveys)
 
 	recordSpecifiers(project, production, ledger, workspace)
 	recordReexports(project, production, ledger)
-	recordNamespaces(project, production, records)
 	recordDynamicImports(project, production, ledger, workspace)
 	recordPropertyReads(production, ledger)
 }

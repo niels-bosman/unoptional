@@ -1,9 +1,9 @@
-import { addAll, relatedTo } from '../collections.ts'
+import { addAll, followAll, relatedTo } from '../collections.ts'
 import { fileOfKey, wordsIn } from '../syntax.ts'
 import type { Workspace } from '../workspace.ts'
 import type { Candidate, ParameterCandidate } from './candidates.ts'
 import type { Receiver } from './index-of-names.ts'
-import { mergeLedgers, type Evidence, type Records } from './ledger.ts'
+import type { Records } from './ledger.ts'
 
 export type Judgement = {
 	candidate: Candidate
@@ -12,12 +12,12 @@ export type Judgement = {
 	reasonsToKeep: string[]
 }
 
-type Settings = { schemas: boolean }
-type Case = Records & { workspace: Workspace }
+export type Known = 'names' | 'supplies' | 'everything'
+export type Case = Records & { workspace: Workspace; schemas: boolean; known: Known }
 
 const IGNORE = 'unoptional-ignore'
 
-const recordNamesOutsideProjects = ({ ledger, workspace: { isTest, read, sources } }: Case) => {
+export const recordNamesOutsideProjects = ({ ledger }: Records, { isTest, read, sources }: Workspace) => {
 	const { loadedFiles, namesUsedOutside } = ledger.marks
 
 	for (const file of sources) {
@@ -27,17 +27,7 @@ const recordNamesOutsideProjects = ({ ledger, workspace: { isTest, read, sources
 	}
 }
 
-const followAll = (starts: Iterable<string>, next: (from: string) => Iterable<string>) => {
-	const reached = new Set(starts)
-
-	for (const from of reached) {
-		addAll(reached, next(from))
-	}
-
-	return reached
-}
-
-const createReach = ({ index, ledger, workspace }: Case) => {
+const createReach = ({ index, known, ledger, workspace }: Case) => {
 	const { marks, relations } = ledger
 	const { receivers, receiversByDeclaration } = index
 	const exposed = followAll(marks.openModules, file => relatedTo(relations.reexportsByFile, file))
@@ -53,6 +43,7 @@ const createReach = ({ index, ledger, workspace }: Case) => {
 		(marks.exportedReceivers.has(key) && (workspace.isPublished(file) || exposed.has(file)))
 
 	const isUnused = ({ isComponent, isTraceable, key, name }: Receiver) =>
+		known === 'everything' &&
 		relatedTo(relations.usesByReceiver, key).size === 0 &&
 		(isTraceable || isComponent || !marks.accessedNames.has(name))
 
@@ -110,8 +101,8 @@ const isIgnored = ({ file, start }: Candidate, { read }: Workspace) => {
 	return `${linesBefore.join('\n')}${restOfLine}`.includes(IGNORE)
 }
 
-const createReasons = (inquiry: Case, settings: Settings) => {
-	const { ledger, workspace } = inquiry
+const createReasons = (inquiry: Case) => {
+	const { known, ledger, schemas, workspace } = inquiry
 	const reach = createReach(inquiry)
 	const distrusted = distrustedTypes(inquiry, reach)
 
@@ -125,7 +116,7 @@ const createReasons = (inquiry: Case, settings: Settings) => {
 					: []
 			case 'schema':
 				return [
-					...(settings.schemas ? [] : ['schemas need --schemas']),
+					...(schemas ? [] : ['schemas need --schemas']),
 					...(workspace.isPublished(candidate.file) ? ['its package is published'] : []),
 				]
 		}
@@ -134,32 +125,25 @@ const createReasons = (inquiry: Case, settings: Settings) => {
 	return (candidate: Candidate) => {
 		const { file, key } = candidate
 		const certain = [
-			...(relatedTo(ledger.relations.suppliersByCandidate, key).size === 0 ? ['no production code passes it'] : []),
+			...(known !== 'names' && relatedTo(ledger.relations.suppliersByCandidate, key).size === 0
+				? ['no production code passes it']
+				: []),
 			...(ledger.marks.omittedCandidates.has(key) ? ['some code leaves it out or may pass undefined'] : []),
 			...(workspace.sources.has(file) ? [] : ['git ignores its file']),
 			...reasonsByKind(candidate),
 		]
 
-		return certain.length === 0 && isIgnored(candidate, workspace) ? [`a comment says ${IGNORE}`] : certain
+		return known === 'everything' && certain.length === 0 && isIgnored(candidate, workspace)
+			? [`a comment says ${IGNORE}`]
+			: certain
 	}
 }
 
-const byPlace = (a: Candidate, b: Candidate) => {
-	if (a.file === b.file) {
-		return a.start - b.start
-	}
+export const judge = (candidates: Candidate[], inquiry: Case): Judgement[] => {
+	const { markupSuppliersByCandidate, suppliersByCandidate } = inquiry.ledger.relations
+	const reasonsToKeep = createReasons(inquiry)
 
-	return a.file < b.file ? -1 : 1
-}
-
-export const judge = ({ index, ledgers }: Evidence, workspace: Workspace, settings: Settings): Judgement[] => {
-	const ledger = mergeLedgers(ledgers)
-	const { markupSuppliersByCandidate, suppliersByCandidate } = ledger.relations
-
-	recordNamesOutsideProjects({ index, ledger, workspace })
-	const reasonsToKeep = createReasons({ index, ledger, workspace }, settings)
-
-	return [...index.candidates.values()].toSorted(byPlace).map(candidate => {
+	return candidates.map(candidate => {
 		const callers = relatedTo(suppliersByCandidate, candidate.key).size
 
 		return {

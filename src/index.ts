@@ -1,7 +1,6 @@
 import { resolve } from 'node:path'
 import type { CompilerName } from './compiler/index.ts'
 import { openCrew } from './crew/index.ts'
-import { judge } from './evidence/index.ts'
 import { describe, type Finding } from './finding.ts'
 import { applyFixes } from './fix.ts'
 import { suppress, type Suppressions } from './suppressions.ts'
@@ -40,10 +39,9 @@ const checkOnce = async (settings: Settings): Promise<Finding[]> => {
 	const crew = await openCrew(workspace, given.length > 0 ? given : workspace.configs, { compiler, runExternalCode })
 
 	try {
-		const judgements = judge(await crew.gather(), workspace, { schemas })
-		const unnecessary = judgements.filter(({ reasonsToKeep }) => reasonsToKeep.length === 0)
-		const confirmed = new Set(await crew.confirm(unnecessary.map(({ candidate }) => candidate)))
-		const reported = unnecessary.filter(({ candidate }) => confirmed.has(candidate))
+		const { confirm, judgements } = await crew.investigate({ schemas, about: 'everything' })
+		const confirmed = new Set(await confirm(judgements.map(({ candidate }) => candidate)))
+		const reported = judgements.filter(({ candidate }) => confirmed.has(candidate))
 		const findings = suppress(
 			reported.map(judgement => describe(judgement, workspace)),
 			suppressions,
@@ -53,7 +51,7 @@ const checkOnce = async (settings: Settings): Promise<Finding[]> => {
 			return findings
 		}
 		const wanted = reported.map(({ candidate }) => candidate).filter((_, at) => findings[at]?.status === 'fixable')
-		const fixed = new Set(wanted.length === reported.length ? wanted : await crew.confirm(wanted))
+		const fixed = new Set(wanted.length === reported.length ? wanted : await confirm(wanted))
 
 		applyFixes([...fixed], root)
 

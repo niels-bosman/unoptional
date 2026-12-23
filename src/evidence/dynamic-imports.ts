@@ -10,7 +10,7 @@ import {
 	type Node,
 	type SourceFile,
 } from 'typescript/ast'
-import { addAll } from '../collections.ts'
+import { addAll, memoize } from '../collections.ts'
 import type { Project } from '../compiler/index.ts'
 import { ancestorsOf, calleeName, walk, wordsIn } from '../syntax.ts'
 import type { Workspace } from '../workspace.ts'
@@ -60,14 +60,21 @@ const loadedIn = (survey: Survey): Loaded[] =>
 		)
 
 const matchingFiles = (path: string, { sources }: Workspace) => {
-	const pattern = `**/${path.replace(/^(?:[@~]?\/|\.{1,2}\/)+/, '')}`
-	const patterns = [pattern, `${pattern}.*`, `${pattern}/**`]
+	const relativePath = path.replace(/^(?:[@~]?\/|\.{1,2}\/)+/, '')
+	const [folders = ''] = /^(?:[\w-]+\/)*/.exec(relativePath) ?? []
+	const patterns = ['', '.*', '/**'].map(ending => `**/${relativePath}${ending}`)
 
-	return [...sources].filter(file => patterns.some(option => matchesGlob(file, option)))
+	return [...sources].filter(
+		file => file.includes(`/${folders}`) && patterns.some(pattern => matchesGlob(file, pattern)),
+	)
 }
 
 export const recordDynamicImports = (project: Project, surveys: Survey[], { marks }: Ledger, workspace: Workspace) => {
 	const loaded = surveys.flatMap(loadedIn)
+	const filesAt = memoize(
+		(path: string) => path,
+		path => matchingFiles(path, workspace),
+	)
 
 	for (const [{ file, isGlob, path }, definitions] of project.definitionsOf(loaded, ({ node }) => node)) {
 		const targets = definitions.map(({ node }) => node).filter(isSourceFile)
@@ -78,7 +85,7 @@ export const recordDynamicImports = (project: Project, surveys: Survey[], { mark
 				targets.map(({ fileName }) => fileName),
 			)
 		} else if (isGlob) {
-			addAll(marks.openModules, matchingFiles(path, workspace))
+			addAll(marks.openModules, filesAt(path))
 		} else if (shouldResolve(path, workspace)) {
 			addAll(marks.namesUsedOutside, wordsIn(file.originalText))
 		}

@@ -105,5 +105,34 @@ export const mergeIndexes = (parts: Index[]): Index => {
 	}
 	followLinks(merged)
 
-	return { ...merged, links: [] }
+	return merged
+}
+
+export const onlyNames = ({ namespaceNames, typeNames }: Index): Index => ({
+	...createIndex(),
+	namespaceNames,
+	typeNames,
+})
+
+export const narrow = (index: Index, candidates: Candidate[], receiverKeys: ReadonlySet<string>): Index => {
+	const receivers = new Map([...index.receivers].filter(([key]) => receiverKeys.has(key)))
+	const names = new Set([...receivers.values()].map(({ name }) => name))
+	const links = index.links.filter(({ targets }) => receiversOf({ ...index, receivers }, targets).length > 0)
+
+	addAll(
+		names,
+		links.map(({ name }) => name),
+	)
+
+	return {
+		...createIndex(),
+		candidates: new Map(candidates.map(candidate => [candidate.key, candidate])),
+		receivers,
+		receiversByDeclaration: new Map(
+			[...index.receiversByDeclaration].filter(([, keys]) => [...keys].some(key => receiverKeys.has(key))),
+		),
+		receiverNames: new Set([...names].filter(name => index.receiverNames.has(name))),
+		memberNames: new Set([...names].filter(name => index.memberNames.has(name))),
+		namespaceNames: index.namespaceNames,
+	}
 }

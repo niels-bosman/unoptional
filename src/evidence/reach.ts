@@ -11,8 +11,7 @@ export type Reach = ReturnType<typeof createReach>
 
 const isJavaScript = (file: string) => /\.[cm]?jsx?$/.test(file)
 
-const createGraph = (ledgers: Ledger[]) => {
-	const outlines = new Map(ledgers.flatMap(ledger => [...ledger.outlines]))
+const createGraph = ({ outlines }: Ledger) => {
 	const imports = [...outlines].flatMap(([file, outline]) =>
 		outline.imports.flatMap(({ imported, local, targets }) =>
 			targets.map(target => ({ file, imported, local, target })),
@@ -104,8 +103,8 @@ const visit = (spot: Spot, graph: Graph, walk: Walk) => {
 	reachImporters(spot, graph, walk)
 }
 
-export const createReach = (ledgers: Ledger[]) => {
-	const graph = createGraph(ledgers)
+export const createReach = (ledger: Ledger) => {
+	const graph = createGraph(ledger)
 
 	return {
 		filesAffectedBy: (keys: string[]): ReadonlySet<string> => {
