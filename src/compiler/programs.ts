@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { CompilerOptions } from 'typescript/sync'
-import { memoize } from '../collections.ts'
+import { listOf, memoize } from '../collections.ts'
 
 export type Program = { config: string; files: string[]; isMerged: boolean }
 export type ParsedConfig = { config: string; files: string[]; options: CompilerOptions }
@@ -30,14 +30,25 @@ const IS_MODULE = /^\s*(?:import(?!\s*[.(])|export)\b/m
 const DECLARES_SOMETHING =
 	/^\s*(?:(?:declare|abstract|async)\s+)*(?:class|const|enum|function|interface|let|module|namespace|type|using|var)\b/m
 
-const folderOfTypes = (folder: string, name: string): string => {
-	const found = [join(folder, 'node_modules/@types', name), join(folder, 'node_modules', name)].find(existsSync)
+const PACKAGE_NAME = /^(?!\.)(?:@[^/]+\/)?[^/]+/
+const TYPE_REFERENCE = /^\/\/\/\s*<reference\s+types=["']([^"']+)["']\s*\/>$/
+
+const packageFolder = (folder: string, name: string): string[] => {
+	const typesName = name.replace(/^@([^/]+)\//, '$1__')
+	const found = [join(folder, 'node_modules/@types', typesName), join(folder, 'node_modules', name)].find(existsSync)
 
 	if (found) {
-		return realpathSync(found)
+		return [realpathSync(found)]
 	}
 
-	return dirname(folder) === folder ? name : folderOfTypes(dirname(folder), name)
+	return dirname(folder) === folder ? [] : packageFolder(dirname(folder), name)
+}
+
+const originOfTypes = (folder: string, types: string) => {
+	const [name = types] = PACKAGE_NAME.exec(types) ?? []
+	const [origin = folder] = packageFolder(folder, name)
+
+	return `${types} from ${origin}`
 }
 
 const settingsOf = ({ config, files, options }: ParsedConfig) => {
@@ -48,7 +59,7 @@ const settingsOf = ({ config, files, options }: ParsedConfig) => {
 
 	return JSON.stringify([
 		relevant.toSorted(([a], [b]) => a.localeCompare(b)),
-		types.map(name => folderOfTypes(folder, name)),
+		types.map(name => originOfTypes(folder, name)),
 		standsAlone ? config : '',
 	])
 }
@@ -60,6 +71,18 @@ const isGlobal = (file: string, read: (file: string) => string) => {
 	const text = read(file)
 
 	return DECLARES_FOR_OTHERS.test(text) || (!IS_MODULE.test(text) && DECLARES_SOMETHING.test(text))
+}
+
+const originsOfGlobals = (file: string, read: (file: string) => string) => {
+	const lines = read(file)
+		.split('\n')
+		.map(line => line.trim())
+		.filter(line => line !== '' && !/^\/\/(?!\/\s*<)/.test(line))
+	const references = lines.flatMap(line => listOf(TYPE_REFERENCE.exec(line)?.[1]))
+
+	return references.length > 0 && references.length === lines.length
+		? references.map(types => originOfTypes(dirname(file), types))
+		: [file]
 }
 
 const claimFiles = (configs: ParsedConfig[]): ClaimedConfig[] => {
@@ -81,9 +104,11 @@ export const mergePrograms = (configs: ParsedConfig[], read: (file: string) => s
 		({ config }: ParsedConfig) => config,
 		({ files }) => files.filter(file => isGlobal(file, read)).toSorted(),
 	)
+	const originsOf = (parsed: ParsedConfig) =>
+		[...new Set(globalsOf(parsed).flatMap(file => originsOfGlobals(file, read)))].toSorted().join('\n')
 	const alikeBySettings = [...Map.groupBy(claimFiles(configs), settingsOf).values()]
 	const alikeByGlobals = alikeBySettings.flatMap(alike =>
-		alike.length > 1 ? [...Map.groupBy(alike, parsed => globalsOf(parsed).join('\n')).values()] : [alike],
+		alike.length > 1 ? [...Map.groupBy(alike, parsed => originsOf(parsed)).values()] : [alike],
 	)
 
 	return alikeByGlobals.flatMap(alike =>

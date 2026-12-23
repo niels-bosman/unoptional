@@ -101,6 +101,37 @@ describe('keeps projects apart when they cannot share one program', () => {
 		})
 	})
 
+	const kit = (isStrict: boolean): Files => ({
+		'node_modules/kit/package.json': `{ "name": "kit" }`,
+		'node_modules/kit/client.d.ts': `type IsStrict = ${isStrict}`,
+	})
+	const ownTypes = (isStrict: boolean): Files => ({ 'types/kit/index.d.ts': `type IsStrict = ${isStrict}` })
+	const reference = { 'env.d.ts': `/// <reference types="kit/client" />\n` }
+
+	test.each<[string, (isStrict: boolean) => Files, object]>([
+		['their settings load another version of a package', kit, { types: ['kit/client'] }],
+		['a declaration file loads another version of a package', isStrict => ({ ...kit(isStrict), ...reference }), {}],
+		['their settings load types from their own folder', ownTypes, { types: ['./types/kit'] }],
+	])('because %s', (_, filesFor, options) => {
+		const project = (folder: string, isStrict: boolean): Files =>
+			Object.fromEntries(
+				Object.entries({ ...filesFor(isStrict), 'tsconfig.json': config(options, { include: ['*.ts'] }) }).map(
+					([file, content]) => [`${folder}/${file}`, content],
+				),
+			)
+
+		return expectSilencedBy(
+			{
+				...project(one, false),
+				...project(two, true),
+				[`${one}/box.ts`]: `export type Box = { height?: number } // ← height\nexport const box: Box = { height: 1 }`,
+			},
+			{
+				[`${two}/main.ts`]: `import type { Box } from '../one/box'\nexport const size: {} extends Box ? 1 : IsStrict extends true ? 2 : 1 = 1`,
+			},
+		)
+	})
+
 	test('because a script that loads a module declares the same global', () =>
 		expectMarked({
 			[`${one}/tsconfig.json`]: config(),
