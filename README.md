@@ -40,6 +40,7 @@ Coding agents make it worse. They add a `?` to be safe, then find it in your cod
 - **TypeBox, Zod and Valibot** schemas, with `--schemas`.
 - **Monorepos.** It reads every `tsconfig.json` and follows calls between packages.
 - **Works in an old codebase.** `--suppress` accepts what is there today, so [the number can only go down](#stop-the-growth).
+- **Pairs with Oxlint**, which then finds the [safety checks that are no longer needed](#use-it-together-with-oxlint).
 - **Clear output** for people and coding agents: the place, the change and the reason on one line.
 
 ## Usage
@@ -89,9 +90,34 @@ Without arguments it reads every `tsconfig.json` in the folder. If you name one,
 
 - **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
 - **Schemas.** Clients outside your repository may leave the value out, and only you can know.
-- **Fallbacks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used.
+- **Safety checks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used. [Oxlint finds these](#use-it-together-with-oxlint).
 
 If a file changes during the check, it stops before writing.
+
+### Use it together with Oxlint
+
+Once a value is required, the safety checks around it are dead code: `currency ?? 'EUR'`, `note?.text`, `if (!note) return`. unoptional makes the value required, and two [type-aware Oxlint rules](https://oxc.rs/docs/guide/usage/linter/type-aware) then find those checks. Run them as a pair:
+
+```sh
+npm install --save-dev oxlint oxlint-tsgolint
+```
+
+```json
+{
+	"options": { "typeAware": true },
+	"rules": {
+		"typescript/no-unnecessary-condition": "error",
+		"typescript/no-useless-default-assignment": "error"
+	}
+}
+```
+
+```sh
+npx unoptional --fix
+npx oxlint --fix-suggestions
+```
+
+Oxlint removes unused defaults and `?.` by itself. It reports `??` and `if` checks for you or your coding agent to remove. The order matters: while the `?` is there, Oxlint has to assume that the check is needed.
 
 ### Stop the growth
 
