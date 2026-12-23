@@ -40,6 +40,7 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 | `verdict.ts`                 | The decision, made from facts alone                                     |
 | `verify.ts`                  | Finding the candidates that TypeScript rejects, in few checks           |
 | `fix.ts`                     | Writing the changes, or nothing at all if a file is not as it was       |
+| `suppressions.ts`            | The file with accepted findings, and which findings it covers           |
 | `report.ts`                  | The text for people and coding agents                                   |
 
 Two rules keep this simple:

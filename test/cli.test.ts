@@ -16,7 +16,7 @@ describe('the command', () => {
 			`src/main.ts:1:28  parameter \`size\`: replace the default by \`: number\`, both callers pass it
 
 Found 1 unnecessary optional. Add --fix to make it required.
-To keep one, put \`// unoptional-ignore\` on the line above it.
+If one must stay optional, put \`// unoptional-ignore\` on the line above it.
 A fallback for a required value, such as \`?? 1\`, is never used and can go.
 `,
 		)

@@ -7,11 +7,12 @@ import { UsageError } from './errors.ts'
 import type { Ledger } from './evidence/ledger.ts'
 import { applyFixes } from './fix.ts'
 import { plan } from './plan.ts'
+import { suppress, type Suppressions } from './suppressions.ts'
 import { wordsIn } from './syntax.ts'
 import { decide } from './verdict.ts'
 import { openWorkspace, type Workspace } from './workspace.ts'
 
-export { UsageError, type CompilerName }
+export { UsageError, type CompilerName, type Suppressions }
 
 export type Options = {
 	/** The folder to check. Code outside it counts as unknown. */
@@ -25,6 +26,8 @@ export type Options = {
 	compiler?: CompilerName
 	/** Change the files: make everything required that needs no judgement. */
 	fix?: boolean
+	/** Findings that are accepted for now: they get the status `suppressed`, and are not fixed. */
+	suppressions?: Suppressions
 }
 
 export type Finding = {
@@ -39,8 +42,8 @@ export type Finding = {
 	callers: number
 	/** What to change, for example "remove the `?`". */
 	advice: string
-	/** `fixable` with the `fix` option, `fixed` by it, or `manual`: the change takes judgement. */
-	status: 'fixable' | 'fixed' | 'manual'
+	/** `fixable` with the `fix` option, `fixed` by it, `manual` when the change takes judgement, or `suppressed`. */
+	status: 'fixable' | 'fixed' | 'manual' | 'suppressed'
 }
 
 const IGNORE = 'unoptional-ignore'
@@ -62,7 +65,13 @@ export const findUnnecessaryOptionals = async (options: Options): Promise<Findin
 }
 
 const check = async (options: Options): Promise<Finding[]> => {
-	const { compiler: name = 'typescript', fix = false, runExternalCode = false, schemas = false } = options
+	const {
+		compiler: name = 'typescript',
+		fix = false,
+		runExternalCode = false,
+		schemas = false,
+		suppressions = {},
+	} = options
 	const workspace = openWorkspace(options.root)
 	const { root } = workspace
 	const compiler = await openCompiler(name, { root, read: workspace.read, runExternalCode })
@@ -86,12 +95,15 @@ const check = async (options: Options): Promise<Finding[]> => {
 		recordOutsideNames(ledger, workspace)
 		const decided = decide(ledger, workspace, { schemas }).filter(candidate => !isIgnored(candidate, workspace))
 		const confirmed = await confirm(crew, decided, ledger)
-		const findings = confirmed.map(candidate => describe(candidate, ledger, workspace))
+		const findings = suppress(
+			confirmed.map(candidate => describe(candidate, ledger, workspace)),
+			suppressions,
+		)
 
 		if (!fix) {
 			return findings
 		}
-		const rewritable = confirmed.filter(candidate => candidate.fix.rewrite)
+		const rewritable = confirmed.filter((_, at) => findings[at]!.status === 'fixable')
 		// What stays optional can break the rest, so the part that is written needs its own check.
 		const fixed = rewritable.length === confirmed.length ? rewritable : await confirm(crew, rewritable, ledger)
 
@@ -99,7 +111,7 @@ const check = async (options: Options): Promise<Finding[]> => {
 
 		return findings.map((finding, at) => ({
 			...finding,
-			status: fixed.includes(confirmed[at]!) ? 'fixed' : 'manual',
+			...(finding.status === 'fixable' && { status: fixed.includes(confirmed[at]!) ? 'fixed' : 'manual' }),
 		}))
 	} finally {
 		crew?.close()

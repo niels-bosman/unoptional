@@ -145,7 +145,7 @@ test('reports what it fixed and what is left', async () => {
 
 Fixed 1 unnecessary optional.
 Found 1 unnecessary optional. Change by hand.
-To keep one, put \`// unoptional-ignore\` on the line above it.
+If one must stay optional, put \`// unoptional-ignore\` on the line above it.
 A fallback for a required value, such as \`?? 1\`, is never used and can go.
 `)
 	expect(code).toBe(1)

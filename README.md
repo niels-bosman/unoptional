@@ -16,7 +16,9 @@
 
 <pre align="center">npx <b>unoptional</b></pre>
 
-A `?` that nobody uses hides mistakes: the next caller can forget the value, and TypeScript says nothing. unoptional looks at every caller, finds the optionals that are never left out, and makes them required.
+Optionals that nobody leaves out lower the quality of your code. The next caller can forget the value and TypeScript says nothing, and every function that handles it carries a fallback that never runs.
+
+Coding agents make it worse. They add a `?` to be safe, then find it in your code and repeat it. unoptional looks at every caller, finds the optionals that are never left out, and makes them required.
 
 ```diff
 - type Options = { currency?: string }
@@ -37,6 +39,7 @@ A `?` that nobody uses hides mistakes: the next caller can forget the value, and
 - **React and Vue props**, functions, constructors, private methods, interfaces and type aliases.
 - **TypeBox, Zod and Valibot** schemas, with `--schemas`.
 - **Monorepos.** It reads every `tsconfig.json` and follows calls between packages.
+- **Works in an old codebase.** `--suppress` accepts what is there today, so [the number can only go down](#stop-the-growth).
 - **Clear output** for people and coding agents: the place, the change and the reason on one line.
 
 ## Usage
@@ -53,7 +56,7 @@ src/price.ts:1:18  field `currency`: remove the `?`, both places pass it
 src/price.ts:3:61  parameter `digits`: replace the default by `: number`, both callers pass it
 
 Found 2 unnecessary optionals. Add --fix to make them required.
-To keep one, put `// unoptional-ignore` on the line above it.
+If one must stay optional, put `// unoptional-ignore` on the line above it.
 A fallback for a required value, such as `?? 1`, is never used and can go.
 ```
 
@@ -68,6 +71,7 @@ unoptional [tsconfig.json …] [options]
 | Option              | What it does                                                            |
 | ------------------- | ----------------------------------------------------------------------- |
 | `--fix`             | Makes the findings required in your files, where that is safe           |
+| `--suppress`        | Accepts all current findings, so that only new ones are reported        |
 | `--schemas`         | Also checks optional properties of TypeBox, Zod and Valibot schemas     |
 | `--runExternalCode` | Lets content mappers from your dependencies run, [needed for Vue](#vue) |
 | `--compiler tsrs`   | Uses the Rust port of TypeScript, which is [faster](#speed)             |
@@ -75,7 +79,7 @@ unoptional [tsconfig.json …] [options]
 
 | Exit code | Meaning                                           |
 | --------- | ------------------------------------------------- |
-| 0         | Nothing left to change                            |
+| 0         | Nothing new to change                             |
 | 1         | Something to change                               |
 | 2         | The check could not run, and the message says why |
 
@@ -88,6 +92,18 @@ Without arguments it reads every `tsconfig.json` in the folder. If you name one,
 - **Fallbacks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used.
 
 If a file changes during the check, it stops before writing.
+
+### Stop the growth
+
+Too many findings to fix at once? Accept them for now, and commit the file that this writes:
+
+```sh
+npx unoptional --suppress          # writes unoptional-suppressions.json
+npx unoptional                     # from now on, reports only new ones
+npx unoptional --fix --suppress    # later: fixes all it can, accepts the rest
+```
+
+The file counts names per file, without line numbers, so it does not change when code moves within a file. After you rename a file, run `--suppress` again. `--fix` alone leaves accepted findings as they are, so fixing one new finding never turns into a large change.
 
 ### In CI
 
