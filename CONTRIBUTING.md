@@ -9,6 +9,10 @@ npm run why -- size ../app  # why is `size` in that folder reported, or not?
 
 The tests run in Bun, which `npm install` brings along. They start the real command in Node, because TypeScript's API does not run in Bun.
 
+## Speed
+
+A pull request that changes `src` gets a comment that compares its speed with the branch it merges into. Both versions run on the same machine: once on one app, and once on a monorepo with 10 copies of it. The comment never blocks a merge.
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org), such as `fix: follow callers through default exports`. `npm install` sets up a git hook that checks each message, and CI checks them again.
