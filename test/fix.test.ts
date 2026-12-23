@@ -5,8 +5,7 @@ import { join, resolve } from 'node:path'
 import { findingsIn, runCli } from './support/cli.ts'
 import { config, withFolder, type Files } from './support/workspace.ts'
 
-/** Runs `--fix`. Returns the files as they are afterwards, and proves that a second run changes nothing. */
-const fix = (files: Files, args: string[] = []) =>
+const fixAndExpectNothingLeft = (files: Files, args: string[] = []) =>
 	withFolder(files, async root => {
 		const read = () =>
 			Object.fromEntries(Object.keys(files).map(file => [file, readFileSync(join(root, file), 'utf8')]))
@@ -69,7 +68,7 @@ describe('makes required', () => {
 			`const inner = (size: number) => size\nconst outer = (size: number) => inner(size)\nouter(1)`,
 		],
 	])('%s', async (_, before, after) => {
-		const { code, errors, fixed } = await fix(main(before))
+		const { code, errors, fixed } = await fixAndExpectNothingLeft(main(before))
 
 		expect(fixed).toEqual(main(after))
 		expect(errors).toBe('')
@@ -86,7 +85,7 @@ describe('keeps the rest of the file', () => {
 		['with a byte order mark', code => `\uFEFF${code}`],
 		['with Windows line ends', code => `// one\n// two\n${code}\n`.replaceAll('\n', '\r\n')],
 	])('%s', async (_, wrap) => {
-		const { fixed } = await fix({ 'src/main.ts': wrap(before) })
+		const { fixed } = await fixAndExpectNothingLeft({ 'src/main.ts': wrap(before) })
 
 		expect(fixed).toEqual({ 'src/main.ts': wrap(after) })
 	})
@@ -115,7 +114,7 @@ describe('leaves for a person', () => {
 			'schema `title`: remove `optional`, the only place passes it',
 		],
 	])('%s', async (_, files, args, line) => {
-		const { code, fixed, output } = await fix(files, args)
+		const { code, fixed, output } = await fixAndExpectNothingLeft(files, args)
 
 		expect(fixed).toEqual(files)
 		expect(output).toContain(line)
@@ -129,7 +128,7 @@ test('does not touch what must stay optional', async () => {
 		`const pad = (text: string, size?: number) => [text, size]\npad('a')\n// unoptional-ignore\nconst cut = (size?: number) => size\ncut(1)`,
 	)
 
-	expect(await fix(files)).toEqual({
+	expect(await fixAndExpectNothingLeft(files)).toEqual({
 		code: 0,
 		errors: '',
 		fixed: files,
@@ -139,7 +138,7 @@ test('does not touch what must stay optional', async () => {
 
 test('reports what it fixed and what is left', async () => {
 	const files = main(`const pad = (sizes = [1], width?: number) => [sizes, width]\npad([2], 1)`)
-	const { code, output } = await fix(files)
+	const { code, output } = await fixAndExpectNothingLeft(files)
 
 	expect(output).toBe(`src/main.ts:1:14  parameter \`sizes\`: replace the default by a type, the only caller passes it
 
@@ -180,7 +179,10 @@ test('fixes a prop in a .vue file', async () => {
 		'src/App.vue': `<script setup lang="ts">\nimport Chip from './Chip.vue'\n</script>\n\n<template><Chip label="a" /></template>\n`,
 	}
 
-	expect((await fix(files, ['--runExternalCode'])).fixed).toEqual({ ...files, 'src/Chip.vue': chip('') })
+	expect((await fixAndExpectNothingLeft(files, ['--runExternalCode'])).fixed).toEqual({
+		...files,
+		'src/Chip.vue': chip(''),
+	})
 })
 
 test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of %s', async name => {
@@ -197,7 +199,6 @@ test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of
 		expect(after.filter(({ status }) => status === 'fixed').length).toBeGreaterThanOrEqual(fixable.length)
 		expect((await findingsIn(root, ['--runExternalCode'])).filter(({ status }) => status === 'fixable')).toEqual([])
 
-		// The last word is for `tsc` itself. It comes last, because it can write files.
 		const tsc = Bun.spawn(['node_modules/.bin/tsc', '-b', '--runExternalCode'], { cwd: root, stdout: 'pipe' })
 
 		expect(await new Response(tsc.stdout).text()).toBe('')

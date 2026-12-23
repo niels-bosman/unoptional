@@ -1,0 +1,62 @@
+import { existsSync } from 'node:fs'
+import { availableParallelism, totalmem } from 'node:os'
+import { relative } from 'node:path'
+import { openCompiler, type Compiler } from '../compiler/index.ts'
+import { UsageError } from '../errors.ts'
+import type { Workspace } from '../workspace.ts'
+import { createMember, type Member } from './member.ts'
+import type { Settings } from './messages.ts'
+import { divide, type Share } from './share.ts'
+import { startThread } from './thread.ts'
+
+const MAX_MEMBERS = 8
+const MEMORY_PER_MEMBER = 3 * 1024 ** 3
+const FILES_WORTH_A_MEMBER = 800
+const COST_OF_OPENING = 150
+
+const membersFor = (shares: Share[]) => {
+	const cost = shares.reduce((sum, { files }) => sum + files.length + COST_OF_OPENING, 0)
+	const affordable = Math.min(availableParallelism() / 2, totalmem() / MEMORY_PER_MEMBER)
+	const useful = Math.min(MAX_MEMBERS, shares.length, Math.ceil(cost / FILES_WORTH_A_MEMBER))
+
+	return Math.min(useful, Math.max(1, Math.floor(affordable)))
+}
+
+const listShares = (compiler: Compiler, root: string, configs: string[]) => {
+	const missing = configs.filter(config => !existsSync(config)).map(config => relative(root, config))
+
+	if (missing.length > 0) {
+		throw new UsageError(`${missing.join(', ')} does not exist.`)
+	}
+	const listings = compiler.list(configs)
+
+	if (listings.length === 0) {
+		throw new UsageError(`No tsconfig.json with files found in ${root}.`)
+	}
+
+	return divide(listings, [])
+}
+
+export const enlist = async (
+	workspace: Workspace,
+	configs: string[],
+	settings: Settings,
+): Promise<{ members: Member[]; shares: Share[] }> => {
+	const { read, root } = workspace
+	const compiler = await openCompiler(settings.compiler, { root, read, runExternalCode: settings.runExternalCode })
+
+	try {
+		const shares = listShares(compiler, root, configs)
+		const count = membersFor(shares)
+
+		if (count === 1) {
+			return { members: [createMember(compiler, workspace)], shares }
+		}
+		compiler.close()
+
+		return { members: Array.from({ length: count }, () => startThread({ ...settings, root })), shares }
+	} catch (error) {
+		compiler.close()
+		throw error
+	}
+}

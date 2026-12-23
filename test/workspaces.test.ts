@@ -29,6 +29,7 @@ describe('counts every use in a monorepo', () => {
 			user('api', `import { pad, type Box } from '@shop/boxes'\nexport const box: Box = { width: 1 }\npad('a')`),
 		],
 		['the package is published', { 'packages/boxes/package.json': `{ "name": "@shop/boxes" }` }],
+		['its package.json is damaged', { 'packages/boxes/package.json': `{ "private": true,` }],
 		[
 			'another package reads it from build output',
 			{
@@ -111,12 +112,11 @@ describe('stays silent when a module is reached as a whole', () => {
 		expectMarked({ ...files, 'src/more.ts': `import * as page from './page'\npage.open({ height: 1 }, true)` }))
 })
 
-/** Enough projects to be spread over several threads. */
-describe('in a large monorepo', () => {
+describe('in a monorepo large enough for several threads', () => {
 	const code = `import { pad, type Box } from '@shop/boxes'\nexport const box: Box = { width: 1, height: 1 }\npad('a', 1)`
 	const large: Files = {
 		...library,
-		...Object.assign({}, ...Array.from({ length: 15 }, (_, index) => user(`app-${index}`, code))),
+		...Object.fromEntries(Array.from({ length: 15 }, (_, index) => Object.entries(user(`app-${index}`, code))).flat()),
 	}
 
 	test('reports what every package supplies, and counts all of them', async () => {

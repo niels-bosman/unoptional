@@ -1,178 +1,108 @@
 import {
-	isAwaitExpression,
 	isBindingElement,
-	isCallExpression,
+	isExportAssignment,
 	isExportDeclaration,
 	isExportSpecifier,
+	isImportSpecifier,
 	isNamespaceExport,
 	isNamespaceImport,
 	isPropertyAccessExpression,
 	isQualifiedName,
 	isSourceFile,
-	isStringLiteral,
-	isTemplateExpression,
 	isTypeQueryNode,
-	SyntaxKind,
-	type CallExpression,
 	type Node,
 } from 'typescript/ast'
-import { matchesGlob } from 'node:path'
-import type { Project } from '../compiler.ts'
-import { ancestors, calleeName, walk, wordsIn } from '../syntax.ts'
-import type { Survey } from '../survey.ts'
+import { addAll, relate } from '../collections.ts'
+import type { Definition, Project } from '../compiler/index.ts'
+import { wordsIn } from '../syntax.ts'
 import type { Workspace } from '../workspace.ts'
-import { relate, type Ledger } from './ledger.ts'
+import { recordDynamicImports } from './dynamic-imports.ts'
+import type { Ledger } from './ledger.ts'
+import { shouldResolve } from './specifiers.ts'
+import { inProduction, type Name, type Survey } from './survey.ts'
 
-const isAsset = (specifier: string) =>
-	/\.(?!(?:[cm]?[jt]sx?|vue|svelte|astro)$)[a-z\d]+(?:\?.*)?$/i.test(specifier) || specifier.includes('?')
+const filesAmong = (definitions: Definition[]) => definitions.map(({ node }) => node).filter(isSourceFile)
 
-const isWorkspaceImport = (specifier: string, { packageNames }: Workspace) =>
-	/^(?:[@~#$]?\/|\.|#)/.test(specifier) ||
-	[...packageNames].some(name => specifier === name || specifier.startsWith(`${name}/`))
+const recordSpecifiers = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
+	const specifiers = surveys.flatMap(({ file, specifiers: nodes }) => nodes.map(node => ({ node, file })))
 
-/** `save` in `api.save` and in `const { save } = api`. */
-const isAccess = (name: Node) =>
-	(isPropertyAccessExpression(name.parent) && name.parent.name === name) ||
-	(isBindingElement(name.parent) && (name.parent.propertyName ?? name.parent.name) === name)
+	for (const [{ file, node }, definitions] of project.definitionsOf(specifiers, specifier => specifier.node)) {
+		const targets = filesAmong(definitions)
+		const isExportOfAll = isExportDeclaration(node.parent) && !node.parent.exportClause
 
-/** Records modules that code reaches as a whole, and imports that lead to code nobody can check. */
-export const recordModules = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
-	const production = surveys.filter(survey => !survey.isTest)
+		if (shouldResolve(node.text, workspace) && !targets.some(({ isDeclarationFile }) => !isDeclarationFile)) {
+			addAll(ledger.marks.namesUsedOutside, wordsIn(file.originalText))
+		}
 
-	recordSpecifiers(project, production, ledger, workspace)
-	recordNamespaces(project, production, ledger)
-	recordDynamicImports(project, production, ledger, workspace)
-
-	for (const { names } of production) {
-		for (const [text, uses] of names) {
-			if (uses.some(isAccess)) {
-				ledger.accessedNames.add(text)
+		if (isExportOfAll) {
+			for (const { fileName } of targets) {
+				relate(ledger.relations.reexportsByFile, file.fileName, fileName)
 			}
 		}
 	}
 }
 
-const recordSpecifiers = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
-	const specifiers = surveys.flatMap(survey => survey.specifiers.map(node => ({ node, survey })))
-	project.definitionsOf(specifiers.map(({ node }) => node)).forEach((definitions, index) => {
-		const { node, survey } = specifiers[index]!
-		const target = definitions.find(definition => isSourceFile(definition.node))?.node.getSourceFile()
-		const { parent } = node
+const allNamesIn = ({ names }: Survey) => [...names.values()].flat()
 
-		if (isWorkspaceImport(node.text, workspace) && !isAsset(node.text) && (!target || target.isDeclarationFile)) {
-			// The import points at a missing file or at build output, so its uses do not count anywhere.
-			for (const word of wordsIn(survey.file.originalText)) {
-				ledger.outsideNames.add(word)
-			}
-		}
+const recordReexports = (project: Project, surveys: Survey[], { relations }: Ledger) => {
+	const exported = surveys
+		.flatMap(allNamesIn)
+		.filter(({ parent }) => isExportSpecifier(parent) || isExportAssignment(parent))
 
-		if (target && isExportDeclaration(parent) && !parent.exportClause) {
-			relate(ledger.reexports, survey.file.fileName, target.fileName)
-		}
-	})
-	const exported = surveys.flatMap(survey =>
-		[...survey.names.values()]
-			.flat()
-			.filter(({ parent }) => isExportSpecifier(parent) || parent.kind === SyntaxKind.ExportAssignment),
-	)
-
-	project.definitionsOf(exported).forEach((definitions, index) => {
+	for (const [name, definitions] of project.definitionsOf(exported, node => node)) {
 		for (const { key } of definitions) {
-			relate(ledger.reexports, exported[index]!.getSourceFile().fileName, key)
+			relate(relations.reexportsByFile, name.getSourceFile().fileName, key)
 		}
-	})
+	}
 }
 
-/** `import * as shop` is fine while the code writes `shop.open()`. Any other use exposes every export. */
-const recordNamespaces = (project: Project, surveys: Survey[], ledger: Ledger) => {
-	const uses = surveys
-		.flatMap(survey => [...survey.names].flatMap(([text, names]) => (ledger.namespaceNames.has(text) ? names : [])))
-		.filter(
-			({ parent }) =>
-				!isNamespaceImport(parent) &&
-				!isNamespaceExport(parent) &&
-				!isExportSpecifier(parent) &&
-				parent.kind !== SyntaxKind.ImportSpecifier,
-		)
+const isDeclarationOfName = ({ parent }: Node) =>
+	isNamespaceImport(parent) || isNamespaceExport(parent) || isExportSpecifier(parent) || isImportSpecifier(parent)
 
-	project.definitionsOf(uses).forEach((definitions, index) => {
-		const name = uses[index]!
-		const { parent } = name
-		const isMember =
-			(isPropertyAccessExpression(parent) && parent.expression === name) ||
-			(isPropertyAccessExpression(parent.parent) && isPropertyAccessExpression(parent) && parent.name === name) ||
-			(isQualifiedName(parent) && parent.left === name) ||
-			isTypeQueryNode(parent)
-
-		if (!isMember) {
-			for (const { node } of definitions.filter(definition => isSourceFile(definition.node))) {
-				ledger.openModules.add(node.getSourceFile().fileName)
-			}
-		}
-	})
-}
-
-/** `const Panel = defineAsyncComponent(() => import('./Panel.vue'))` keeps every use of the module visible. */
-const isWrappedImport = (call: CallExpression, survey: Survey) => {
-	const wrapped = new Set(survey.wrappers.map(wrapper => wrapper.wrapped))
+const readsOneMember = (name: Name) => {
+	const { parent } = name
 
 	return (
-		!isAwaitExpression(call.parent) &&
-		[...ancestors(call)].some(parent => wrapped.has(parent)) &&
-		[...ancestors(call)].some(
-			parent => isCallExpression(parent) && calleeName(parent.expression) === 'defineAsyncComponent',
-		)
+		(isPropertyAccessExpression(parent) &&
+			(parent.expression === name || (parent.name === name && isPropertyAccessExpression(parent.parent)))) ||
+		(isQualifiedName(parent) && parent.left === name) ||
+		isTypeQueryNode(parent)
 	)
 }
 
-const recordDynamicImports = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
-	const calls = surveys.flatMap(survey =>
-		survey.dynamicImports.filter(call => !isWrappedImport(call, survey)).map(call => ({ call, survey })),
-	)
-	const literals = calls.flatMap(({ call, survey }) => {
-		const found: Array<{ node: Node; path: string }> = []
+const recordNamespaces = (project: Project, surveys: Survey[], { marks }: Ledger) => {
+	const uses = surveys
+		.flatMap(({ names }) => [...names].filter(([text]) => marks.namespaceNames.has(text)).flatMap(([, own]) => own))
+		.filter(name => !isDeclarationOfName(name) && !readsOneMember(name))
 
-		walk(call, node => {
-			if (isStringLiteral(node)) {
-				found.push({ node, path: node.text })
-			} else if (isTemplateExpression(node)) {
-				// shortcut: import(`./${name}`) counts as a glob, but import(name) is not followed. Upgrade if that hides callers.
-				found.push({
-					node,
-					path: node
-						.getText()
-						.slice(1, -1)
-						.replaceAll(/\$\{[^}]*\}/g, '*'),
-				})
-			}
-		})
+	for (const [, definitions] of project.definitionsOf(uses, name => name)) {
+		addAll(
+			marks.openModules,
+			filesAmong(definitions).map(({ fileName }) => fileName),
+		)
+	}
+}
 
-		return found.map(({ node, path }) => ({
-			node,
-			path,
-			survey,
-			isGlob: path.includes('*') || call.expression.kind !== SyntaxKind.ImportKeyword,
-		}))
-	})
+const isPropertyRead = (name: Name) =>
+	(isPropertyAccessExpression(name.parent) && name.parent.name === name) ||
+	(isBindingElement(name.parent) && (name.parent.propertyName ?? name.parent.name) === name)
 
-	project.definitionsOf(literals.map(({ node }) => node)).forEach((definitions, index) => {
-		const { isGlob, path, survey } = literals[index]!
-		const target = definitions.find(definition => isSourceFile(definition.node))?.node.getSourceFile().fileName
-
-		if (target !== undefined) {
-			ledger.openModules.add(target)
-		} else if (isGlob) {
-			const pattern = `**/${path.replace(/^(?:[@~]?\/|\.{1,2}\/)+/, '')}`
-
-			for (const file of workspace.sources) {
-				if ([pattern, `${pattern}.*`, `${pattern}/**`].some(option => matchesGlob(file, option))) {
-					ledger.openModules.add(file)
-				}
-			}
-		} else if (isWorkspaceImport(path, workspace) && !isAsset(path)) {
-			for (const word of wordsIn(survey.file.originalText)) {
-				ledger.outsideNames.add(word)
+const recordPropertyReads = (surveys: Survey[], { marks }: Ledger) => {
+	for (const { names } of surveys) {
+		for (const [text, uses] of names) {
+			if (uses.some(isPropertyRead)) {
+				marks.accessedNames.add(text)
 			}
 		}
-	})
+	}
+}
+
+export const recordModules = (project: Project, surveys: Survey[], ledger: Ledger, workspace: Workspace) => {
+	const production = inProduction(surveys)
+
+	recordSpecifiers(project, production, ledger, workspace)
+	recordReexports(project, production, ledger)
+	recordNamespaces(project, production, ledger)
+	recordDynamicImports(project, production, ledger, workspace)
+	recordPropertyReads(production, ledger)
 }

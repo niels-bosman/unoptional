@@ -8,7 +8,6 @@ const FILE = 'unoptional-suppressions.json'
 const one = `const pad = (size?: number) => size\npad(1)\nexport {}\n`
 const two = `const cut = (size?: number) => size\ncut(1)\n${one}`
 
-/** A folder with `one` in it, and that one suppressed. */
 const withSuppressed = (use: (root: string, write: (code: string) => void) => Promise<void>) =>
 	withFolder({ 'src/main.ts': one }, async root => {
 		expect(await runCli(root, ['--suppress'])).toEqual({

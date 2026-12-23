@@ -47,6 +47,8 @@
 		"build": "tsc -p tsconfig.build.json",
 		"prepack": "npm run build",
 		"prepare": "git config core.hooksPath .githooks || true",
+		"verify": "node scripts/verify.ts",
+		"why": "node scripts/why.ts",
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
 		"test": "bun test --concurrent --timeout 60000 --max-concurrency ${JOBS:-8}",
@@ -55,6 +57,7 @@
 		"format": "prettier --write ."
 	},
 	"dependencies": {
+		"tsrs": "~7.1.0",
 		"typescript": "~7.1.2"
 	},
 	"devDependencies": {
@@ -70,7 +73,6 @@
 		"oxlint": "^1.99.0",
 		"prettier": "^3.10.3",
 		"react": "^19.3.1",
-		"tsrs": "^7.1.0",
 		"valibot": "^1.6.0",
 		"vue": "^3.5.48",
 		"zod": "^4.6.7"

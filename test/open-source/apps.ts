@@ -1,16 +1,11 @@
 export type App = {
 	repository: string
-	/** Pinned, so that the findings below stay the same. */
 	commit: string
-	/** Where to install and run, inside the repository. */
 	folder: string
 	install: string[]
-	/** Written into the app first, for settings that the app itself lacks. */
-	files?: Record<string, string>
+	files: Record<string, string>
 	args: string[]
-	/** Every finding, each checked by hand against all uses in the app. */
-	findings: string[]
-	/** One more use that leaves a value out, and the findings that it must silence. */
+	reviewedFindings: string[]
 	twist: { file: string; code: string; silences: string[] }
 }
 
@@ -20,8 +15,9 @@ export const apps: Record<string, App> = {
 		commit: '9506629ed003a561c6627735480cce4994244bb4',
 		folder: 'apps/react-vite',
 		install: ['yarn@1.22.22', 'install', '--frozen-lockfile', '--ignore-scripts', '--ignore-engines', '--silent'],
+		files: {},
 		args: ['tsconfig.json'],
-		findings: [
+		reviewedFindings: [
 			'src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx:21 body',
 			'src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx:23 icon',
 			'src/features/comments/api/create-comment.ts:27 mutationConfig',
@@ -66,7 +62,7 @@ export const Twist = () => {
 			}),
 		},
 		args: ['tsconfig.unoptional.json', '--runExternalCode'],
-		findings: [
+		reviewedFindings: [
 			'playwright/page-objects/article-detail.page-object.ts:14 position',
 			'src/plugins/marked.ts:5 markdown',
 			'src/services/index.ts:18 page',

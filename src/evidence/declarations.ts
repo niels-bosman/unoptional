@@ -1,118 +1,136 @@
 import {
 	isCallExpression,
 	isExportAssignment,
-	isInterfaceDeclaration,
 	isSourceFile,
-	isTypeAliasDeclaration,
 	SyntaxKind,
+	type Expression,
 	type Node,
+	type SourceFile,
 } from 'typescript/ast'
-import type { Definition, Project } from '../compiler.ts'
-import type { Survey } from '../survey.ts'
-import { keyOf } from '../syntax.ts'
-import { relate, type Ledger, type Receiver } from './ledger.ts'
+import { listOf, relate, relatedTo } from '../collections.ts'
+import type { Definition, Project } from '../compiler/index.ts'
+import { keyOf, walk } from '../syntax.ts'
+import type { Ledger, Receiver } from './ledger.ts'
+import type { DeclaredReceiver } from './receivers.ts'
+import type { Survey } from './survey.ts'
+import { isTypeDeclaration } from './type-owners.ts'
 
-export const isTypeDeclaration = (node: Node) => isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)
+export const vueComponentKey = ({ fileName }: SourceFile) => `component:${fileName}`
 
-/** The receivers behind a name. A Vue file is itself the receiver of its props. */
-export const receiversAmong = ({ declared, receivers }: Ledger, definitions: Definition[]): Receiver[] =>
-	definitions.flatMap(({ key, node }) => {
-		const keys =
-			declared.get(key) ??
-			(isExportAssignment(node) || isSourceFile(node) ? declared.get(componentKey(node)) : undefined)
+export const isVueComponent = ({ key }: Receiver) => key.startsWith('component:')
 
-		return [...(keys ?? [])].flatMap(receiver => receivers.get(receiver) ?? [])
-	})
+export const receiversAmong = ({ receivers, relations }: Ledger, definitions: Definition[]): Receiver[] =>
+	definitions
+		.flatMap(({ key, node }) => {
+			const declared = relatedTo(relations.receiversByDeclaration, key)
+			const isWholeFile = isExportAssignment(node) || isSourceFile(node)
 
-/** Adds a receiver, or returns the one that is known already. */
-export const addReceiver = ({ receivers }: Ledger, receiver: Receiver): Receiver => {
-	const known = receivers.get(receiver.key) ?? receiver
+			return declared.size === 0 && isWholeFile
+				? [...relatedTo(relations.receiversByDeclaration, vueComponentKey(node.getSourceFile()))]
+				: [...declared]
+		})
+		.flatMap(key => listOf(receivers.get(key)))
 
-	receivers.set(receiver.key, known)
+export const recordReceiver = (ledger: Ledger, { isExported, isLeaked, receiver }: DeclaredReceiver) => {
+	const { exportedReceivers, leakedReceivers } = ledger.marks
 
-	return known
+	ledger.receivers.set(receiver.key, receiver)
+
+	if (isExported) {
+		exportedReceivers.add(receiver.key)
+	}
+
+	if (isLeaked) {
+		leakedReceivers.add(receiver.key)
+	}
 }
 
-const componentKey = (node: Node) => `component:${node.getSourceFile().fileName}`
+const recordVueComponent = (ledger: Ledger, file: SourceFile) => {
+	const { fileName } = file
+	const key = vueComponentKey(file)
+	const name = fileName.slice(fileName.lastIndexOf('/') + 1, -'.vue'.length)
 
-const vueComponent = (fileName: string): Receiver => ({
-	key: `component:${fileName}`,
-	name: fileName.slice(fileName.lastIndexOf('/') + 1, -'.vue'.length),
-	file: fileName,
-	isTraceable: false,
-	isComponent: true,
-	isExported: true,
-	uses: new Set(),
-	isPassedAround: false,
-	isLeaked: false,
-})
+	recordReceiver(ledger, {
+		receiver: { key, name, file: fileName, isTraceable: false, isComponent: true },
+		declarations: [key],
+		isExported: true,
+		isLeaked: false,
+	})
+	relate(ledger.relations.receiversByDeclaration, key, key)
+}
 
-/** `'./Base.vue'` in `() => import('./Base.vue')`. */
-const specifierIn = (loader: Node): Node | undefined => {
-	let found: Node | undefined
+const importedIn = (loader: Expression): Expression => {
+	const specifiers: Expression[] = []
 
-	const visit = (node: Node) => {
+	walk(loader, node => {
 		if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
-			found ??= node.arguments[0]
+			specifiers.push(...node.arguments.slice(0, 1))
 		}
-		node.forEachChild(visit)
-	}
+	})
 
-	visit(loader)
-
-	return found
+	return specifiers[0] ?? loader
 }
 
-/** Records what the files declare, and every name under which other code can use it. */
-export const recordDeclarations = (project: Project, surveys: Survey[], ledger: Ledger) => {
-	for (const { candidates, file, receivers, typeNames } of surveys) {
-		for (const candidate of candidates) {
-			ledger.candidates.set(candidate.key, candidate)
-		}
+const recordSurvey = (ledger: Ledger, { candidates, file, receivers, typeNames }: Survey) => {
+	for (const candidate of candidates) {
+		ledger.candidates.set(candidate.key, candidate)
+	}
 
-		for (const { declaration, ...receiver } of receivers) {
-			addReceiver(ledger, receiver)
-			relate(ledger.declared, declaration, receiver.key)
+	for (const declared of receivers) {
+		recordReceiver(ledger, declared)
+		ledger.marks.receiverNames.add(declared.receiver.name)
 
-			if (receiver.name !== undefined) {
-				ledger.names.add(receiver.name)
-			}
-		}
-
-		for (const name of typeNames) {
-			ledger.typeNames.add(name)
-		}
-
-		if (file.fileName.endsWith('.vue')) {
-			const { key } = addReceiver(ledger, vueComponent(file.fileName))
-
-			relate(ledger.declared, key, key)
+		for (const declaration of declared.declarations) {
+			relate(ledger.relations.receiversByDeclaration, declaration, declared.receiver.key)
 		}
 	}
+
+	for (const name of typeNames) {
+		ledger.marks.typeNames.add(name)
+	}
+
+	if (file.fileName.endsWith('.vue')) {
+		recordVueComponent(ledger, file)
+	}
+}
+
+const recordWrappers = (project: Project, surveys: Survey[], ledger: Ledger) => {
 	const wrappers = surveys.flatMap(survey => survey.wrappers)
-	const wrapped = project.definitionsOf(wrappers.map(wrapper => specifierIn(wrapper.wrapped) ?? wrapper.wrapped))
 
-	wrappers.forEach(({ variable }, index) => {
-		for (const { key } of receiversAmong(ledger, wrapped[index]!)) {
-			relate(ledger.declared, keyOf(variable), key)
-			ledger.names.add(variable.name.getText())
+	for (const [{ variable }, definitions] of project.definitionsOf(wrappers, ({ wrapped }) => importedIn(wrapped))) {
+		for (const { key } of receiversAmong(ledger, definitions)) {
+			relate(ledger.relations.receiversByDeclaration, keyOf(variable), key)
+			ledger.marks.receiverNames.add(variable.name.getText())
 		}
-	})
-	const renames = surveys.flatMap(survey => [...survey.renames, ...survey.namespaces])
+	}
+}
 
-	project.definitionsOf(renames).forEach((definitions, index) => {
-		const { text } = renames[index]!
+const refersTo = (definitions: Definition[], matches: (node: Node) => boolean) =>
+	definitions.some(({ node }) => matches(node))
 
+const recordRenames = (project: Project, surveys: Survey[], ledger: Ledger) => {
+	const { namespaceNames, receiverNames, typeNames } = ledger.marks
+	const renames = surveys.flatMap(survey => survey.renames)
+
+	for (const [{ text }, definitions] of project.definitionsOf(renames, name => name)) {
 		if (receiversAmong(ledger, definitions).length > 0) {
-			ledger.names.add(text)
+			receiverNames.add(text)
 		}
 
-		if (definitions.some(({ node }) => isTypeDeclaration(node))) {
-			ledger.typeNames.add(text)
+		if (refersTo(definitions, isTypeDeclaration)) {
+			typeNames.add(text)
 		}
 
-		if (definitions.some(({ node }) => isSourceFile(node))) {
-			ledger.namespaceNames.add(text)
+		if (refersTo(definitions, isSourceFile)) {
+			namespaceNames.add(text)
 		}
-	})
+	}
+}
+
+export const recordDeclarations = (project: Project, surveys: Survey[], ledger: Ledger) => {
+	for (const survey of surveys) {
+		recordSurvey(ledger, survey)
+	}
+	recordWrappers(project, surveys, ledger)
+	recordRenames(project, surveys, ledger)
 }

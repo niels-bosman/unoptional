@@ -2,210 +2,181 @@ import {
 	isBinaryExpression,
 	isCallExpression,
 	isConditionalExpression,
-	isJsxAttribute,
 	isJsxAttributes,
-	isJsxExpression,
 	isJsxSpreadAttribute,
 	isNewExpression,
 	isParenthesizedExpression,
-	isPropertyAssignment,
 	isSpreadAssignment,
 	type Expression,
-	type JsxAttributes,
 	type Node,
-	type ObjectLiteralExpression,
 } from 'typescript/ast'
 import type { Type } from 'typescript/sync'
-import type { Project } from '../compiler.ts'
-import { calleeName, isMapperName, keyOf, layersOf, nameText, originalStart, siteOf } from '../syntax.ts'
-import type { Survey } from '../survey.ts'
-import { recordSupply, type Ledger } from './ledger.ts'
+import { addAll, listOf, relate } from '../collections.ts'
+import type { Project } from '../compiler/index.ts'
+import { calleeName, isHandwritten, isMadeByMapper, keyOf, layersOf, nameOf, siteOf } from '../syntax.ts'
+import type { Ledger } from './ledger.ts'
+import { propertiesIn, spreadsOf, valuesOf, type Literal, type Property } from './literals.ts'
+import type { Survey } from './survey.ts'
 
-export type Literal = ObjectLiteralExpression | JsxAttributes
-type Property = Literal['properties'][number]
+type Holder = { kind: 'type'; type: Type } | { kind: 'written' } | { kind: 'nobody' }
+type Wanted = { name: string; candidates: string[] }
+type Asked = { literal: Literal; survey: Survey; type: Type }
+type Supply = Asked & Wanted & { values: Expression[]; holder: Holder }
 
-/** One property that some object, element or tag is asked for, and where to look for its value. */
-type Supply = {
-	candidates: string[]
-	name: string
-	literal: Literal
-	survey: Survey
-	/** The expression after `name:` or `name=`, where the literal spells it out. */
-	value: Expression | undefined
-	/** The type that has the property if there is a value, or `written` for `wide` and `label="a"`. */
-	holder: Type | 'written' | undefined
-}
-
-export const spreadOf = (property: Property): Expression | undefined =>
-	isSpreadAssignment(property) || isJsxSpreadAttribute(property) ? property.expression : undefined
-
-const nameOf = (property: Property) => ('name' in property ? nameText(property.name) : undefined)
-
-const valueOf = (property: Property): Expression | undefined => {
-	if (isPropertyAssignment(property)) {
-		return property.initializer
-	}
-	const initializer = isJsxAttribute(property) ? property.initializer : undefined
-
-	return initializer && isJsxExpression(initializer) ? initializer.expression : undefined
-}
-
-/** True for `{ size }` in `{ ...(wide && { size }) }`. The object around it answers for both. */
-const isSpreadIn = (node: Node): boolean =>
-	isSpreadAssignment(node.parent) ||
-	isJsxSpreadAttribute(node.parent) ||
-	((isParenthesizedExpression(node.parent) ||
-		isBinaryExpression(node.parent) ||
-		isConditionalExpression(node.parent)) &&
-		isSpreadIn(node.parent))
+const isPartOfSpread = ({ parent }: Node): boolean =>
+	isSpreadAssignment(parent) ||
+	isJsxSpreadAttribute(parent) ||
+	((isParenthesizedExpression(parent) || isBinaryExpression(parent) || isConditionalExpression(parent)) &&
+		isPartOfSpread(parent))
 
 const calleeOf = ({ parent }: Literal) =>
-	isCallExpression(parent) || isNewExpression(parent) ? (calleeName(parent.expression) ?? '') : ''
+	isCallExpression(parent) || isNewExpression(parent) ? calleeName(parent.expression) : ''
 
-/** True for the attributes of a JSX element, and for what a content mapper makes of a Vue tag. */
-const isMarkup = (literal: Literal) => isJsxAttributes(literal) || isMapperName(calleeOf(literal))
+const isMarkup = (literal: Literal) => isJsxAttributes(literal) || isMadeByMapper(calleeOf(literal))
 
-/** False for an object that sets no value for a caller: a content mapper's own, or a list of defaults. */
-const isSupplier = (literal: Literal, survey: Survey) => {
-	if (isSpreadIn(literal)) {
-		return false
-	}
+const isSupplier = (literal: Literal, { file }: Survey) =>
+	!isPartOfSpread(literal) &&
+	calleeOf(literal) !== 'withDefaults' &&
+	(isHandwritten(literal, file) || isMarkup(literal))
 
-	return (
-		calleeOf(literal) !== 'withDefaults' && (originalStart(literal, survey.file) !== undefined || isMarkup(literal))
+const askedLiterals = (project: Project, surveys: Survey[]): Asked[] => {
+	const literals = surveys.flatMap(survey =>
+		survey.literals.filter(literal => isSupplier(literal, survey)).map(literal => ({ literal, survey })),
 	)
+
+	return project
+		.expectedTypesOf(literals, ({ literal }) => literal)
+		.map(([found, expected]) => ({ ...found, type: project.types.withoutNullOrPromise(expected) }))
+		.filter(({ type }) => !project.types.isPartial(type))
 }
 
-/** Looks up which properties of a type are candidates, once per type. */
-const candidatesByType = (project: Project, types: Type[], ledger: Ledger) => {
-	const wanted = new Set(
-		[...ledger.candidates.values()].filter(({ kind }) => kind !== 'parameter').map(({ name }) => name),
-	)
+const wantedByType = (project: Project, types: Type[], { candidates }: Ledger) => {
+	const names = new Set([...candidates.values()].filter(({ kind }) => kind !== 'parameter').map(({ name }) => name))
 	const unique = [...new Map(types.map(type => [type.id, type])).values()]
 	const properties = unique.flatMap(type =>
 		project.types
 			.propertyNamesOf(type)
-			.filter(name => wanted.has(name))
+			.filter(name => names.has(name))
 			.map(name => ({ type, name })),
 	)
-	const found = project.propertiesOf(properties).flatMap((property, index) => {
-		const { name, type } = properties[index]!
-		const candidates = project
-			.definitionsOfSymbol(property)
-			.map(({ key }) => key)
-			.filter(key => ledger.candidates.has(key))
+	const wanted = project
+		.propertiesOf(properties)
+		.map(([{ name, type }, property]) => ({
+			type: type.id,
+			name,
+			candidates: project
+				.definitionsOfSymbol(property)
+				.map(({ key }) => key)
+				.filter(key => candidates.has(key)),
+		}))
+		.filter(found => found.candidates.length > 0)
 
-		return candidates.length > 0 ? [{ type: type.id, name, candidates }] : []
-	})
-
-	return Map.groupBy(found, ({ type }) => type)
+	return Map.groupBy(wanted, ({ type }) => type)
 }
 
-/**
- * Records every object literal, JSX element and Vue tag that is asked for a candidate property:
- * whether it sets the property, and whether the value can be `undefined`.
- */
-export const recordSupplies = (project: Project, surveys: Survey[], ledger: Ledger) => {
-	const literals = surveys.flatMap(survey =>
-		survey.literals.filter(literal => isSupplier(literal, survey)).map(literal => ({ literal, survey })),
+const typesOfHolders = (project: Project, literals: Literal[]) => {
+	const nodes = literals.flatMap((literal): Expression[] =>
+		isJsxAttributes(literal) ? propertiesIn(literal).flatMap(spreadsOf) : [literal],
 	)
-	const asked = project.expectedTypesOf(literals.map(({ literal }) => literal as Expression)).flatMap((type, index) => {
-		const wanted = type && project.types.settled(type)
 
-		// Leaving something out of a `Partial<Box>` says nothing about `Box`.
-		return wanted && !project.types.isPartial(wanted) ? [{ ...literals[index]!, type: wanted }] : []
-	})
-	const candidates = candidatesByType(
+	return new Map(project.typesOf(nodes, node => node))
+}
+
+const createHolderOf = (project: Project, literals: Literal[]) => {
+	const { isAny, propertyNamesOf } = project.types
+	const types = typesOfHolders(project, literals)
+	const holders = (nodes: Expression[]): Holder[] =>
+		nodes.flatMap(node => listOf(types.get(node))).map(type => ({ kind: 'type', type }))
+
+	return (literal: Literal, name: string, written: Property[]): Holder => {
+		if (!isJsxAttributes(literal)) {
+			return holders([literal])[0] ?? { kind: 'nobody' }
+		}
+		const properties = propertiesIn(literal)
+		const afterWritten = written.map(property => properties.indexOf(property) + 1)
+		const overriding = holders(properties.slice(...afterWritten).flatMap(spreadsOf)).findLast(
+			holder => holder.kind === 'type' && (isAny(holder.type) || propertyNamesOf(holder.type).includes(name)),
+		)
+
+		return overriding ?? { kind: written.length > 0 ? 'written' : 'nobody' }
+	}
+}
+
+const suppliesOf = (project: Project, asked: Asked[], ledger: Ledger): Supply[] => {
+	const wanted = wantedByType(
 		project,
 		asked.map(({ type }) => type),
 		ledger,
 	)
-	const relevant = asked.filter(({ type }) => candidates.has(type.id))
-	const holders = holderTypes(
+	const relevant = asked.filter(({ type }) => wanted.has(type.id))
+	const holderOf = createHolderOf(
 		project,
 		relevant.map(({ literal }) => literal),
 	)
-	const supplies = relevant.flatMap(({ literal, survey, type }) =>
-		candidates.get(type.id)!.flatMap(({ candidates: all, name }): Supply[] => {
-			const property = [...literal.properties].findLast(own => nameOf(own) === name)
-			// In a schema, the property itself is the candidate and not a value for it.
-			const own = all.filter(key => !property || key !== keyOf(property))
-			const value = property && valueOf(property)
 
-			return own.length > 0
-				? [
-						{
-							candidates: own,
-							name,
-							literal,
-							survey,
-							value,
-							holder: holderOf(project, literal, name, property, holders),
-						},
-					]
-				: []
-		}),
+	return relevant.flatMap(found =>
+		(wanted.get(found.type.id) ?? [])
+			.map(({ candidates, name }) => {
+				const written = listOf(propertiesIn(found.literal).findLast(property => nameOf(property) === name))
+				const ownKeys = new Set(written.map(keyOf))
+
+				return {
+					...found,
+					name,
+					candidates: candidates.filter(key => !ownKeys.has(key)),
+					values: written.flatMap(valuesOf),
+					holder: holderOf(found.literal, name, written),
+				}
+			})
+			.filter(({ candidates }) => candidates.length > 0),
 	)
-	const present = arePresent(project, supplies)
+}
 
-	supplies.forEach(({ candidates: supplied, literal, survey, value }, index) => {
-		const kind = survey.isTest ? 'test' : isMarkup(literal) ? 'markup' : 'given'
+const surelyPresent = (project: Project, supplies: Supply[]) => {
+	const { isPresent } = project.types
+	const held = supplies.flatMap(supply =>
+		supply.holder.kind === 'type' ? [{ supply, name: supply.name, type: supply.holder.type }] : [],
+	)
+	const required = project.propertiesOf(held).filter(([, property]) => !project.isOptional(property))
+	const heldPresent = project
+		.typesOfSymbols(required, ([, property]) => property)
+		.filter(([, type]) => isPresent(type))
+		.map(([[{ supply }]]) => supply)
+	const layers = supplies.flatMap(supply => supply.values.flatMap(layersOf).map(node => ({ node, supply })))
+	const possiblyAbsent = new Set(
+		project
+			.typesOf(layers, ({ node }) => node)
+			.filter(([, type]) => !isPresent(type))
+			.map(([{ supply }]) => supply),
+	)
 
-		for (const candidate of supplied) {
-			recordSupply(ledger, candidate, present[index] ? kind : 'missing', siteOf(value ?? literal, survey.file))
+	return new Set(
+		[...supplies.filter(({ holder }) => holder.kind === 'written'), ...heldPresent].filter(
+			supply => !possiblyAbsent.has(supply),
+		),
+	)
+}
+
+export const recordSupplies = (project: Project, surveys: Survey[], ledger: Ledger) => {
+	const { marks, relations } = ledger
+	const supplies = suppliesOf(project, askedLiterals(project, surveys), ledger)
+	const present = surelyPresent(project, supplies)
+	const suppliedInProduction = supplies.filter(supply => present.has(supply) && !supply.survey.isTest)
+
+	addAll(
+		marks.omittedCandidates,
+		supplies.filter(supply => !present.has(supply)).flatMap(({ candidates }) => candidates),
+	)
+
+	for (const { candidates, literal, survey, values } of suppliedInProduction) {
+		const site = siteOf(values[0] ?? literal, survey.file)
+
+		for (const candidate of candidates) {
+			relate(relations.suppliersByCandidate, candidate, site)
+
+			if (isMarkup(literal)) {
+				relate(relations.markupSuppliersByCandidate, candidate, site)
+			}
 		}
-	})
-}
-
-/** The type of each object literal. JSX attributes have no type of their own, so read their spreads. */
-const holderTypes = (project: Project, literals: Literal[]) => {
-	const nodes = literals.flatMap(literal =>
-		isJsxAttributes(literal) ? [...literal.properties].flatMap(property => spreadOf(property) ?? []) : [literal],
-	)
-
-	return new Map(project.typesOf(nodes).map((type, index) => [nodes[index] as Expression | Literal, type]))
-}
-
-const holderOf = (
-	project: Project,
-	literal: Literal,
-	name: string,
-	property: Property | undefined,
-	types: Map<Expression | Literal, Type>,
-): Supply['holder'] => {
-	if (!isJsxAttributes(literal)) {
-		return types.get(literal)
 	}
-	const properties: Property[] = [...literal.properties]
-	const later = properties.slice(property ? properties.indexOf(property) + 1 : 0)
-	const last = later
-		.flatMap(own => types.get(spreadOf(own) ?? literal) ?? [])
-		.findLast(type => project.types.isAny(type) || project.types.propertyNamesOf(type).includes(name))
-
-	return last ?? (property && 'written')
-}
-
-/** Tells for each property whether it surely holds a value. */
-const arePresent = (project: Project, supplies: Supply[]) => {
-	const present = supplies.map(({ holder }) => holder === 'written')
-	const held = supplies.flatMap(({ holder, name }, at) =>
-		holder !== undefined && holder !== 'written' ? [{ type: holder, name, at }] : [],
-	)
-	const found = project
-		.propertiesOf(held)
-		.flatMap((property, index) => (property ? [{ property, at: held[index]!.at }] : []))
-
-	project.typesOfSymbols(found.map(({ property }) => property)).forEach((type, index) => {
-		const { at, property } = found[index]!
-
-		present[at] = !project.isOptional(property) && project.types.isPresent(type)
-	})
-	// `limit: count!` claims a value. Believe it only when `count` has one by itself.
-	const values = supplies.flatMap(({ value }, at) => (value ? layersOf(value).map(node => ({ node, at })) : []))
-
-	project.typesOf(values.map(({ node }) => node)).forEach((type, index) => {
-		present[values[index]!.at] &&= project.types.isPresent(type)
-	})
-
-	return present
 }

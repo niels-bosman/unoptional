@@ -1,27 +1,25 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { memoize } from './collections.ts'
+import { isRecord, parseJson } from './json.ts'
 
 const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|mdx)$/
+const DECLARATION_FILE = /\.d\.[cm]?ts$/
 const TEST =
 	/(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|tests?|e2e|cypress|\.storybook)\/|\.(?:test|spec|test-d|stories|story|cy|e2e|mocks?|fixtures?)\.[^/]+$/
 
+export const BYTE_ORDER_MARK = /^\uFEFF/
+
 export type Workspace = {
 	root: string
-	/** Every `tsconfig.json`, deepest folder first, so a file is read with the config closest to it. */
 	configs: string[]
-	/** Source files that git tracks or would track. Generated and ignored files are left out. */
 	sources: ReadonlySet<string>
 	packageNames: ReadonlySet<string>
 	isTest: (file: string) => boolean
-	/** True when the package may be installed by code outside this workspace. */
 	isPublished: (file: string) => boolean
-	/** Without a byte order mark, because TypeScript does not count it in positions. */
 	read: (file: string) => string
 }
-
-/** At the start of a file it only says how the text is stored. */
-export const BYTE_ORDER_MARK = /^\uFEFF/
 
 const listFiles = (root: string) => {
 	try {
@@ -38,7 +36,16 @@ const listFiles = (root: string) => {
 	}
 }
 
-const readManifest = (file: string): { name?: unknown; private?: unknown } => JSON.parse(readFileSync(file, 'utf8'))
+const read = (file: string) => readFileSync(file, 'utf8').replace(BYTE_ORDER_MARK, '')
+
+const readManifest = (file: string) => {
+	const content = parseJson(read(file))
+	const manifest = isRecord(content) ? content : {}
+
+	return { names: typeof manifest.name === 'string' ? [manifest.name] : [], isPrivate: manifest.private === true }
+}
+
+const deepestFirst = (a: string, b: string) => b.split('/').length - a.split('/').length || a.localeCompare(b)
 
 export const openWorkspace = (folder: string): Workspace => {
 	const root = realpathSync(resolve(folder))
@@ -48,33 +55,27 @@ export const openWorkspace = (folder: string): Workspace => {
 	const manifests = new Map(
 		files.filter(file => basename(file) === 'package.json').map(file => [dirname(file), readManifest(file)]),
 	)
-	const published = new Map<string, boolean>()
+	const isPublishedFolder: (directory: string) => boolean = memoize(
+		directory => directory,
+		directory => {
+			const manifest = manifests.get(directory)
+			const parent = dirname(directory)
 
-	const isPublishedFolder = (directory: string): boolean => {
-		const known = published.get(directory)
+			if (manifest) {
+				return !manifest.isPrivate
+			}
 
-		if (known !== undefined) {
-			return known
-		}
-		const manifest = manifests.get(directory)
-		const parent = dirname(directory)
-		const isRoot = directory === root || parent === directory
-		const answer = manifest ? manifest.private !== true : !isRoot && isPublishedFolder(parent)
-
-		published.set(directory, answer)
-
-		return answer
-	}
+			return directory !== root && parent !== directory && isPublishedFolder(parent)
+		},
+	)
 
 	return {
 		root,
-		configs: files
-			.filter(file => basename(file) === 'tsconfig.json')
-			.sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b)),
-		sources: new Set(files.filter(file => SOURCE.test(file) && !/\.d\.[cm]?ts$/.test(file))),
-		packageNames: new Set([...manifests.values()].flatMap(({ name }) => (typeof name === 'string' ? [name] : []))),
+		configs: files.filter(file => basename(file) === 'tsconfig.json').toSorted(deepestFirst),
+		sources: new Set(files.filter(file => SOURCE.test(file) && !DECLARATION_FILE.test(file))),
+		packageNames: new Set([...manifests.values()].flatMap(({ names }) => names)),
 		isTest: file => TEST.test(relative(root, file)),
 		isPublished: file => isPublishedFolder(dirname(file)),
-		read: file => readFileSync(file, 'utf8').replace(BYTE_ORDER_MARK, ''),
+		read,
 	}
 }

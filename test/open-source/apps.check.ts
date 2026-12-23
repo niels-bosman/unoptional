@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path'
 import { findingsIn, namesOf } from '../support/cli.ts'
 import { apps, type App } from './apps.ts'
 
-/** Real apps from GitHub. Needs a network the first time, so `npm test` leaves these out. */
 const modules = resolve(import.meta.dirname, '../../node_modules')
 const cache = join(import.meta.dirname, '.cache')
 
@@ -19,7 +18,7 @@ const run = async (command: string[], cwd: string) => {
 	}
 }
 
-const prepare = async (name: string, { commit, files = {}, folder, install, repository }: App) => {
+const prepare = async (name: string, { commit, files, folder, install, repository }: App) => {
 	const clone = join(cache, `${name}-${commit}`)
 	const root = join(clone, folder)
 	const done = join(clone, '.ready')
@@ -31,7 +30,6 @@ const prepare = async (name: string, { commit, files = {}, folder, install, repo
 	await run(['git', 'init', '--quiet'], clone)
 	await run(['git', 'fetch', '--quiet', '--depth', '1', repository, commit], clone)
 	await run(['git', 'checkout', '--quiet', '--force', 'FETCH_HEAD'], clone)
-	// Install scripts of other people's packages have no business here.
 	await run(['npx', '--yes', ...install], root)
 
 	for (const [file, content] of Object.entries(files)) {
@@ -55,7 +53,7 @@ describe.each(Object.entries(apps))('%s', (name, app) => {
 	}, 300_000)
 
 	test('reports exactly the reviewed findings', async () => {
-		expect(namesOf(await findingsIn(root, app.args))).toEqual(app.findings)
+		expect(namesOf(await findingsIn(root, app.args))).toEqual(app.reviewedFindings)
 	})
 
 	test('drops a finding when one more use leaves the value out', async () => {
@@ -64,7 +62,7 @@ describe.each(Object.entries(apps))('%s', (name, app) => {
 		try {
 			writeFileSync(join(root, file), code)
 			expect(namesOf(await findingsIn(root, app.args))).toEqual(
-				app.findings.filter(finding => !silences.includes(finding)),
+				app.reviewedFindings.filter(finding => !silences.includes(finding)),
 			)
 		} finally {
 			rmSync(join(root, file))

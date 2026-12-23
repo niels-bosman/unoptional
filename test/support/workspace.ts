@@ -4,7 +4,6 @@ import { dirname, join, resolve } from 'node:path'
 import { expect } from 'bun:test'
 import { findingsIn, namesOf } from './cli.ts'
 
-/** File name → content. A line that ends in `// ← name` must be reported for that name. */
 export type Files = Record<string, string>
 
 const MARKER = /\/\/ ← ([\w$ ,]+?)(?: \/\/ .*)?$/
@@ -25,7 +24,6 @@ export const config = (compilerOptions: object = {}, rest: object = {}) =>
 		...rest,
 	})
 
-/** Reads the markers. Returns `file:line name`, the form in which `check` returns its findings. */
 export const markedIn = (files: Files) =>
 	Object.entries(files)
 		.flatMap(([file, content]) =>
@@ -35,7 +33,7 @@ export const markedIn = (files: Files) =>
 				return names ? names.split(',').map(name => `${file}:${at + 1} ${name.trim()}`) : []
 			}),
 		)
-		.sort()
+		.toSorted()
 
 export const withFolder = async <Result>(files: Files, use: (root: string) => Promise<Result>) => {
 	const root = mkdtempSync(join(tmpdir(), 'unoptional-'))
@@ -57,7 +55,6 @@ export const withFolder = async <Result>(files: Files, use: (root: string) => Pr
 	}
 }
 
-/** Runs the tool on the files. `found` and `marked` must be equal. */
 export const check = (files: Files, options: string[] = []) =>
 	withFolder(files, async root => {
 		const findings = await findingsIn(root, options)
@@ -69,18 +66,13 @@ export const check = (files: Files, options: string[] = []) =>
 		}
 	})
 
-/** Every marked line is reported, and nothing else. */
-export const expectMarked = async (files: Files, options?: string[]) => {
+export const expectMarked = async (files: Files, options: string[] = []) => {
 	const { found, marked } = await check(files, options)
 
 	expect(found).toEqual(marked)
 }
 
-/**
- * Proves that a twist silences a finding. The files must be reported without the twist, so a test
- * cannot pass because the example never worked.
- */
-export const expectSilencedBy = async (files: Files, twist: Files, options?: string[]) => {
+export const expectSilencedBy = async (files: Files, twist: Files, options: string[] = []) => {
 	const [before, after] = await Promise.all([check(files, options), check({ ...files, ...twist }, options)])
 
 	expect(before.found, 'without the twist').not.toEqual([])

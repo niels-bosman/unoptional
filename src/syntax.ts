@@ -8,9 +8,11 @@ import {
 	isMethodDeclaration,
 	isNonNullExpression,
 	isParenthesizedExpression,
+	isPrivateIdentifier,
 	isPropertyAccessExpression,
 	isSatisfiesExpression,
 	isSetAccessorDeclaration,
+	isSourceFile,
 	isStringLiteral,
 	isTypeAssertion,
 	SpanMapFidelity,
@@ -22,7 +24,6 @@ import {
 	type FunctionExpression,
 	type MethodDeclaration,
 	type Node,
-	type ParameterDeclaration,
 	type SetAccessorDeclaration,
 	type SourceFile,
 } from 'typescript/ast'
@@ -34,6 +35,8 @@ export type FunctionNode =
 	| FunctionExpression
 	| MethodDeclaration
 	| SetAccessorDeclaration
+
+const NOT_IN_SOURCE = -1
 
 export const isFunctionNode = (node: Node): node is FunctionNode =>
 	isArrowFunction(node) ||
@@ -52,14 +55,19 @@ export const walk = (root: Node, visit: (node: Node) => void) => {
 	step(root)
 }
 
-/** Names one declaration across projects. Every project parses the same text, so positions agree. */
+export const ancestorsOf = (node: Node): Node[] => {
+	const ancestors: Node[] = []
+
+	for (let current = node; !isSourceFile(current); current = current.parent) {
+		ancestors.push(current.parent)
+	}
+
+	return ancestors
+}
+
 export const keyOf = (node: Node) => `${node.getSourceFile().fileName}#${node.kind}@${node.pos}-${node.end}`
 
-/** Where a node sits in the file the author wrote, or undefined for code a content mapper made up. */
-export const originalStart = (node: Node, file: SourceFile) => originalPosition(file, node.getStart(file))
-
-/** Names a place in the source. Generated code can mention the same place more than once. */
-export const siteOf = (node: Node, file: SourceFile) => `${file.fileName}:${originalStart(node, file)}`
+export const fileOfKey = (key: string) => key.slice(0, key.lastIndexOf('#'))
 
 export const originalPosition = (file: SourceFile, position: number) => {
 	const mapped = file.spanMap?.virtualToOriginalPosition(position)
@@ -68,31 +76,35 @@ export const originalPosition = (file: SourceFile, position: number) => {
 		return position
 	}
 
-	return mapped.fidelity === SpanMapFidelity.None ? undefined : mapped.position
+	return mapped.fidelity === SpanMapFidelity.None ? NOT_IN_SOURCE : mapped.position
 }
 
-export const nameText = (node: Node | undefined) =>
-	node && (isIdentifier(node) || isStringLiteral(node)) ? node.text : undefined
+export const isInSource = (position: number) => position !== NOT_IN_SOURCE
+
+export const originalStart = (node: Node, file: SourceFile) => originalPosition(file, node.getStart(file))
+
+export const isHandwritten = (node: Node, file: SourceFile) => isInSource(originalStart(node, file))
+
+export const siteOf = (node: Node, file: SourceFile) => `${file.fileName}:${originalStart(node, file)}`
+
+const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && 'kind' in value
+
+export const textOf = (name: unknown) =>
+	isNode(name) && (isIdentifier(name) || isPrivateIdentifier(name) || isStringLiteral(name)) ? name.text : ''
+
+export const nameOf = (declaration: Node) => ('name' in declaration ? textOf(declaration.name) : '')
 
 export const hasModifier = (node: Node, kind: SyntaxKind) =>
 	'modifiers' in node &&
 	Array.isArray(node.modifiers) &&
-	node.modifiers.some((modifier: Node) => modifier.kind === kind)
+	node.modifiers.some((modifier: unknown) => isNode(modifier) && modifier.kind === kind)
 
 export const isDecorated = (node: Node) => hasModifier(node, SyntaxKind.Decorator)
 
-export const ancestors = function* (node: Node) {
-	for (let current: Node | undefined = node.parent; current; current = current.parent) {
-		yield current
-	}
-}
-
 export const isAmbient = (node: Node) =>
 	node.getSourceFile().isDeclarationFile ||
-	hasModifier(node, SyntaxKind.DeclareKeyword) ||
-	[...ancestors(node)].some(parent => hasModifier(parent, SyntaxKind.DeclareKeyword))
+	[node, ...ancestorsOf(node)].some(parent => hasModifier(parent, SyntaxKind.DeclareKeyword))
 
-/** The expression itself, then everything it wraps in `()`, `!`, `as`, `<T>` or `satisfies`. */
 export const layersOf = (node: Expression): Expression[] =>
 	isParenthesizedExpression(node) ||
 	isNonNullExpression(node) ||
@@ -102,18 +114,17 @@ export const layersOf = (node: Expression): Expression[] =>
 		? [node, ...layersOf(node.expression)]
 		: [node]
 
-/** `foo` in `foo<T>()`, `a.foo<T>()` and `new foo<T>()`. */
-export const calleeName = (node: Node) =>
-	isIdentifier(node) ? node.text : isPropertyAccessExpression(node) ? node.name.text : undefined
+export const isAnyLayerHandwritten = (node: Expression, file: SourceFile) =>
+	layersOf(node).some(layer => isHandwritten(layer, file))
 
-/** Content mappers for Vue give this prefix to everything that they add. */
-export const isMapperName = (name: string) => name.startsWith('__VLS_')
+export const calleeName = (callee: Node) => {
+	if (isPropertyAccessExpression(callee)) {
+		return callee.name.text
+	}
 
-export const isThisParameter = (parameter: ParameterDeclaration | undefined) =>
-	parameter !== undefined && nameText(parameter.name) === 'this'
+	return isIdentifier(callee) ? callee.text : ''
+}
+
+export const isMadeByMapper = (name: string) => name.startsWith('__VLS_')
 
 export const wordsIn = (text: string) => text.match(/[\p{ID_Start}$_][\p{ID_Continue}$]*/gu) ?? []
-
-/** True for an expression from the source, also when a content mapper put parentheses around it. */
-export const isWritten = (node: Expression, file: SourceFile) =>
-	layersOf(node).some(layer => originalStart(layer, file) !== undefined)

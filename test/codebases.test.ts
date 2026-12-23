@@ -4,10 +4,6 @@ import { join, resolve } from 'node:path'
 import { findingsIn, namesOf } from './support/cli.ts'
 import { markedIn, type Files } from './support/workspace.ts'
 
-/**
- * Complete small apps. In each of them, a line that must be reported ends in `// ← name`, and every
- * other optional says why it must stay: `// kept: reason`. A new optional without either fails.
- */
 const root = resolve(import.meta.dirname, 'codebases')
 
 const filesIn = (folder: string): Files =>

@@ -94,9 +94,9 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 	})
 })
 
-test('finds the same with tsrs', async () => {
-	const [typescript, tsrs] = await Promise.all([check(unnecessary), check(unnecessary, ['--compiler', 'tsrs'])])
+test('finds the same with both compilers', async () => {
+	const [tsrs, typescript] = await Promise.all([check(unnecessary), check(unnecessary, ['--compiler', 'typescript'])])
 
-	expect(tsrs).toEqual(typescript)
+	expect(typescript).toEqual(tsrs)
 	expect(tsrs.findings).toHaveLength(1)
 })

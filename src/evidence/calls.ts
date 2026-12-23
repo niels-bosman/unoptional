@@ -1,296 +1,188 @@
 import {
-	isArrayLiteralExpression,
-	isCallExpression,
-	isDecorator as isDecoratorNode,
-	isExportAssignment,
-	isExportSpecifier,
-	isExpressionStatement,
-	isImportClause,
-	isImportSpecifier,
-	isJsxClosingElement,
-	isJsxOpeningElement,
-	isJsxSelfClosingElement,
-	isNewExpression,
-	isNonNullExpression,
-	isParenthesizedExpression,
-	isPartOfTypeNode,
-	isPropertyAccessExpression,
+	isDecorator,
+	isExpression,
 	isSpreadElement,
-	isTypeQueryNode,
-	SyntaxKind,
 	type CallExpression,
 	type Expression,
 	type NewExpression,
-	type Node,
 } from 'typescript/ast'
-import type { Candidate } from '../candidates.ts'
-import type { Project } from '../compiler.ts'
-import { ancestors, calleeName, isMapperName, keyOf, layersOf, originalStart } from '../syntax.ts'
-import type { Name, Survey } from '../survey.ts'
-import { addReceiver, receiversAmong } from './declarations.ts'
-import { recordSupply, type Ledger, type Receiver } from './ledger.ts'
+import { listOf, relate } from '../collections.ts'
+import type { Project } from '../compiler/index.ts'
+import { ancestorsOf, isHandwritten, isInSource, keyOf, layersOf, originalStart } from '../syntax.ts'
+import type { ParameterCandidate } from './candidates.ts'
+import { isVueComponent, receiversAmong, recordReceiver } from './declarations.ts'
+import type { Ledger, Receiver } from './ledger.ts'
+import { inProduction, type Name, type Survey } from './survey.ts'
+import { countsEveryMention, hasTemplate, templateOf, type Template } from './templates.ts'
+import { useOf, type Use } from './uses.ts'
 
-type Use =
-	| { kind: 'mention' | 'export' | 'markup' | 'wrapped' }
-	| { kind: 'call'; call: CallExpression | NewExpression }
-	| { kind: 'value'; node: Expression }
-type Argument = { candidate: Candidate; site: string; values: Expression[]; isWitness: boolean }
+type Found = { name: Name; survey: Survey; template: Template; start: number; use: Use }
+type Reached = Found & { receiver: Receiver }
+type Value = { receiver: Receiver; node: Expression }
+type Argument = { candidate: ParameterCandidate; site: string; value: Expression; isEvidence: boolean }
 
-const mention: Use = { kind: 'mention' }
+const usesIn = (survey: Survey, receiverNames: ReadonlySet<string>): Found[] => {
+	const template = templateOf(survey.file)
 
-/** Content mappers wrap template expressions in helpers such as `__VLS_unwrap(format, …)`. */
-const isMapperHelper = (node: Node) => isCallExpression(node) && isMapperName(calleeName(node.expression) ?? '')
-
-const outermostOf = (name: Name): Node => {
-	let node: Node = name
-
-	for (;;) {
-		const { parent } = node
-		const isWrapped =
-			isParenthesizedExpression(parent) ||
-			isNonNullExpression(parent) ||
-			(isPropertyAccessExpression(parent) && parent.name === node) ||
-			(isMapperHelper(parent) && isCallExpression(parent) && parent.arguments[0] === node)
-
-		if (!isWrapped) {
-			return node
-		}
-		node = parent
-	}
+	return [...survey.names]
+		.filter(([text]) => receiverNames.has(text))
+		.flatMap(([, names]) => names)
+		.map(name => ({ name, start: originalStart(name, survey.file) }))
+		.filter(({ start }) => isInSource(start))
+		.map(({ name, start }) => ({ name, survey, template, start, use: useOf(name, start, template) }))
+		.filter(({ use }) => use.kind !== 'mention' || hasTemplate(template))
 }
 
-type Template = { start: number; end: number; text: string }
+const siteOfUse = ({ start, survey }: Found) => `${survey.file.fileName}:${start}`
 
-const templateOf = (survey: Survey): Template | undefined => {
-	const { fileName, originalText } = survey.file
-
-	if (!fileName.endsWith('.vue')) {
-		return
-	}
-	const start = originalText.indexOf('<template')
-
-	return start < 0 ? undefined : { start, end: originalText.lastIndexOf('</template'), text: originalText }
-}
-
-const useOf = (name: Name, start: number, template: Template | undefined): Use => {
-	const { parent } = name
-
-	if (isExportSpecifier(parent) || isExportAssignment(parent)) {
-		return { kind: 'export' }
-	}
-
-	if (
-		isImportSpecifier(parent) ||
-		isImportClause(parent) ||
-		isTypeQueryNode(parent) ||
-		isJsxClosingElement(parent) ||
-		isPartOfTypeNode(name) ||
-		('name' in parent && parent.name === name && !isPropertyAccessExpression(parent))
-	) {
-		return parent.kind === SyntaxKind.ShorthandPropertyAssignment
-			? { kind: 'value', node: name as Expression }
-			: mention
-	}
-
-	if ((isJsxOpeningElement(parent) || isJsxSelfClosingElement(parent)) && parent.tagName === name) {
-		return { kind: 'markup' }
-	}
-
-	if (template && start > template.start && start < template.end) {
-		const before = template.text.slice(0, start)
-
-		if (/<\/?$/.test(before)) {
-			return before.endsWith('/') ? mention : { kind: 'markup' }
-		}
-	}
-	const node = outermostOf(name)
-	const outer = node.parent
-
-	if (isArrayLiteralExpression(outer) && isExpressionStatement(outer.parent)) {
-		// Content mappers add `[format,]` to mark a variable as used.
-		return mention
-	}
-
-	if ((isCallExpression(outer) || isNewExpression(outer)) && outer.expression === node) {
-		return { kind: 'call', call: outer }
-	}
-
-	if (isPropertyAccessExpression(outer) && outer.expression === node) {
-		// `Shop.open()` reads a static member. `format.call(…)` hides the arguments of `format`.
-		return /^(?:apply|bind|call)$/.test(outer.name.text) ? { kind: 'value', node: node as Expression } : mention
-	}
-	const isWrapper =
-		isCallExpression(outer) &&
-		outer.arguments[0] === node &&
-		/^(?:memo|forwardRef)$/.test(calleeName(outer.expression) ?? '')
-
-	return isWrapper ? { kind: 'wrapped' } : { kind: 'value', node: node as Expression }
-}
-
-/**
- * A template can use a function in ways the generated code does not make visible. When the text of
- * the template names the function more often than the uses found there, the rest is unknown.
- */
-const hasHiddenTemplateUse = (survey: Survey, name: string, found: Set<number>) => {
-	const template = templateOf(survey)
-
-	if (!template) {
-		return false
-	}
-	const text = template.text.slice(template.start, template.end)
-	const pattern = new RegExp(String.raw`(?<![\w$/])${name.replaceAll('$', String.raw`\$`)}(?![\w$])`, 'g')
-
-	return [...text.matchAll(pattern)].some(({ index }) => !found.has(template.start + index))
-}
-
-/** Records who uses each function, class and component, and what they pass to its optional parameters. */
-export const recordCalls = (project: Project, surveys: Survey[], ledger: Ledger) => {
-	const optional = Map.groupBy(
-		[...ledger.candidates.values()].filter(candidate => candidate.parameter),
-		candidate => candidate.parameter!.function,
+const parametersByReceiver = ({ candidates }: Ledger) =>
+	Map.groupBy(
+		[...candidates.values()].filter(candidate => candidate.kind === 'parameter'),
+		({ receiver }) => receiver,
 	)
-	const uses = surveys.flatMap(survey => {
-		const template = templateOf(survey)
 
-		return [...survey.names].flatMap(([text, names]) =>
-			ledger.names.has(text)
-				? names.flatMap(name => {
-						const start = originalStart(name, survey.file)
+const passedAt = (call: CallExpression | NewExpression, index: number) => {
+	const passed = [...(call.arguments ?? [])]
+	const spread = passed.findIndex(isSpreadElement)
 
-						if (start === undefined) {
-							return []
-						}
-						const use = useOf(name, start, template)
-
-						// Mentions matter only for finding out which uses in a template stay hidden.
-						return use.kind === 'mention' && !template ? [] : [{ name, survey, start, use }]
-					})
-				: [],
-		)
-	})
-	const definitions = project.definitionsOf(uses.map(({ name }) => name))
-	const values: Array<{ receiver: Receiver; node: Expression }> = []
-	const given: Argument[] = []
-	const inTemplates = new Map<Survey, Map<Receiver, { name: string; starts: Set<number> }>>()
-
-	uses.forEach(({ name, survey, start, use }, index) => {
-		for (const receiver of receiversAmong(ledger, definitions[index]!)) {
-			const known = inTemplates.get(survey) ?? new Map()
-
-			known.set(receiver, { name: name.text, starts: (known.get(receiver)?.starts ?? new Set()).add(start) })
-			inTemplates.set(survey, known)
-
-			if (use.kind === 'mention') {
-				continue
-			}
-
-			if (use.kind === 'export') {
-				receiver.isExported = true
-				continue
-			}
-			const candidates = optional.get(receiver.key) ?? []
-
-			if (use.kind === 'call') {
-				const { call } = use
-				const isRecursive = [...ancestors(call)].some(parent => keyOf(parent) === receiver.key)
-				const passed = call.arguments ?? []
-				const site = `${survey.file.fileName}:${start}`
-				const spread = passed.findIndex(isSpreadElement)
-
-				if (!survey.isTest && !isRecursive) {
-					receiver.uses.add(site)
-				}
-
-				for (const candidate of candidates) {
-					const at = candidate.parameter!.index
-					const value = spread >= 0 && spread <= at ? undefined : passed[at]
-
-					if (value) {
-						given.push({ candidate, site, values: layersOf(value), isWitness: !survey.isTest && !isRecursive })
-					} else {
-						recordSupply(ledger, candidate.key, 'missing', site)
-					}
-				}
-				continue
-			}
-
-			if (survey.isTest) {
-				continue
-			}
-
-			if (use.kind === 'value') {
-				// TypeScript 7.1 crashes on questions about the signature that a decorator is called with.
-				const isDecorator = isDecoratorNode(use.node.parent)
-
-				receiver.isPassedAround = true
-				receiver.isLeaked ||= receiver.isComponent || isDecorator
-
-				if (!isDecorator) {
-					values.push({ receiver, node: use.node })
-				}
-			} else if (use.kind === 'markup') {
-				receiver.uses.add(`${survey.file.fileName}:${start}`)
-				receiver.isPassedAround ||= !receiver.key.startsWith('component:')
-			}
-		}
-	})
-
-	for (const [survey, known] of inTemplates) {
-		for (const [receiver, { name, starts }] of known) {
-			if (!receiver.isComponent && hasHiddenTemplateUse(survey, name, starts)) {
-				receiver.isPassedAround = true
-			}
-		}
-	}
-
-	for (const { file, callbacks } of surveys) {
-		for (const { node, receiver } of callbacks) {
-			if (originalStart(node, file) !== undefined) {
-				const known = addReceiver(ledger, receiver)
-
-				values.push({ receiver: known, node })
-			}
-		}
-	}
-	recordValues(project, values)
-	recordArguments(project, given, ledger)
+	return spread >= 0 && spread <= index ? [] : listOf(passed[index])
 }
 
-/** A function passed to a place that accepts anything can be called with anything. */
-const recordValues = (project: Project, values: Array<{ receiver: Receiver; node: Expression }>) => {
+const recordCall = (
+	{ receiver, ...found }: Reached,
+	call: CallExpression | NewExpression,
+	candidates: ParameterCandidate[],
+	ledger: Ledger,
+): Argument[] => {
+	const site = siteOfUse(found)
+	const isRecursive = ancestorsOf(call).some(parent => keyOf(parent) === receiver.key)
+	const isEvidence = !found.survey.isTest && !isRecursive
+
+	if (isEvidence) {
+		relate(ledger.relations.usesByReceiver, receiver.key, site)
+	}
+
+	return candidates.flatMap(candidate => {
+		const values = passedAt(call, candidate.index)
+
+		if (values.length === 0) {
+			ledger.marks.omittedCandidates.add(candidate.key)
+		}
+
+		return values.map(value => ({ candidate, site, value, isEvidence }))
+	})
+}
+
+const recordMarkup = ({ receiver, ...found }: Reached, { marks, relations }: Ledger) => {
+	relate(relations.usesByReceiver, receiver.key, siteOfUse(found))
+
+	if (!isVueComponent(receiver)) {
+		marks.passedAroundReceivers.add(receiver.key)
+	}
+}
+
+const recordValue = (receiver: Receiver, node: Expression, { marks }: Ledger): Value[] => {
+	const crashesTheCompiler = isDecorator(node.parent)
+
+	marks.passedAroundReceivers.add(receiver.key)
+
+	if (receiver.isComponent || crashesTheCompiler) {
+		marks.leakedReceivers.add(receiver.key)
+	}
+
+	return crashesTheCompiler ? [] : [{ receiver, node }]
+}
+
+const recordHiddenTemplateUses = (reached: Reached[], ledger: Ledger) => {
+	const inTemplates = reached.filter(({ receiver, template }) => hasTemplate(template) && !receiver.isComponent)
+
+	for (const inFile of Map.groupBy(inTemplates, ({ survey }) => survey).values()) {
+		for (const [key, uses] of Map.groupBy(inFile, ({ receiver }) => receiver.key)) {
+			const starts = new Set(uses.map(({ start }) => start))
+
+			if (!uses.every(({ name, template }) => countsEveryMention(template, name.text, starts))) {
+				ledger.marks.passedAroundReceivers.add(key)
+			}
+		}
+	}
+}
+
+const recordCallbacks = (surveys: Survey[], ledger: Ledger): Value[] =>
+	surveys.flatMap(({ callbacks, file }) =>
+		callbacks
+			.filter(({ node }) => isHandwritten(node, file))
+			.flatMap(({ declared, node }) => {
+				const { receiver } = declared
+
+				recordReceiver(ledger, declared)
+
+				if (receiver.name === '') {
+					relate(ledger.relations.usesByReceiver, receiver.key, keyOf(node))
+				}
+
+				return isExpression(node) ? [{ receiver, node }] : []
+			}),
+	)
+
+const recordExpectations = (project: Project, values: Value[], { marks, relations }: Ledger) => {
 	const { isGeneric, isUnchecked, signaturesOf } = project.types
 
-	project.expectedTypesOf(values.map(({ node }) => node)).forEach((expected, index) => {
-		const { receiver } = values[index]!
-
-		if (expected !== undefined || receiver.name === undefined) {
-			receiver.uses.add(keyOf(values[index]!.node))
-		}
-
-		if (!expected || isGeneric(expected)) {
-			return
-		}
+	for (const [{ node, receiver }, expected] of project.expectedTypesOf(values, value => value.node)) {
 		const signatures = signaturesOf(expected)
 		const takesAnything =
-			signatures.length === 0 ||
-			signatures.some(signature =>
-				signature.parameters.some((_, at) => isUnchecked(project.parameterType(signature, at))),
-			)
+			signatures.length === 0 || signatures.some(signature => project.parameterTypesOf(signature).some(isUnchecked))
 
-		receiver.isLeaked ||= takesAnything
-	})
+		relate(relations.usesByReceiver, receiver.key, keyOf(node))
+
+		if (!isGeneric(expected) && takesAnything) {
+			marks.leakedReceivers.add(receiver.key)
+		}
+	}
 }
 
-const recordArguments = (project: Project, given: Argument[], ledger: Ledger) => {
-	const values = given.flatMap(argument => argument.values.map(value => ({ argument, value })))
-	const types = project.typesOf(values.map(({ value }) => value))
-	const absent = new Set(
-		values.flatMap(({ argument }, index) => (project.types.isPresent(types[index]!) ? [] : [argument])),
+const recordArguments = (project: Project, given: Argument[], { marks, relations }: Ledger) => {
+	const layers = given.flatMap(argument => layersOf(argument.value).map(node => ({ argument, node })))
+	const possiblyAbsent = new Set(
+		project
+			.typesOf(layers, ({ node }) => node)
+			.filter(([, type]) => !project.types.isPresent(type))
+			.map(([{ argument }]) => argument),
 	)
 
 	for (const argument of given) {
-		const { candidate, isWitness, site } = argument
+		const { candidate, isEvidence, site } = argument
 
-		recordSupply(ledger, candidate.key, absent.has(argument) ? 'missing' : isWitness ? 'given' : 'test', site)
+		if (possiblyAbsent.has(argument)) {
+			marks.omittedCandidates.add(candidate.key)
+		} else if (isEvidence) {
+			relate(relations.suppliersByCandidate, candidate.key, site)
+		}
 	}
+}
+
+export const recordCalls = (project: Project, surveys: Survey[], ledger: Ledger) => {
+	const parameters = parametersByReceiver(ledger)
+	const found = surveys.flatMap(survey => usesIn(survey, ledger.marks.receiverNames))
+	const reached = project
+		.definitionsOf(found, ({ name }) => name)
+		.flatMap(([use, definitions]) => receiversAmong(ledger, definitions).map(receiver => ({ ...use, receiver })))
+	const given: Argument[] = []
+	const values: Value[] = []
+
+	for (const reach of reached) {
+		const { receiver, survey, use } = reach
+
+		if (use.kind === 'export') {
+			ledger.marks.exportedReceivers.add(receiver.key)
+		} else if (use.kind === 'call') {
+			given.push(...recordCall(reach, use.call, parameters.get(receiver.key) ?? [], ledger))
+		} else if (use.kind === 'markup' && !survey.isTest) {
+			recordMarkup(reach, ledger)
+		} else if (use.kind === 'value' && !survey.isTest) {
+			values.push(...recordValue(receiver, use.node, ledger))
+		}
+	}
+	recordHiddenTemplateUses(reached, ledger)
+	recordExpectations(project, [...values, ...recordCallbacks(inProduction(surveys), ledger)], ledger)
+	recordArguments(project, given, ledger)
 }
