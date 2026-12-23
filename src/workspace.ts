@@ -9,6 +9,8 @@ const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|mdx)$/
 const TEST =
 	/(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|tests?|e2e|cypress|\.storybook)\/|\.(?:test|spec|test-d|stories|story|cy|e2e|mocks?|fixtures?)\.[^/]+$/
 
+const EVERY_FILE = ['**/*.*', '**/.*', '**/.*/**/*.*']
+
 export const BYTE_ORDER_MARK = /^\uFEFF/
 
 export type Workspace = {
@@ -33,7 +35,7 @@ const listFiles = (root: string) => {
 			.split('\0')
 			.filter(file => file !== '')
 	} catch {
-		return globSync('**/*.*', { cwd: root, exclude: file => file === 'node_modules' || file === '.git' })
+		return globSync(EVERY_FILE, { cwd: root, exclude: file => file === 'node_modules' || file === '.git' })
 	}
 }
 
