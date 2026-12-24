@@ -6,7 +6,7 @@ import {
 	type Expression,
 	type NewExpression,
 } from 'typescript/ast'
-import { listOf, relate } from '../collections.ts'
+import { addAll, listOf, relate } from '../collections.ts'
 import type { Project } from '../compiler/index.ts'
 import { ancestorsOf, isHandwritten, keyOf } from '../syntax.ts'
 import type { ParameterCandidate } from './candidates.ts'
@@ -78,6 +78,13 @@ const recordValue = (receiver: Receiver, node: Expression, { marks }: Ledger): V
 	}
 
 	return crashesTheCompiler ? [] : [{ receiver, node }]
+}
+
+const recordUsesInOtherFiles = (reached: Reached[], { marks }: Ledger) => {
+	const named = reached.filter(({ template }) => template.isInOtherFile).map(({ receiver }) => receiver.key)
+
+	addAll(marks.passedAroundReceivers, named)
+	addAll(marks.leakedReceivers, named)
 }
 
 const recordHiddenTemplateUses = (reached: Reached[], ledger: Ledger) => {
@@ -158,6 +165,7 @@ export const recordCalls = (project: Project, surveys: Survey[], { index, ledger
 		}
 	}
 	recordHiddenTemplateUses(reached, ledger)
+	recordUsesInOtherFiles(reached, ledger)
 	recordExpectations(project, [...values, ...recordCallbacks(inProduction(surveys), { index, ledger })], ledger)
 	recordArguments(project, given, ledger)
 }

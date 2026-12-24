@@ -1,0 +1,125 @@
+use std::ops::Range;
+use std::sync::{Arc, Mutex};
+
+use tsrs_ast::SourceFile;
+use tsrs_core::{P, ScriptKind};
+
+use super::draft::can_blank;
+use super::jobs::{FileCheck, Job, Progress, Round};
+use super::{Candidates, Confirm, without};
+use crate::evidence::{Candidate, Parts, Reached};
+use crate::facts::{FileId, Key, Set};
+use crate::syntax::length_of;
+use crate::threads::{parallel, threads};
+
+const SLOW: u64 = 200_000;
+
+fn ranges_of(statements: &[usize]) -> Vec<Range<usize>> {
+	let mut ranges: Vec<Range<usize>> = Vec::new();
+	for &at in statements {
+		match ranges.last_mut() {
+			Some(last) if last.end == at => last.end += 1,
+			_ => ranges.push(at..at + 1),
+		}
+	}
+	ranges
+}
+
+impl Confirm {
+	fn untestable_in(&self, member: usize, candidates: &Candidates) -> Set<Key> {
+		let is_untestable = |candidate: &&&'static Candidate| {
+			self.file_in(member, candidate.key.file)
+				.is_some_and(|file| !candidate.blanks.iter().all(|edit| can_blank(file, edit)))
+		};
+		candidates.iter().filter(is_untestable).map(|candidate| candidate.key).collect()
+	}
+
+	pub(super) fn micros_for(&self, file: FileId, bytes: usize) -> u64 {
+		600 + self.crew.longest_visit(file) + bytes as u64 / 50
+	}
+
+	fn items_for(&self, member: usize, candidates: &Candidates, reached: &Reached) -> Vec<FileCheck> {
+		let shortened = self.files_that_may_get_unused_names(member, candidates);
+		let mut items: Vec<FileCheck> = Vec::new();
+		let mut slowness = 0;
+		for &file in &self.crew.members[member].claimed {
+			if let Some(mut item) = self.item_for(member, file, reached, &shortened) {
+				item.micros += std::mem::take(&mut slowness);
+				items.push(item);
+			} else {
+				let longest = self.crew.longest_visit(self.crew.world.files.id(file));
+				slowness += if longest > SLOW { longest } else { 0 };
+			}
+		}
+		items
+	}
+
+	fn files_that_may_get_unused_names(&self, member: usize, candidates: &Candidates) -> Set<FileId> {
+		let options = self.program(member).options();
+		if !options.no_unused_locals.is_true() && !options.no_unused_parameters.is_true() {
+			return Set::default();
+		}
+		let removes_more_than_a_mark =
+			|candidate: &&&'static Candidate| candidate.blanks.iter().any(|edit| edit.end - edit.start > 1);
+		candidates.iter().filter(removes_more_than_a_mark).map(|candidate| candidate.key.file).collect()
+	}
+
+	fn item_for(
+		&self,
+		member: usize,
+		source: P<SourceFile>,
+		reached: &Reached,
+		shortened: &Set<FileId>,
+	) -> Option<FileCheck> {
+		let file = self.crew.world.files.id(source);
+		let whole = FileCheck { file, statements: None, micros: self.micros_for(file, source.get().text().len()) };
+		let can_be_split = !shortened.contains(&file)
+			&& matches!(source.get().script_kind.get(), ScriptKind::TS | ScriptKind::TSX)
+			&& source.get().span_map().is_none()
+			&& source.get().comment_directives.get().is_empty()
+			&& !self.program(member).skip_type_checking(source, false);
+		match self.verdict.affected_parts(reached, file) {
+			Parts::Statements(statements) if statements.is_empty() => None,
+			Parts::Statements(statements) if can_be_split => {
+				let nodes = source.get().statements().nodes();
+				let bytes = statements.iter().filter_map(|&at| nodes.get(at)).map(|&node| length_of(node)).sum();
+				Some(FileCheck { file, statements: Some(ranges_of(&statements)), micros: self.micros_for(file, bytes) })
+			}
+			_ => Some(whole),
+		}
+	}
+
+	pub(super) fn job(&self, member: usize, candidates: Candidates, changed: &Candidates) -> Option<Job> {
+		if candidates.is_empty() || changed.is_empty() {
+			return None;
+		}
+		let affected = self.verdict.affected_by(changed.iter().map(|candidate| candidate.key));
+		let items = self.items_for(member, &candidates, &affected);
+		(!items.is_empty()).then(|| self.job_for(member, candidates, items))
+	}
+
+	pub(super) fn job_for(&self, member: usize, candidates: Candidates, items: Vec<FileCheck>) -> Job {
+		let edited = self.edited(member, &candidates);
+		Job { member, items, candidates, edited, errors: Mutex::default() }
+	}
+
+	pub(super) fn first_round(&self, candidates: &Candidates) -> Round {
+		let members: Vec<usize> = (0..self.crew.members.len()).collect();
+		let planned = parallel(&members, threads(), |&at| {
+			let loaded = &self.crew.members[at].loaded;
+			let is_present =
+				|candidate: &&&'static Candidate| candidate.is_testable() && loaded.contains(&candidate.key.file);
+			let present: Candidates = candidates.iter().filter(is_present).copied().collect();
+			let untestable = self.untestable_in(at, &present);
+			let applied = without(&present, &untestable);
+			(untestable, self.job(at, applied.clone(), &present), applied)
+		});
+		let mut round = Round { jobs: Vec::new(), jobs_that_search: 0, progress: Vec::new(), breaking: Set::default() };
+		for (untestable, job, applied) in planned {
+			round.breaking.extend(untestable);
+			round.progress.push(Progress { applied, failing: Set::default(), is_busy: job.is_some() });
+			round.jobs.extend(job.map(Arc::new));
+		}
+		round
+	}
+}

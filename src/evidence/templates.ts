@@ -1,13 +1,20 @@
 import type { SourceFile } from 'typescript/ast'
 
-export type Template = { start: number; end: number; text: string }
+export type Template = { start: number; end: number; text: string; isInOtherFile: boolean }
 
-const NO_TEMPLATE: Template = { start: 0, end: 0, text: '' }
+const NO_TEMPLATE: Template = { start: 0, end: 0, text: '', isInOtherFile: false }
 
 export const templateOf = ({ fileName, originalText }: SourceFile): Template => {
 	const start = fileName.endsWith('.vue') ? originalText.indexOf('<template') : -1
 
-	return start < 0 ? NO_TEMPLATE : { start, end: originalText.lastIndexOf('</template'), text: originalText }
+	return start < 0
+		? NO_TEMPLATE
+		: {
+				start,
+				end: Math.max(start, originalText.lastIndexOf('</template')),
+				text: originalText,
+				isInOtherFile: /^[^>]*\ssrc=/.test(originalText.slice(start)),
+			}
 }
 
 export const hasTemplate = ({ text }: Template) => text !== ''

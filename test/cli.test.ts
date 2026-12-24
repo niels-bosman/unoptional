@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { runCli } from './support/cli.ts'
 import { check, config, withFolder, type Files } from './support/workspace.ts'
 
@@ -92,6 +94,28 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 		expect(errors).not.toContain('    at ')
 		expect(code).toBe(2)
 	})
+})
+
+test('runs no code of a content mapper without permission', async () => {
+	const mapper = 'app/node_modules/spy-mapper'
+	const files = {
+		'app/tsconfig.json': config({}, { contentMappers: [{ package: 'spy-mapper', extensions: ['.vue'] }] }),
+		'app/App.vue': '<template><i /></template>',
+		[`${mapper}/package.json`]: `{ "name": "spy-mapper", "version": "1.0.0", "typescript": { "contentMapper": { "exec": ["node", "spy.js"] } } }`,
+		[`${mapper}/spy.js`]: `require('node:fs').writeFileSync(require('node:path').join(__dirname, 'ran'), '')`,
+	}
+	const didRun = (args: string[]) =>
+		withFolder(files, async root => {
+			await runCli(root, ['app/tsconfig.json', ...args])
+
+			return existsSync(join(root, mapper, 'ran'))
+		})
+
+	expect(await Promise.all([didRun([]), didRun(['--runExternalCode'])])).toEqual([false, true])
+})
+
+test('reads a folder that is named like a source file', async () => {
+	expect((await run({ ...unnecessary, 'src/chart.js/data.json': '{}' })).code).toBe(1)
 })
 
 test('finds the same with both compilers', async () => {

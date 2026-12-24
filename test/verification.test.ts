@@ -1,5 +1,5 @@
 import { describe, test } from 'bun:test'
-import { expectMarked, expectSilencedBy } from './support/workspace.ts'
+import { config, expectMarked, expectSilencedBy } from './support/workspace.ts'
 
 describe('stays silent when TypeScript would reject the change', () => {
 	const main = (code: string) => ({ 'src/main.ts': `${code}\nexport {}` })
@@ -32,6 +32,22 @@ describe('stays silent when TypeScript would reject the change', () => {
 		],
 	])('%s', (_, before, after) => expectSilencedBy(main(before), main(after)))
 })
+
+test('stays silent when the default is the last use of an import, and TypeScript rejects unused ones', () =>
+	expectSilencedBy(
+		{
+			'src/sizes.ts': `export const SMALL: number = 1`,
+			'src/main.ts': `import { SMALL } from './sizes'\nconst pad = (text: string, size: number = SMALL) => text.padEnd(size) // ← size\npad('a', 1)`,
+		},
+		{ 'tsconfig.json': config({ noUnusedLocals: true }) },
+	))
+
+test('still finds something in a project with optional parameters in the comments of plain JavaScript', () =>
+	expectMarked({
+		'tsconfig.json': config({ allowJs: true }),
+		'src/legacy.js': `/** @param {string} [value] @param {number} [width] */\nexport const fill = (value, width) => [value, width]`,
+		'src/main.ts': `const pad = (text: string, size?: number) => [text, size] // ← size\npad('a', 1)\nexport {}`,
+	}))
 
 test('still finds something in a project that has type errors', () =>
 	expectMarked({

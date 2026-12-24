@@ -1,0 +1,41 @@
+use crate::facts::Key;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Edit {
+	pub start: u32,
+	pub end: u32,
+}
+
+pub struct Rewrite {
+	pub edit: Edit,
+	pub text: String,
+	pub declaration: &'static str,
+}
+
+pub enum Role {
+	Parameter { receiver: Key, index: usize, earlier_optionals: Vec<Key> },
+	Property { owners: Vec<Key> },
+	Schema,
+}
+
+pub struct Candidate {
+	pub key: Key,
+	pub name: &'static str,
+	pub start: u32,
+	pub role: Role,
+	pub blanks: Vec<Edit>,
+	pub advice: String,
+	pub rewrites: Vec<Rewrite>,
+}
+
+impl Candidate {
+	pub fn is_parameter(&self) -> bool {
+		matches!(self.role, Role::Parameter { .. })
+	}
+	pub fn is_property(&self) -> bool {
+		matches!(self.role, Role::Property { .. })
+	}
+	pub fn is_testable(&self) -> bool {
+		!self.blanks.is_empty()
+	}
+}

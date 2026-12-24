@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { API } from 'typescript/sync'
+import type { CompilerName } from '../compilers.ts'
 import { mergePrograms, type ParsedConfig, type Program } from './programs.ts'
 import { createShelf, type Session } from './project.ts'
 
@@ -9,8 +10,6 @@ export type { Edit } from './draft.ts'
 export type { Problem } from './problems.ts'
 export type { Project } from './project.ts'
 
-export const COMPILERS = ['tsrs', 'typescript'] as const
-export type CompilerName = (typeof COMPILERS)[number]
 export type Compiler = Awaited<ReturnType<typeof openCompiler>>
 export type Equipment = { programs: Program[]; memory: number }
 

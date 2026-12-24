@@ -2,7 +2,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import type { API, Snapshot } from 'typescript/sync'
 import { memoize } from '../collections.ts'
 import { UsageError } from '../errors.ts'
-import { isDeclarationFile, isScript } from '../file-names.ts'
+import { isDeclarationFile, isJson, isScript } from '../file-names.ts'
 import { createDraft, type Edit } from './draft.ts'
 import { createLookups, type Lookups } from './lookups.ts'
 import { createBaseline, type Baseline, type Problem } from './problems.ts'
@@ -47,7 +47,7 @@ const openIn = (session: Session, snapshot: Snapshot, config: string, onlyNew: B
 	const fileNames = ownFiles.filter(file => !isDeclarationFile(file))
 	const mapperProblem = program.getConfigFileParsingDiagnostics().find(({ text }) => text.includes('content mapper'))
 
-	if (!runExternalCode && !fileNames.every(isScript)) {
+	if (!runExternalCode && !fileNames.every(file => isScript(file) || isJson(file))) {
 		throw new UsageError(
 			`${name} uses content mappers, which run code from your dependencies. Pass --runExternalCode to allow that.`,
 		)

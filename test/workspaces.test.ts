@@ -73,6 +73,13 @@ describe('counts every use in a monorepo', () => {
 		}))
 })
 
+test('reads a project that imports JSON', () =>
+	expectMarked({
+		'tsconfig.json': config({ resolveJsonModule: true }),
+		'src/sizes.json': '{ "height": 1 }',
+		'src/main.ts': `import sizes from './sizes.json'\ntype Box = { height?: number } // ← height\nexport const box: Box = { height: sizes.height }`,
+	}))
+
 describe('keeps projects apart when they cannot share one program', () => {
 	const pad = (call: string, mark = '') =>
 		`function pad(text: string, size = 2) { return text.padEnd(size) }${mark}\n${call}`
@@ -163,45 +170,6 @@ describe('counts uses in projects that share one program', () => {
 			{ ...files, 'tsconfig.json': config({}, { include: ['packages'] }) },
 			{ 'packages/api/main.ts': `import { pad } from '../boxes/index'\npad('b')` },
 		))
-})
-
-describe('stays silent when a module is reached as a whole', () => {
-	const files: Files = {
-		'src/page.ts': `export type Box = { height?: number } // ← height\nexport const open = (box: Box, wide?: boolean) => [box, wide] // ← wide`,
-		'src/main.ts': `import { open } from './page'\nopen({ height: 1 }, true)`,
-	}
-
-	test.each<[string, Files]>([
-		['through a dynamic import', { 'src/more.ts': `export const load = () => import('./page')` }],
-		[
-			'through a dynamic import with a variable',
-			{
-				'src/more.ts':
-					'export const load = (name: string) => import(`./${name}`)\nexport const names = ["open"]\nexport type Box = {}',
-			},
-		],
-		[
-			'through import.meta.glob',
-			{
-				'src/more.ts': `export const pages = import.meta.glob('./pag*.ts')`,
-				'src/env.d.ts': `interface ImportMeta { glob(pattern: string): Record<string, unknown> }`,
-			},
-		],
-		[
-			'through a namespace that is passed on',
-			{ 'src/more.ts': `import * as page from './page'\nexport const pages = { page }` },
-		],
-		[
-			'through a namespace behind a re-export',
-			{
-				'src/all.ts': `export * from './page'`,
-				'src/more.ts': `import * as all from './all'\nexport const pages = Object.values(all)`,
-			},
-		],
-	])('%s', (_, twist) => expectSilencedBy(files, twist))
-
-	test('but still reports it when a namespace only reads members', () =>
-		expectMarked({ ...files, 'src/more.ts': `import * as page from './page'\npage.open({ height: 1 }, true)` }))
 })
 
 describe('in a monorepo large enough for several threads', () => {

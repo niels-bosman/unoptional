@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import { COMPILERS, type CompilerName } from '../compiler/index.ts'
+import { COMPILERS, type CompilerName } from '../compilers.ts'
 import { UsageError } from '../errors.ts'
 
 export const HELP = `Finds and fixes optional parameters, props and fields that every caller already passes.

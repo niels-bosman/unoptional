@@ -1,0 +1,83 @@
+use tsrs_checker::{Signature, TypeFlags};
+use tsrs_core::P;
+
+use super::{Definition, Lane, T, parts_of};
+use crate::facts::{Key, Set};
+use crate::syntax::N;
+
+impl Lane {
+	fn signatures_in(&mut self, t: T, found: &mut Vec<P<Signature>>) {
+		if t.flags().intersects(TypeFlags::Object) {
+			found.extend(self.call_signatures(t));
+		}
+		for &part in parts_of(t) {
+			self.signatures_in(part, found);
+		}
+	}
+
+	pub fn is_called_unchecked(&mut self, node: N) -> Option<bool> {
+		let expected = self.expected_at(node)?;
+		if expected.flags().intersects(TypeFlags::TypeParameter) {
+			return Some(false);
+		}
+		let mut signatures = Vec::new();
+		self.signatures_in(expected, &mut signatures);
+		Some(
+			signatures.is_empty()
+				|| signatures.into_iter().any(|signature| {
+					(0..signature.parameters().len()).any(|at| {
+						let t = self.checker.get_type_at_position_exported(signature, at);
+						self.is_unchecked(t)
+					})
+				}),
+		)
+	}
+
+	fn without_null_or_promise(&mut self, t: T) -> T {
+		let value = if t.is_union() { self.checker.get_non_nullable_type(t) } else { t };
+		let mut parts =
+			parts_of(value).iter().filter(|part| part.symbol().is_none_or(|symbol| symbol.name() != "PromiseLike"));
+		match (parts.next(), parts.next()) {
+			(Some(&only), None) if value.is_union() => only,
+			_ => value,
+		}
+	}
+
+	pub fn expected_properties(
+		&mut self,
+		literal: N,
+		names: &Set<&'static str>,
+	) -> Vec<(&'static str, &'static [Definition])> {
+		let Some(expected) = self.expected_at(literal) else { return Vec::new() };
+		let t = self.without_null_or_promise(expected);
+		if t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial") {
+			return Vec::new();
+		}
+		let properties = self.checker.get_properties_of_type(t).iter();
+		let wanted: Vec<&'static str> = properties.filter_map(|property| names.get(property.name()).copied()).collect();
+		let found = wanted.into_iter().filter_map(|name| {
+			let property = self.checker.get_property_of_type(t, name)?;
+			Some((name, self.definitions_of_symbol(property)))
+		});
+		found.collect()
+	}
+
+	fn expected_among(&mut self, value: N, wanted: &Set<Key>) -> Option<T> {
+		let expected = self.expected_at(value)?;
+		self.workspace_types_in(expected).iter().any(|key| wanted.contains(key)).then_some(expected)
+	}
+
+	pub fn types_expected_at(&mut self, value: N, wanted: &Set<Key>) -> &'static [Key] {
+		match self.expected_among(value, wanted) {
+			Some(expected) => self.workspace_types_in(expected),
+			None => &[],
+		}
+	}
+
+	pub fn types_filled_unchecked(&mut self, value: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
+		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
+		let actual = self.type_at(value);
+		let is_same = value == target && actual == expected;
+		if is_same || !self.is_unchecked(actual) { &[] } else { self.workspace_types_in(expected) }
+	}
+}

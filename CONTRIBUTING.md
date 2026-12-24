@@ -9,9 +9,37 @@ npm run why -- size ../app  # why is `size` in that folder reported, or not?
 
 The tests run in Bun, which `npm install` brings along. They start the real command in Node, because TypeScript's API does not run in Bun.
 
+## Two checkers, one set of rules
+
+The rules exist twice, and both must give the same findings:
+
+- **In Rust** (`native/`). This is what people get on macOS and Linux, because it is several times faster.
+- **In TypeScript** (`src/`). It runs on every other system, for `--compiler typescript`, and when the native checker stops unexpectedly.
+
+A fresh clone has no native checker, so everything above works without Rust and tests the one in TypeScript. To work on the other one, install [Rust](https://rustup.rs):
+
+```sh
+npm run build:native   # puts the program in native/bin, about two minutes
+npm run lint:native    # rustfmt, Clippy, and the same house rules
+npm run verify         # now tests the native checker
+```
+
+The command uses the native checker as soon as `native/bin` has one for your system. Remove that folder to go back. When you change a rule, change it in both, and run the tests with and without it. CI does that too, on macOS and Linux.
+
 ## Speed
 
 A pull request that changes `src` gets a comment that compares its speed with the branch it merges into. Both versions run on the same machine: once on one app, and once on a monorepo with 10 copies of it. The comment never blocks a merge.
+
+To see what a change does for large codebases, compare it with another checkout:
+
+```sh
+git worktree add ../before main
+(cd ../before && npm install && npm run build:native)
+npm run benchmark -- --against ../before            # all of them
+npm run benchmark -- excalidraw --against ../before # only one
+```
+
+It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
 
 ## Commit messages
 
@@ -36,6 +64,8 @@ A folder in `src` is one module. Its `index.ts` is the only file that others may
 | Module            | What it hides                                                                 |
 | ----------------- | ----------------------------------------------------------------------------- |
 | `index.ts`        | The whole pipeline behind one function                                        |
+| `native.ts`       | Starting the native checker, and what to do when it is missing or stops       |
+| `check.ts`        | One check with the checker in TypeScript                                      |
 | `command/`        | Arguments, exit codes, and the text for people and agents                     |
 | `workspace.ts`    | Git, tsconfig files, packages, and what counts as a test                      |
 | `compiler/`       | The TypeScript API: types, batching, open projects, edits in memory           |
@@ -52,6 +82,13 @@ A run has three steps, and workers share each of them:
 
 Opening a project costs the most. So `crew/share.ts` plans the work once: a worker keeps its files through every step, and only a project that is too large for one worker is split. Projects with equal settings and equal global types are opened as one (`compiler/programs.ts`), and questions to TypeScript go in batches. `test/reach.test.ts` holds a case for every way in which a type can reach another file. The findings may never depend on how the work was divided.
 
+The native checker in `native/src` takes the same steps, and `evidence/` and `confirm/` make the same decisions. It differs in how it gets there:
+
+- `loading/` opens all projects at once, in one process, and parses a file that several projects share only once.
+- `threads/` gives each thread a type checker that keeps the files it knows. A thread without work takes over half of what the busiest one has left.
+- `confirm/` tries a change by swapping the edited files in a program that is already open. What TypeScript reports can depend on the files it saw before, so an error only counts as new if the unchanged program does not give it for the same files in the same order.
+- `protocol.rs` reads the settings as JSON from standard input and prints one line of JSON. The text for people is made in `src/command/`, for both checkers.
+
 Two rules keep this simple:
 
 - Only `compiler/` asks TypeScript questions, and lint checks that. The rest reads syntax and facts, and never sees a type: it asks `compiler/lookups.ts` a whole question about many places at once.
@@ -62,7 +99,7 @@ Two rules keep this simple:
 Lint enforces it, and each message says what to do instead:
 
 - No comments, no `undefined`, no optional values, no casts, no `any`, no `!`.
-- Files stay under 200 lines and functions under 60.
+- Files stay under 200 lines and functions under 60. That goes for Rust as well.
 
 Only the options in `src/index.ts` may be optional, because they are for people who call the package. The markers in `test/codebases` look like comments, but the tests read them.
 
@@ -72,4 +109,4 @@ Merge the pull request named `chore(main): release …`. That is all.
 
 [release-please](https://github.com/googleapis/release-please) keeps that pull request up to date after every push to `main`. The commit messages decide the version and fill `CHANGELOG.md`: `fix` and `perf` raise the last number, `feat` and breaking changes the middle one. After 1.0.0, a breaking change raises the first.
 
-After the merge, the [release workflow](.github/workflows/publish.yml) runs all checks and puts the version on npm. It stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version.
+After the merge, the [release workflow](.github/workflows/publish.yml) builds the native checker for macOS and Linux, runs all checks, and puts the version on npm. It stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version.

@@ -1,0 +1,87 @@
+use tsrs_core::json::{JsonMap, Value, marshal, unmarshal};
+
+use crate::finding::{Finding, Suppressions};
+
+pub struct Settings {
+	pub root: String,
+	pub configs: Vec<String>,
+	pub fix: bool,
+	pub runs_external_code: bool,
+	pub schemas: bool,
+	pub suppressions: Suppressions,
+}
+
+fn text_of(value: &Value) -> Option<String> {
+	if let Value::String(text) = value { Some(text.to_string()) } else { None }
+}
+
+fn count_of(value: &Value) -> i64 {
+	match value {
+		Value::Integer(count) => *count,
+		Value::Number(count) => *count as i64,
+		_ => 0,
+	}
+}
+
+fn suppressions_in(value: &Value) -> Suppressions {
+	let Value::Object(files) = value else { return Suppressions::new() };
+	let names = files.iter().filter_map(|(file, names)| match names {
+		Value::Object(names) => Some(names.iter().map(move |(name, count)| (file, name, count_of(count)))),
+		_ => None,
+	});
+	names.flatten().map(|(file, name, count)| ((file.to_string(), name.to_string()), count)).collect()
+}
+
+pub fn read(input: &str) -> Result<Settings, String> {
+	let Value::Object(given) = unmarshal(input)? else { return Err("The settings are not an object.".into()) };
+	let is_on = |name: &str| matches!(given.get(name), Some(Value::Bool(true)));
+	let configs = match given.get("configs") {
+		Some(Value::Array(configs)) => configs.iter().filter_map(text_of).collect(),
+		_ => Vec::new(),
+	};
+	Ok(Settings {
+		root: given.get("root").and_then(text_of).ok_or("The settings have no root.")?,
+		configs,
+		fix: is_on("fix"),
+		runs_external_code: is_on("runExternalCode"),
+		schemas: is_on("schemas"),
+		suppressions: given.get("suppressions").map(suppressions_in).unwrap_or_default(),
+	})
+}
+
+fn object<const N: usize>(fields: [(&'static str, Value); N]) -> Value {
+	let mut object = JsonMap::new();
+	for (name, value) in fields {
+		object.insert(name, value);
+	}
+	Value::Object(object)
+}
+
+fn text(value: &str) -> Value {
+	Value::String(value.into())
+}
+
+fn number(value: usize) -> Value {
+	Value::Integer(value as i64)
+}
+
+fn describe(finding: &Finding) -> Value {
+	object([
+		("kind", text(finding.kind)),
+		("name", text(finding.name)),
+		("file", text(&finding.file)),
+		("line", number(finding.line)),
+		("column", number(finding.column)),
+		("callers", number(finding.callers)),
+		("advice", text(&finding.advice)),
+		("status", text(finding.status.name())),
+	])
+}
+
+pub fn write(answer: Result<Vec<Finding>, String>) -> String {
+	let answer = match answer {
+		Ok(findings) => object([("findings", Value::Array(findings.iter().map(describe).collect()))]),
+		Err(message) => object([("error", text(&message))]),
+	};
+	marshal(&answer).expect("an answer without numbers that JSON lacks")
+}

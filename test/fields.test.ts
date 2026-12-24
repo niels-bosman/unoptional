@@ -221,6 +221,16 @@ describe('stays silent about a field', () => {
 		],
 	])('%s', (_, twist) => expectSilencedBy(files, twist))
 
+	test('when a global variable in another file has its name', () =>
+		expectSilencedBy(
+			{
+				'src/shop.ts': `interface Shop { size?: number } // ← size`,
+				'src/main.ts': `const shop: Shop = { size: 1 }\nexport const size = shop.size`,
+				'src/more.ts': `var Shop: any = 1`,
+			},
+			{ 'src/use.ts': `export const open = () => globalThis.Shop` },
+		))
+
 	test.each<[string, string]>([
 		['that nothing sets', `export type Box = { height?: number }`],
 		['that is only read', `type Box = { height?: number }\nexport const read = (box: Box) => box.height`],

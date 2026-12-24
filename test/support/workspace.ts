@@ -6,6 +6,7 @@ import { findingsIn, namesOf } from './cli.ts'
 
 export type Files = Record<string, string>
 
+const HIDDEN_FOLDER = '.unoptional-'
 const MARKER = /\/\/ ← ([\w$ ,]+?)(?: \/\/ .*)?$/
 
 export const config = (compilerOptions: object = {}, rest: object = {}) =>
@@ -36,7 +37,7 @@ export const markedIn = (files: Files) =>
 		.toSorted()
 
 export const withFolder = async <Result>(files: Files, use: (root: string) => Promise<Result>) => {
-	const root = mkdtempSync(join(tmpdir(), 'unoptional-'))
+	const root = mkdtempSync(join(tmpdir(), HIDDEN_FOLDER))
 
 	try {
 		for (const [file, content] of Object.entries({

@@ -1,0 +1,66 @@
+mod baseline;
+mod blame;
+mod draft;
+mod edited;
+mod errors;
+mod jobs;
+mod plan;
+mod problems;
+mod rounds;
+mod search;
+
+use crate::crew::Crew;
+use crate::evidence::{Candidate, Judgement, Role, Verdict};
+use crate::facts::{Key, Set};
+use baseline::Baseline;
+use draft::Drafts;
+
+type Candidates = Vec<&'static Candidate>;
+
+pub struct Confirm {
+	crew: &'static Crew,
+	verdict: &'static Verdict,
+	drafts: Drafts,
+	baselines: Vec<Baseline>,
+}
+
+fn keys_of(candidates: &Candidates) -> Set<Key> {
+	candidates.iter().map(|candidate| candidate.key).collect()
+}
+
+fn without(candidates: &[&'static Candidate], left: &Set<Key>) -> Candidates {
+	candidates.iter().copied().filter(|candidate| !left.contains(&candidate.key)).collect()
+}
+
+impl Confirm {
+	pub fn new(crew: &'static Crew, verdict: &'static Verdict) -> Confirm {
+		let baselines = crew.members.iter().map(|_| Baseline::default()).collect();
+		Confirm { crew, verdict, drafts: Drafts::default(), baselines }
+	}
+
+	fn accepted_among(&self, candidates: &Candidates) -> Set<Key> {
+		let breaking = self.breaking_among(candidates);
+		let mut accepted: Set<Key> =
+			candidates.iter().map(|candidate| candidate.key).filter(|key| !breaking.contains(key)).collect();
+		loop {
+			let follows_an_optional = |candidate: &&&'static Candidate| match &candidate.role {
+				Role::Parameter { earlier_optionals, .. } => {
+					!candidate.is_testable() && !earlier_optionals.iter().all(|key| accepted.contains(key))
+				}
+				_ => false,
+			};
+			let followers: Vec<Key> =
+				candidates.iter().filter(follows_an_optional).map(|candidate| candidate.key).collect();
+			let before = accepted.len();
+			accepted.retain(|key| !followers.contains(key));
+			if accepted.len() == before {
+				return accepted;
+			}
+		}
+	}
+
+	pub fn confirm(&self, judgements: &[&'static Judgement]) -> Vec<&'static Judgement> {
+		let accepted = self.accepted_among(&judgements.iter().map(|judgement| judgement.candidate).collect());
+		judgements.iter().copied().filter(|judgement| accepted.contains(&judgement.candidate.key)).collect()
+	}
+}

@@ -1,0 +1,73 @@
+use rustc_hash::FxHashMap;
+
+use super::names::{EVERYTHING, Name, WHOLE_FILE};
+use super::outline::Outline;
+use super::survey::Survey;
+use crate::facts::{FileId, UNKNOWN_FILE};
+use crate::lane::{Definition, Lane};
+use crate::syntax::*;
+use crate::workspace::{World, folder_of, is_declaration_file, is_script, resolve};
+
+fn is_asset(specifier: &str) -> bool {
+	let Some((_, ending)) = specifier.rsplit_once('.').filter(|_| !specifier.contains('?')) else {
+		return specifier.contains('?');
+	};
+	let is_ending = !ending.is_empty() && ending.bytes().all(|byte| byte.is_ascii_alphanumeric());
+	let is_code = is_script(&specifier.to_ascii_lowercase())
+		|| ["vue", "svelte", "astro"].iter().any(|code| code.eq_ignore_ascii_case(ending));
+	is_ending && !is_code
+}
+
+impl World {
+	pub fn should_resolve(&self, specifier: &str) -> bool {
+		let is_path = matches!(specifier.as_bytes(), [b'/' | b'.' | b'#', ..] | [b'@' | b'~' | b'$', b'/', ..]);
+		(is_path || self.workspace.has_package(specifier)) && !is_asset(specifier)
+	}
+
+	fn target_by_path(&self, from: FileId, specifier: &str) -> Option<FileId> {
+		let path = resolve(folder_of(self.files.name(from)), specifier);
+		let endings = ["", ".ts", ".tsx", ".mts", ".cts", ".vue", ".d.ts", "/index.ts", "/index.tsx"];
+		let script = [("cjsx", "ctsx"), ("mjsx", "mtsx"), ("jsx", "tsx"), ("cjs", "cts"), ("mjs", "mts"), ("js", "ts")]
+			.iter()
+			.find_map(|(js, ts)| Some(format!("{}.{ts}", path.strip_suffix(js)?.strip_suffix('.')?)));
+		endings
+			.iter()
+			.map(|ending| format!("{path}{ending}"))
+			.chain(script)
+			.filter_map(|file| self.files.named(&file))
+			.find(|id| self.files.is_source(*id))
+	}
+
+	pub fn targets_of(&self, lane: &mut Lane, from: FileId, specifier: N) -> Vec<FileId> {
+		let mut targets: Vec<FileId> = files_among(lane.definitions_at(specifier)).collect();
+		let is_found = targets.iter().any(|&file| {
+			let name = self.files.name(file);
+			!is_declaration_file(name) || self.workspace.listed.contains(name)
+		});
+		if !is_found && self.should_resolve(specifier.text()) {
+			let is_relative = specifier.text().starts_with('.');
+			let by_path = is_relative.then(|| self.target_by_path(from, specifier.text())).flatten();
+			targets.push(by_path.unwrap_or(UNKNOWN_FILE));
+		}
+		targets
+	}
+
+	pub fn imports_of(&self, lane: &mut Lane, survey: &Survey, outline: &Outline) -> Vec<(Name, Name, Vec<FileId>)> {
+		let mut known: FxHashMap<N, Vec<FileId>> = FxHashMap::default();
+		let loads = survey.loads.iter().map(|&specifier| (WHOLE_FILE, EVERYTHING, specifier));
+		let imports = outline.imports.iter().map(|import| (import.local, import.imported, import.specifier));
+		imports
+			.chain(loads)
+			.map(|(local, imported, specifier)| {
+				let targets =
+					known.entry(specifier).or_insert_with(|| self.targets_of(lane, survey.id, specifier)).clone();
+				(local, imported, targets)
+			})
+			.filter(|(_, _, targets)| !targets.is_empty())
+			.collect()
+	}
+}
+
+pub fn files_among(definitions: &[Definition]) -> impl Iterator<Item = FileId> {
+	definitions.iter().filter(|definition| definition.is_file()).map(|definition| definition.key.file)
+}

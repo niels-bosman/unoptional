@@ -1,10 +1,8 @@
-import { pairsOf } from './collections.ts'
-import type { CompilerName } from './compiler/index.ts'
-import { openCrew } from './crew/index.ts'
-import { describe, type Finding } from './finding.ts'
-import { applyFixes } from './fix.ts'
-import { suppress, type Suppressions } from './suppressions.ts'
-import { openWorkspace } from './workspace.ts'
+import type { CompilerName } from './compilers.ts'
+import type { Finding } from './finding.ts'
+import { checkNatively } from './native.ts'
+import type { Settings } from './settings.ts'
+import type { Suppressions } from './suppressions.ts'
 
 export { UsageError } from './errors.ts'
 export type { CompilerName, Finding, Suppressions }
@@ -27,41 +25,17 @@ const completeOptions = ({
 	runExternalCode = false,
 	schemas = false,
 	suppressions = {},
-}: Options) => ({ compiler, configs, fix, root, runExternalCode, schemas, suppressions })
-
-type Settings = ReturnType<typeof completeOptions>
+}: Options): Settings => ({ compiler, configs, fix, root, runExternalCode, schemas, suppressions })
 
 const checkOnce = async (settings: Settings): Promise<Finding[]> => {
-	const { compiler, configs, fix, runExternalCode, schemas, suppressions } = settings
-	const workspace = openWorkspace(settings.root)
-	const crew = await openCrew(workspace, { compiler, configs, runExternalCode })
+	const findings = await checkNatively(settings)
 
-	try {
-		const { confirm, judgements } = await crew.investigate({ schemas, about: 'everything' })
-		const reported = await confirm(judgements)
-		const findings = suppress(
-			reported.map(judgement => describe(judgement, workspace)),
-			suppressions,
-		)
-
-		if (!fix) {
-			return findings
-		}
-		const found = pairsOf(reported, findings)
-		const wanted = found.filter(([, { status }]) => status === 'fixable').map(([judgement]) => judgement)
-		const fixed = new Set(wanted.length === reported.length ? wanted : await confirm(wanted))
-
-		applyFixes(
-			[...fixed].map(({ candidate }) => candidate),
-			workspace.root,
-		)
-
-		return found.map(([judgement, finding]): Finding =>
-			finding.status === 'fixable' ? { ...finding, status: fixed.has(judgement) ? 'fixed' : 'manual' } : finding,
-		)
-	} finally {
-		crew.close()
+	if (findings) {
+		return findings
 	}
+	const { checkWithWorkers } = await import('./check.ts')
+
+	return checkWithWorkers(settings)
 }
 
 const checkUntilNothingIsFixed = async (settings: Settings, fixedBefore: Finding[]): Promise<Finding[]> => {

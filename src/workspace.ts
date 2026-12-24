@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { memoize } from './collections.ts'
 import { isDeclarationFile } from './file-names.ts'
@@ -22,6 +22,23 @@ export type Workspace = {
 	read: (file: string) => string
 }
 
+const entriesOf = (folder: string) => {
+	try {
+		return readdirSync(folder, { withFileTypes: true })
+	} catch {
+		return []
+	}
+}
+
+const walkFolder = (root: string, folder: string): string[] =>
+	entriesOf(join(root, folder))
+		.filter(({ name }) => name !== 'node_modules' && name !== '.git')
+		.flatMap(entry => {
+			const path = join(folder, entry.name)
+
+			return entry.isDirectory() ? walkFolder(root, path) : [path]
+		})
+
 const listFiles = (root: string) => {
 	try {
 		return execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
@@ -33,7 +50,7 @@ const listFiles = (root: string) => {
 			.split('\0')
 			.filter(file => file !== '')
 	} catch {
-		return globSync('**/*.*', { cwd: root, exclude: file => file === 'node_modules' || file === '.git' })
+		return walkFolder(root, '')
 	}
 }
 
@@ -46,7 +63,7 @@ const readManifest = (file: string) => {
 	return { names: typeof manifest.name === 'string' ? [manifest.name] : [], isPrivate: manifest.private === true }
 }
 
-const deepestFirst = (a: string, b: string) => b.split('/').length - a.split('/').length || a.localeCompare(b)
+const deepestFirst = (a: string, b: string) => b.split('/').length - a.split('/').length || (a < b ? -1 : 1)
 
 export const describeWorkspace = (root: string, files: string[]): Workspace => {
 	const manifests = new Map(
@@ -85,6 +102,6 @@ export const openWorkspace = (folder: string) => {
 		root,
 		listFiles(root)
 			.map(file => join(root, file))
-			.filter(file => existsSync(file)),
+			.filter(file => statSync(file, { throwIfNoEntry: false })?.isFile()),
 	)
 }
