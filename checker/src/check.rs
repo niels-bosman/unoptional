@@ -7,22 +7,33 @@ use crate::fix::apply_fixes;
 use crate::loading::Loader;
 use crate::protocol::Settings;
 use crate::threads::both;
-use crate::workspace::{Listing, Workspace, World, configs_among, resolve, tests_among};
+use crate::workspace::{Listing, Workspace, World, configs_among, real_path, resolve, tests_among};
 
-fn given_configs(root: &str, given: &[String]) -> Result<Vec<String>, String> {
-	let configs: Vec<String> = given.iter().map(|config| resolve(root, config)).collect();
-	let missing: Vec<&str> = configs
+fn existing(root: &str, given: &[String]) -> Result<Vec<String>, String> {
+	let paths: Vec<String> = given.iter().map(|path| resolve(root, path)).collect();
+	let missing: Vec<&str> = paths
 		.iter()
-		.filter(|config| std::fs::metadata(config).is_err())
-		.map(|config| config.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(config))
+		.filter(|path| std::fs::metadata(path).is_err())
+		.map(|path| path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path))
 		.collect();
-	if missing.is_empty() { Ok(configs) } else { Err(format!("{} does not exist.", missing.join(", "))) }
+	if missing.is_empty() { Ok(paths) } else { Err(format!("{} does not exist.", missing.join(", "))) }
+}
+
+fn is_within(file: &str, path: &str) -> bool {
+	file.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+fn covered_paths(given: &[String], world: &World) -> Result<Vec<String>, String> {
+	let paths: Vec<String> = existing(&world.workspace.root, given)?.iter().map(|path| real_path(path)).collect();
+	let is_unread = |path: &&String| !world.files.loaded_ids().any(|file| is_within(world.files.name(file), path));
+	let unread: Vec<&str> = paths.iter().filter(is_unread).map(|path| world.workspace.relative(path)).collect();
+	if unread.is_empty() { Ok(paths) } else { Err(format!("No tsconfig covers {}.", unread.join(", "))) }
 }
 
 fn open_crew(settings: &Settings) -> Result<Crew, String> {
 	let listing = Listing::start(&settings.root);
 	let root = listing.root.clone();
-	let given = given_configs(&root, &settings.configs)?;
+	let given = existing(&root, &settings.configs)?;
 	let tracked = if given.is_empty() { configs_among(listing.tracked()) } else { given };
 	let tests = tests_among(&root, listing.tracked());
 	let load = |configs: &[String], tests: &[String]| {
@@ -68,14 +79,23 @@ fn fix(
 
 pub fn check(settings: &Settings) -> Result<Vec<Finding>, String> {
 	let crew: &'static Crew = Box::leak(Box::new(open_crew(settings)?));
+	let paths = covered_paths(&settings.paths, &crew.world)?;
 	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings.schemas)));
 	let confirm = Confirm::new(crew, verdict);
 	let reported = confirm.confirm(&verdict.judgements.iter().collect::<Vec<_>>());
 	let mut findings: Vec<Finding> =
 		reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
 	suppress(&mut findings, &settings.suppressions);
+	for (judgement, finding) in reported.iter().zip(&mut findings) {
+		let file = crew.world.files.name(judgement.candidate.key.file);
+		let is_asked = paths.is_empty() || paths.iter().any(|path| is_within(file, path));
+		if !is_asked && finding.status != Status::Suppressed {
+			finding.status = Status::Elsewhere;
+		}
+	}
 	if settings.fix {
 		fix(&confirm, crew, &reported, &mut findings)?;
 	}
+	findings.retain(|finding| finding.status != Status::Elsewhere);
 	Ok(findings)
 }

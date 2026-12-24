@@ -50,6 +50,8 @@ If a file changes during the check, it stops before writing.
 
 Without arguments it reads every `tsconfig.json` in the folder. You can name one instead: `npx unoptional tsconfig.app.json`. The rest of a monorepo then counts as unknown code, so run it from the root when packages use each other.
 
+Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--suppress` always accepts everything, so it takes no files or folders.
+
 For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies, which is why it needs `--runExternalCode`.
 
 ## Exit codes

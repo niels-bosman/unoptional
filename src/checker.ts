@@ -22,6 +22,7 @@ export type Suppressions = Record<string, Record<string, number>>
 export type Settings = {
 	root: string
 	configs: string[]
+	paths: string[]
 	schemas: boolean
 	runExternalCode: boolean
 	fix: boolean

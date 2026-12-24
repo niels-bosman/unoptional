@@ -3,9 +3,10 @@ import { UsageError } from '../errors.ts'
 
 export const HELP = `Finds and fixes optional parameters, props and fields that every caller already passes.
 
-Usage: unoptional [tsconfig.json …] [options]
+Usage: unoptional [file, folder or tsconfig.json …] [options]
 
 Checks the current folder. Without a tsconfig, it reads every tsconfig.json in it.
+Name files or folders to report and fix only those. It still looks for callers everywhere.
 
   --fix                Make the findings required in your files, where that is safe
   --suppress           Accept all current findings, so that only new ones are reported
@@ -38,8 +39,16 @@ const parseOrExplain = (args: string[]) => {
 	}
 }
 
-export const readArguments = (args: string[]) => {
-	const { positionals: configs, values } = parseOrExplain(args)
+const isConfig = (path: string) => /\.jsonc?$/.test(path)
 
-	return { ...values, configs }
+export const readArguments = (args: string[]) => {
+	const { positionals, values } = parseOrExplain(args)
+	const configs = positionals.filter(isConfig)
+	const paths = positionals.filter(path => !isConfig(path))
+
+	if (values.suppress && paths.length > 0) {
+		throw new UsageError('--suppress accepts all findings at once. Run it without files or folders.')
+	}
+
+	return { ...values, configs, paths }
 }

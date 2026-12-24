@@ -11,6 +11,7 @@ pub enum Status {
 	Fixed,
 	Manual,
 	Suppressed,
+	Elsewhere,
 }
 
 pub struct Finding {
@@ -31,6 +32,7 @@ impl Status {
 			Status::Fixed => "fixed",
 			Status::Manual => "manual",
 			Status::Suppressed => "suppressed",
+			Status::Elsewhere => "elsewhere",
 		}
 	}
 }

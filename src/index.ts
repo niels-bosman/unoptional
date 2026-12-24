@@ -6,6 +6,7 @@ export type { Finding, Suppressions }
 export type Options = {
 	root: string
 	configs?: string[]
+	paths?: string[]
 	schemas?: boolean
 	runExternalCode?: boolean
 	fix?: boolean
@@ -15,11 +16,12 @@ export type Options = {
 const completeOptions = ({
 	configs = [],
 	fix = false,
+	paths = [],
 	root,
 	runExternalCode = false,
 	schemas = false,
 	suppressions = {},
-}: Options): Settings => ({ configs, fix, root, runExternalCode, schemas, suppressions })
+}: Options): Settings => ({ configs, fix, paths, root, runExternalCode, schemas, suppressions })
 
 const checkUntilNothingIsFixed = async (settings: Settings, fixedBefore: Finding[]): Promise<Finding[]> => {
 	const findings = await check(settings)

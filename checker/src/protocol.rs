@@ -7,6 +7,7 @@ pub struct Settings {
 	pub configs: Vec<String>,
 	pub fix: bool,
 	pub memory: usize,
+	pub paths: Vec<String>,
 	pub runs_external_code: bool,
 	pub schemas: bool,
 	pub suppressions: Suppressions,
@@ -36,15 +37,16 @@ fn suppressions_in(value: &Value) -> Suppressions {
 pub fn read(input: &str) -> Result<Settings, String> {
 	let Value::Object(given) = unmarshal(input)? else { return Err("The settings are not an object.".into()) };
 	let is_on = |name: &str| matches!(given.get(name), Some(Value::Bool(true)));
-	let configs = match given.get("configs") {
-		Some(Value::Array(configs)) => configs.iter().filter_map(text_of).collect(),
+	let texts = |name: &str| match given.get(name) {
+		Some(Value::Array(texts)) => texts.iter().filter_map(text_of).collect(),
 		_ => Vec::new(),
 	};
 	Ok(Settings {
 		root: given.get("root").and_then(text_of).ok_or("The settings have no root.")?,
-		configs,
+		configs: texts("configs"),
 		fix: is_on("fix"),
 		memory: given.get("memory").map_or(usize::MAX, |memory| count_of(memory) as usize),
+		paths: texts("paths"),
 		runs_external_code: is_on("runExternalCode"),
 		schemas: is_on("schemas"),
 		suppressions: given.get("suppressions").map(suppressions_in).unwrap_or_default(),

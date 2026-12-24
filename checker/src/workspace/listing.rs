@@ -3,7 +3,7 @@ use std::thread::JoinHandle;
 
 use tsrs_core::json::{Value, unmarshal};
 
-use super::{base_name, is_file, is_sample, is_test_path, is_type_script, read, with_slashes};
+use super::{base_name, is_file, is_sample, is_test_path, is_type_script, read, real_path};
 
 const YARN_ITSELF: &str = ".yarn";
 
@@ -58,7 +58,7 @@ pub struct Listing {
 
 impl Listing {
 	pub fn start(folder: &str) -> Listing {
-		let root = std::fs::canonicalize(folder).map_or_else(|_| folder.to_owned(), |path| with_slashes(&path));
+		let root = real_path(folder);
 		let same_root = root.clone();
 		let untracked = std::thread::spawn(move || known_to_git(&same_root, "-o"));
 		Listing { tracked: known_to_git(&root, "-c"), root, untracked }

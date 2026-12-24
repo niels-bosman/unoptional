@@ -48,6 +48,12 @@ Let it fix what it finds:
 npx unoptional --fix
 ```
 
+For a part of your project, name files or folders. It still looks for callers everywhere:
+
+```sh
+npx unoptional src/billing --fix
+```
+
 In a monorepo, run it from the root, so that it sees the callers in other packages.
 
 It runs on macOS, Linux and Windows, and needs Node 22.18 or newer. Any TypeScript version in your project is fine.
@@ -90,7 +96,7 @@ With [lint-staged](https://github.com/lint-staged/lint-staged), use a function i
 export default { '*.{ts,tsx}': () => 'npm run unoptional' }
 ```
 
-Without the function, lint-staged passes on only the changed files. unoptional needs the whole project, because a caller can be in any file.
+Without the function, lint-staged names the changed files, and unoptional reports only on those. But a change in one file can make an optional in another file unnecessary.
 
 ### Coding agents
 
@@ -115,7 +121,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 Too many findings to fix at once?
 
-1. Fix what is safe to fix with `npx unoptional --fix`, or skip this step for now.
+1. Fix what is safe to fix with `npx unoptional --fix`, one folder at a time if you like, or skip this step for now.
 2. Accept the rest with `npx unoptional --suppress`, and commit the `unoptional-suppressions.json` that it writes.
 3. Add it to [your checks](#make-it-part-of-your-checks). From now on, only new ones are reported.
 

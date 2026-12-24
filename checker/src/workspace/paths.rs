@@ -83,6 +83,10 @@ pub fn with_slashes(path: &Path) -> String {
 	}
 }
 
+pub fn real_path(path: &str) -> String {
+	std::fs::canonicalize(path).map_or_else(|_| path.to_owned(), |path| with_slashes(&path))
+}
+
 pub fn resolve(folder: &str, path: &str) -> String {
 	let mut resolved = PathBuf::new();
 	for part in Path::new(folder).join(path).components() {
