@@ -3,6 +3,7 @@ use rustc_hash::FxHashMap;
 use super::names::{EVERYTHING, Name, WHOLE_FILE};
 use super::outline::Outline;
 use super::survey::Survey;
+use crate::crew::Crew;
 use crate::facts::{FileId, UNKNOWN_FILE};
 use crate::lane::{Definition, Lane};
 use crate::syntax::*;
@@ -37,18 +38,35 @@ impl World {
 			.filter_map(|file| self.files.named(&file))
 			.find(|id| self.files.is_source(*id))
 	}
+}
 
-	pub fn targets_of(&self, lane: &mut Lane, from: FileId, specifier: N) -> Vec<FileId> {
+impl Crew {
+	fn targets_in_any_project(&self, from: FileId, specifier: &str) -> Vec<FileId> {
+		let files = self.world.files;
+		let targets = self.members.iter().flat_map(|member| member.project.targets_of(specifier, files.name(from)));
+		targets.filter_map(|target| files.named(target)).collect()
+	}
+
+	fn targets_of(&self, lane: &mut Lane, from: FileId, specifier: N) -> Vec<FileId> {
+		let World { workspace, files, .. } = &self.world;
 		let mut targets: Vec<FileId> = files_among(lane.definitions_at(specifier)).collect();
 		let is_found = targets.iter().any(|&file| {
-			let name = self.files.name(file);
-			!is_declaration_file(name) || self.workspace.listed.contains(name)
+			let name = files.name(file);
+			!is_declaration_file(name) || workspace.listed.contains(name)
 		});
-		if !is_found && self.should_resolve(specifier.text()) {
-			let is_relative = specifier.text().starts_with('.');
-			let by_path = is_relative.then(|| self.target_by_path(from, specifier.text())).flatten();
-			targets.push(by_path.unwrap_or(UNKNOWN_FILE));
+		let specifier = specifier.text();
+		if is_found || !self.world.should_resolve(specifier) {
+			return targets;
 		}
+		let by_path = specifier.starts_with('.').then(|| self.world.target_by_path(from, specifier)).flatten();
+		if let Some(target) = by_path {
+			targets.push(target);
+			return targets;
+		}
+		if self.world.is_ambient_module(specifier) {
+			targets.push(UNKNOWN_FILE);
+		}
+		targets.extend(self.targets_in_any_project(from, specifier));
 		targets
 	}
 

@@ -98,7 +98,7 @@ pub fn overview(crew: &Crew) -> (Vec<Vec<Survey>>, Overview) {
 			found.outlines.push((
 				survey.id,
 				FileOutline {
-					imports: crew.world.imports_of(lane, survey, outline),
+					imports: crew.imports_of(lane, survey, outline),
 					names: outline.names.iter().copied().collect(),
 					dependents: outline.dependents(&globals.names),
 					globals: outline.globals.clone(),

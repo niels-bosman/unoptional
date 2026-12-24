@@ -16,12 +16,21 @@ pub use paths::*;
 pub struct World {
 	pub workspace: Workspace,
 	pub files: &'static Files,
+	ambient_modules: Set<&'static str>,
 }
 
 impl World {
-	pub fn new(workspace: Workspace, loaded: impl Iterator<Item = P<SourceFile>>) -> World {
+	pub fn new(workspace: Workspace, loaded: impl Iterator<Item = P<SourceFile>> + Clone) -> World {
+		let ambient_modules = loaded.clone().flat_map(|file| file.get().ambient_module_names()).copied().collect();
 		let files = Box::leak(Box::new(Files::new(&workspace, loaded)));
-		World { workspace, files }
+		World { workspace, files, ambient_modules }
+	}
+
+	pub fn is_ambient_module(&self, specifier: &str) -> bool {
+		self.ambient_modules.iter().any(|name| match name.split_once('*') {
+			Some((start, end)) => specifier.strip_prefix(start).is_some_and(|rest| rest.ends_with(end)),
+			None => *name == specifier,
+		})
 	}
 }
 
