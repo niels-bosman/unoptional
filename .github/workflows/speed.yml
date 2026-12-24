@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - src/**
-      - native/**
+      - checker/**
       - package-lock.json
       - scripts/speed.sh
       - .github/workflows/speed.yml
@@ -34,9 +34,9 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: ${{ runner.temp }}/base
-      - run: npm run build:native
-      - run: ln -s "$PWD/native/target" "$RUNNER_TEMP/base/native/target"
-      - run: npm run build:native
+      - run: npm run build:checker
+      - run: ln -s "$PWD/checker/target" "$(dirname "$RUNNER_TEMP"/base/*/Cargo.toml)/target"
+      - run: npm run build:checker || npm run build:native
         working-directory: ${{ runner.temp }}/base
       - run: npm run test:open-source -- --test-name-pattern bulletproof-react
       - name: Install hyperfine

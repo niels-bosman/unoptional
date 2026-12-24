@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { PROGRAM } from '../src/program.ts'
+import { PROGRAM } from '../src/checker.ts'
 import { collectLicenses } from './licenses.ts'
 
 const PLATFORMS: Record<string, string> = {
@@ -12,7 +12,7 @@ const PLATFORMS: Record<string, string> = {
 	'x86_64-unknown-linux-musl': 'linux-x64',
 }
 
-const folder = resolve(import.meta.dirname, '../native')
+const folder = resolve(import.meta.dirname, '../checker')
 const [target = ''] = process.argv.slice(2)
 const profile = process.env.PROFILE ?? 'release'
 const name = target === '' ? basename(PROGRAM) : PLATFORMS[target]
@@ -27,7 +27,7 @@ const { status } = spawnSync(
 )
 
 if (status !== 0) {
-	throw new Error('Cargo could not build the native checker. Install Rust from https://rustup.rs if it is missing.')
+	throw new Error('Cargo could not build the checker. Install Rust from https://rustup.rs if it is missing.')
 }
 const program = join(folder, 'bin', name)
 

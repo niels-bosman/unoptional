@@ -4,25 +4,25 @@ Install [Rust](https://rustup.rs), because the checker is written in it. Then:
 
 ```sh
 npm install
-npm run build:native        # puts the checker in native/bin, about two minutes
+npm run build:checker        # puts the checker in checker/bin, about two minutes
 npm run verify              # types, lint, the tool on itself, and all tests, at the same time
-npm run lint:native         # rustfmt, Clippy, and the same house rules
+npm run lint:checker         # rustfmt, Clippy, and the same house rules
 npm run test:open-source    # two real apps from GitHub, cloned on the first run
 ```
 
-Build the checker again after each change in `native/`. `PROFILE=fast npm run build:native` does that in seconds. The tests run in Bun, which `npm install` brings along.
+Build the checker again after each change in `checker/`. `PROFILE=fast npm run build:checker` does that in seconds. The tests run in Bun, which `npm install` brings along.
 
 CI tests a pull request on Linux, and `main` on macOS and Windows as well.
 
 ## Speed
 
-A pull request that changes `src` or `native` gets a comment that compares its speed with the branch it merges into. Both versions run on the same machine: once on one app, and once on a monorepo with 10 copies of it. The comment never blocks a merge.
+A pull request that changes `src` or `checker` gets a comment that compares its speed with the branch it merges into. Both versions run on the same machine: once on one app, and once on a monorepo with 10 copies of it. The comment never blocks a merge.
 
 To see what a change does for large codebases, compare it with another checkout:
 
 ```sh
 git worktree add ../before main
-(cd ../before && npm install && npm run build:native)
+(cd ../before && npm install && npm run build:checker)
 npm run benchmark -- --against ../before            # all of them
 npm run benchmark -- excalidraw --against ../before # only one
 ```
@@ -50,15 +50,14 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 
 `src/` is the command, in TypeScript. It has no rules of its own:
 
-| Module            | What it hides                                                     |
-| ----------------- | ----------------------------------------------------------------- |
-| `index.ts`        | The function for people who call the package                      |
-| `command/`        | Arguments, exit codes, and the text for people and agents         |
-| `program.ts`      | Which checker belongs to this system                              |
-| `native.ts`       | Starting the checker, and what to say when it is missing or stops |
-| `suppressions.ts` | The file with accepted findings                                   |
+| Module            | What it hides                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `index.ts`        | The function for people who call the package                                             |
+| `command/`        | Arguments, exit codes, and the text for people and agents                                |
+| `checker.ts`      | Finding, starting and stopping the checker, how much memory it gets, and what goes wrong |
+| `suppressions.ts` | The file with accepted findings                                                          |
 
-`native/src/` is the checker, in Rust:
+`checker/src/` is the checker, in Rust:
 
 | Module        | What it hides                                                                  |
 | ------------- | ------------------------------------------------------------------------------ |

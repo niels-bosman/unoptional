@@ -1,4 +1,4 @@
-import type { Finding } from '../finding.ts'
+import type { Finding } from '../checker.ts'
 import { SUPPRESSIONS } from '../suppressions.ts'
 
 type Suppressed = { suppressed: number; unused: number }

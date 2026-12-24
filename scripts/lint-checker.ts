@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 
 const MAX_LINES = 200
 
-const folder = resolve(import.meta.dirname, '../native')
+const folder = resolve(import.meta.dirname, '../checker')
 
 const problemsIn = (file: string) => {
 	const lines = readFileSync(join(folder, file), 'utf8').trimEnd().split('\n')

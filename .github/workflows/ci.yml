@@ -31,7 +31,7 @@ jobs:
           TO: ${{ github.event.pull_request.head.sha || github.sha }}
 
   test:
-    needs: native
+    needs: checker
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -47,17 +47,17 @@ jobs:
       - run: npm run build
       - uses: actions/download-artifact@v8
         with:
-          name: native-x86_64-unknown-linux-musl
-          path: native/bin
-      - run: chmod +x native/bin/linux-x64
+          name: checker-x86_64-unknown-linux-musl
+          path: checker/bin
+      - run: chmod +x checker/bin/linux-x64
       - run: npm run verify
         env:
           JOBS: 3
 
-  native:
-    uses: ./.github/workflows/native.yml
+  checker:
+    uses: ./.github/workflows/checker.yml
 
-  lint-native:
+  lint-checker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -66,4 +66,4 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm run lint:native
+      - run: npm run lint:checker

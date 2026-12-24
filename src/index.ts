@@ -1,7 +1,4 @@
-import type { Finding } from './finding.ts'
-import { checkOnce } from './native.ts'
-import type { Settings } from './settings.ts'
-import type { Suppressions } from './suppressions.ts'
+import { check, type Finding, type Settings, type Suppressions } from './checker.ts'
 
 export { UsageError } from './errors.ts'
 export type { Finding, Suppressions }
@@ -25,7 +22,7 @@ const completeOptions = ({
 }: Options): Settings => ({ configs, fix, root, runExternalCode, schemas, suppressions })
 
 const checkUntilNothingIsFixed = async (settings: Settings, fixedBefore: Finding[]): Promise<Finding[]> => {
-	const findings = await checkOnce(settings)
+	const findings = await check(settings)
 	const fixed = findings.filter(({ status }) => status === 'fixed')
 
 	return fixed.length === 0

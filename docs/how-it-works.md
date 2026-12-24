@@ -70,7 +70,7 @@ A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 | n8n      | 4.33 s | 7.1 GB |
 | VS Code  | 6.81 s | 7.4 GB |
 
-- A native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
+- The checker is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
 - All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.
 - It plans with half of the memory that is free, and never with more than 8 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
 

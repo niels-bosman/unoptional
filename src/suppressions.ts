@@ -1,10 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Finding, Suppressions } from './checker.ts'
 import { UsageError } from './errors.ts'
-import type { Finding } from './finding.ts'
 import { isRecord, parseJson } from './json.ts'
-
-export type Suppressions = Record<string, Record<string, number>>
 
 export const SUPPRESSIONS = 'unoptional-suppressions.json'
 

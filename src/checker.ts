@@ -1,15 +1,50 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { totalmem } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { UsageError } from './errors.ts'
-import type { Finding } from './finding.ts'
 import { isRecord, parseJson } from './json.ts'
-import { memoryToUse } from './memory.ts'
-import { PROGRAM, SYSTEM } from './program.ts'
-import type { Settings } from './settings.ts'
 
-const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. In a clone of its repository, run \`npm run build:native\` first.`
+export type Finding = {
+	kind: 'parameter' | 'prop' | 'field' | 'schema'
+	name: string
+	file: string
+	line: number
+	column: number
+	callers: number
+	advice: string
+	status: 'fixable' | 'fixed' | 'manual' | 'suppressed'
+}
+
+export type Suppressions = Record<string, Record<string, number>>
+
+export type Settings = {
+	root: string
+	configs: string[]
+	schemas: boolean
+	runExternalCode: boolean
+	fix: boolean
+	suppressions: Suppressions
+}
+
+const { arch, platform } = process
+const SYSTEM = platform === 'win32' ? 'win32-x64' : `${platform}-${arch}`
+
+export const PROGRAM = fileURLToPath(
+	new URL(`../checker/bin/${SYSTEM}${platform === 'win32' ? '.exe' : ''}`, import.meta.url),
+)
+
+const MOST_MEMORY_WORTH_USING = 8e9
+const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. In a clone of its repository, run \`npm run build:checker\` first.`
 const CRASHED =
 	'The checker stopped unexpectedly. Please report this at https://github.com/niels-bosman/unoptional/issues'
+
+const memoryToUse = () => {
+	const total = Math.min(totalmem(), process.constrainedMemory() || Infinity)
+	const free = Math.max(process.availableMemory(), total / 4)
+
+	return Math.min(MOST_MEMORY_WORTH_USING, free / 2)
+}
 
 const isFindings = (value: unknown): value is Finding[] => Array.isArray(value)
 
@@ -41,7 +76,7 @@ const ask = async (settings: Settings) => {
 	return parseJson(await answer)
 }
 
-export const checkOnce = async (settings: Settings): Promise<Finding[]> => {
+export const check = async (settings: Settings): Promise<Finding[]> => {
 	if (!existsSync(PROGRAM)) {
 		throw new UsageError(MISSING)
 	}

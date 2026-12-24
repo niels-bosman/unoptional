@@ -24,10 +24,10 @@ export const collectLicenses = (folder: string) => {
 	const crates = isRecord(metadata) && Array.isArray(metadata.packages) ? metadata.packages.filter(isCrate) : []
 
 	if (crates.length === 0) {
-		throw new Error('Cargo does not list the crates of the native checker.')
+		throw new Error('Cargo does not list the crates of the checker.')
 	}
 	const byText = Map.groupBy(crates.flatMap(licensesOf), ({ text }) => text)
 	const sections = [...byText].map(([text, own]) => `${own.map(({ crate }) => crate).join(', ')}\n\n${text}`)
 
-	return `The native checker contains these open-source libraries.\n\n${sections.join(`\n\n${'-'.repeat(80)}\n\n`)}\n`
+	return `The checker contains these open-source libraries.\n\n${sections.join(`\n\n${'-'.repeat(80)}\n\n`)}\n`
 }
