@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { globSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { memoize } from './collections.ts'
 import { isDeclarationFile } from './file-names.ts'
@@ -8,8 +8,6 @@ import { isRecord, parseJson } from './json.ts'
 const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|mdx)$/
 const TEST =
 	/(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|tests?|e2e|cypress|\.storybook)\/|\.(?:test|spec|test-d|stories|story|cy|e2e|mocks?|fixtures?)\.[^/]+$/
-
-const EVERY_FILE = ['**/*.*', '**/.*', '**/.*/**/*.*']
 
 export const BYTE_ORDER_MARK = /^\uFEFF/
 
@@ -24,6 +22,23 @@ export type Workspace = {
 	read: (file: string) => string
 }
 
+const entriesOf = (folder: string) => {
+	try {
+		return readdirSync(folder, { withFileTypes: true })
+	} catch {
+		return []
+	}
+}
+
+const walkFolder = (root: string, folder: string): string[] =>
+	entriesOf(join(root, folder))
+		.filter(({ name }) => name !== 'node_modules' && name !== '.git')
+		.flatMap(entry => {
+			const path = join(folder, entry.name)
+
+			return entry.isDirectory() ? walkFolder(root, path) : [path]
+		})
+
 const listFiles = (root: string) => {
 	try {
 		return execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
@@ -35,7 +50,7 @@ const listFiles = (root: string) => {
 			.split('\0')
 			.filter(file => file !== '')
 	} catch {
-		return globSync(EVERY_FILE, { cwd: root, exclude: file => file === 'node_modules' || file === '.git' })
+		return walkFolder(root, '')
 	}
 }
 
