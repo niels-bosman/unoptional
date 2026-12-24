@@ -2,8 +2,10 @@ mod contents;
 mod copies;
 mod doubt;
 mod expected;
+mod exposure;
 mod inferred;
 mod loopholes;
+mod looseness;
 mod members;
 mod origins;
 mod presence;
@@ -20,6 +22,7 @@ use crate::facts::Key;
 use crate::syntax::*;
 use crate::workspace::{Files, is_outside};
 pub use doubt::Proof;
+pub use looseness::arrives_unnamed;
 
 const SEARCH_DEPTH: usize = 4;
 pub const MICROS_BEFORE_NAMES: u64 = 5_000;

@@ -72,7 +72,7 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 A run has three steps:
 
 1. **Survey.** Read every file once and list what is optional, who can receive it, and which files depend on which.
-2. **Investigate.** Three stages, from cheap to expensive: `link` follows the names of types, `screen` finds who calls and who supplies, and `trust` looks for values that TypeScript did not check. Each stage in `evidence/stages.rs` only looks at what the one before it left, and at the files that can reach it.
+2. **Investigate.** Four stages, from cheap to expensive: `link` follows the names of types, `screen` finds who calls and who supplies, `trust` looks for values that TypeScript did not check, and `doubt` follows what is left back to where each value was made. Each stage only looks at what the one before it left, and at the files that can reach it.
 3. **Confirm.** Make the findings required in memory, and let TypeScript check the files that a change can reach. What TypeScript reports can depend on the files it saw before, so an error is only a reason to look closer. A new type checker that sees nothing but that file decides, with the change and without it.
 
 A change to a parameter reaches every call and stops there, unless the result of the function can depend on it. A change to a private member stays inside its class, unless something reads it by name from outside. `test/reach.test.ts` and `test/reach-functions.test.ts` hold a case for every way in which a type can still reach another file.

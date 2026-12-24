@@ -178,7 +178,8 @@ impl Case<'_> {
 		let index = self.index.narrow(&[], &receivers);
 		let callers = Callers::of(&index, self.crew);
 		let reached = self.files_reached_by(properties.iter().copied());
-		let files = self.crew.world.files;
+		let (files, workspace) = (self.crew.world.files, &self.crew.world.workspace);
+		let named_outside = &self.ledger.names_used_outside;
 		let may_fill = |survey: &Survey| !survey.is_test && reached.has(survey.id);
 		let found = self.visit(
 			(MICROS_BEFORE_TYPES, MICROS_PER_KB_TRUSTED),
@@ -187,6 +188,9 @@ impl Case<'_> {
 				callers.record(lane, member, survey, ledger);
 				if may_fill(survey) {
 					record_unchecked_flows(lane, survey, files, &types, &reached.parts_of(survey), ledger);
+					let is_published = workspace.is_published(files.name(survey.id));
+					let is_offered = |name: &str| is_published || (name != "default" && named_outside.contains(name));
+					ledger.distrusted_types.extend(lane.types_taken_from_outside(survey.file, is_offered));
 				}
 			},
 		);

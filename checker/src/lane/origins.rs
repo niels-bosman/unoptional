@@ -50,8 +50,8 @@ pub(super) fn values_of(declaration: N) -> Vec<N> {
 }
 
 fn is_filled_elsewhere(declaration: N) -> bool {
-	matches!(declaration.kind(), Kind::Parameter | Kind::PropertySignature | Kind::PropertyDeclaration)
-		&& declaration.initializer().is_none()
+	let is_open = matches!(declaration.kind(), Kind::Parameter | Kind::PropertySignature | Kind::PropertyDeclaration);
+	is(declaration, Kind::PropertyAssignment) || (is_open && declaration.initializer().is_none())
 }
 
 impl Lane {

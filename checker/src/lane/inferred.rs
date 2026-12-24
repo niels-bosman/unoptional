@@ -83,6 +83,9 @@ impl Lane {
 		self.signatures_in(expected, &mut callers);
 		self.types_used_unchecked(actual, &callers, found);
 		self.types_returned_unchecked(actual, &callers, found);
+		let mut taken = Vec::new();
+		self.signatures_in(actual, &mut taken);
+		found.extend(self.types_loosened(&taken, &callers));
 	}
 
 	pub fn types_given_unchecked(&mut self, value: N) -> Vec<Key> {
@@ -90,6 +93,33 @@ impl Lane {
 		if let Some(expected) = self.expected_at(value) {
 			let actual = self.type_at(value);
 			self.types_between(actual, expected, &mut found);
+			if actual != expected && self.is_unchecked(expected) {
+				self.types_within(actual, expected, &mut found);
+			}
+		}
+		found
+	}
+
+	fn types_within(&mut self, actual: T, expected: T, found: &mut Vec<Key>) {
+		for &wanted in self.checker.get_properties_of_type(expected) {
+			let own = self.checker.get_property_of_type(actual, wanted.name());
+			if let Some(own) = own.filter(|_| !self.definitions_of_symbol(wanted).is_empty()) {
+				let (own, wanted) = (self.checker.get_type_of_symbol(own), self.checker.get_type_of_symbol(wanted));
+				self.types_between(own, wanted, found);
+			}
+		}
+	}
+
+	pub fn types_of_methods(&mut self, literal: N) -> Vec<Key> {
+		let mut found = Vec::new();
+		let methods = literal.properties().iter().filter(|&&member| is(member, Kind::MethodDeclaration));
+		for &method in methods {
+			let Some(expected) = self.expected_at(literal) else { break };
+			let wanted = self.checker.get_property_of_type(expected, name_of(method));
+			if let Some((own, wanted)) = method.symbol().zip(wanted) {
+				let (own, wanted) = (self.checker.get_type_of_symbol(own), self.checker.get_type_of_symbol(wanted));
+				self.types_between(own, wanted, &mut found);
+			}
 		}
 		found
 	}
@@ -97,7 +127,12 @@ impl Lane {
 	pub fn types_inherited_unchecked(&mut self, class: N, base: N) -> Vec<Key> {
 		let mut found = Vec::new();
 		let expected = self.type_at(base);
-		for member in class.members().iter().copied().filter(|member| member.type_node().is_none()) {
+		for member in class
+			.members()
+			.iter()
+			.copied()
+			.filter(|&member| is(member, Kind::MethodDeclaration) || member.type_node().is_none())
+		{
 			let Some(actual) = member.symbol() else { continue };
 			let Some(wanted) = self.checker.get_property_of_type(expected, name_of(member)) else { continue };
 			let (actual, wanted) = (self.checker.get_type_of_symbol(actual), self.checker.get_type_of_symbol(wanted));

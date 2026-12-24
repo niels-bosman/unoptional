@@ -20,6 +20,10 @@ pub(super) struct Trail {
 }
 
 impl Trail {
+	fn new(proof: Proof) -> Trail {
+		Trail { steps: STEPS_BACK, proof }
+	}
+
 	fn next(self) -> Trail {
 		Trail { steps: self.steps - 1, ..self }
 	}
@@ -35,12 +39,12 @@ fn is_only_claimed(declaration: N) -> bool {
 }
 
 impl Lane {
-	fn is_made_doubtful(&mut self, declaration: N, trail: Trail) -> bool {
-		if trail.proof == Proof::OfValues && is_only_claimed(declaration) {
+	fn is_made_doubtful(&mut self, declaration: N, proof: Proof) -> bool {
+		if proof == Proof::OfValues && is_only_claimed(declaration) {
 			return true;
 		}
-		self.remembered(declaration, trail.proof, |lane| {
-			values_of(declaration).into_iter().any(|value| lane.may_be_absent(value, trail))
+		self.remembered(declaration, proof, |lane| {
+			values_of(declaration).into_iter().any(|value| lane.may_be_absent(value, Trail::new(proof)))
 		})
 	}
 
@@ -48,7 +52,7 @@ impl Lane {
 		if let Some(&known) = self.doubted.get(&(node, proof)) {
 			return known;
 		}
-		self.doubted.insert((node, proof), false);
+		self.doubted.insert((node, proof), true);
 		let answer = answer(self);
 		self.doubted.insert((node, proof), answer);
 		answer
@@ -57,15 +61,15 @@ impl Lane {
 	fn is_name_doubtful(&mut self, name: N, trail: Trail) -> bool {
 		let [only] = self.definitions_at(name) else { return false };
 		match only.node.kind() {
-			Kind::VariableDeclaration => self.is_declared_as_present(name) && self.is_made_doubtful(only.node, trail),
+			Kind::VariableDeclaration => {
+				self.is_declared_as_present(name) && self.is_made_doubtful(only.node, trail.proof)
+			}
 			Kind::BindingElement if only.node.initializer().is_none() => {
-				let Some(holder) = variable_around(only.node).and_then(|variable| variable.initializer()) else {
-					return false;
-				};
 				let pattern = only.node.parent().filter(|&pattern| is(pattern, Kind::ObjectBindingPattern));
-				let is_direct = pattern.is_some_and(|pattern| pattern.parent() == holder.parent());
 				let taken = text_of(only.node.property_name().or(only.node.name()));
-				(is_direct && self.is_looked_up(holder, taken)) || self.is_holder_doubtful(holder, trail)
+				let holder = variable_around(only.node).and_then(|variable| variable.initializer());
+				pattern.is_some_and(|pattern| self.is_looked_up(pattern, taken))
+					|| holder.is_some_and(|holder| self.is_holder_doubtful(holder, trail))
 			}
 			Kind::Parameter => self.is_given_unchecked(only.node),
 			_ => false,
@@ -85,14 +89,14 @@ impl Lane {
 		}
 		let [only] = self.definitions_at(access.name().unwrap_or(access)) else { return false };
 		matches!(only.node.kind(), Kind::PropertyAssignment | Kind::PropertyDeclaration)
-			&& self.is_made_doubtful(only.node, trail)
+			&& self.is_made_doubtful(only.node, trail.proof)
 	}
 
-	fn returns_doubtful(&mut self, function: N, trail: Trail) -> bool {
-		self.remembered(function, trail.proof, |lane| {
-			returned_by(function).into_iter().any(|value| match trail.proof {
+	fn returns_doubtful(&mut self, function: N, proof: Proof) -> bool {
+		self.remembered(function, proof, |lane| {
+			returned_by(function).into_iter().any(|value| match proof {
 				Proof::OfTypes => lane.hides_undefined(value) || lane.asks_needlessly(value),
-				Proof::OfValues => lane.may_be_absent(value, trail),
+				Proof::OfValues => lane.may_be_absent(value, Trail::new(proof)),
 			})
 		})
 	}
@@ -104,7 +108,7 @@ impl Lane {
 
 	fn reads_untyped(&mut self, call: N, trail: Trail) -> bool {
 		trail.proof == Proof::OfValues
-			&& self.body_behind(call).is_some_and(|function| self.returns_doubtful(function, trail))
+			&& self.body_behind(call).is_some_and(|function| self.returns_doubtful(function, trail.proof))
 	}
 
 	fn is_call_doubtful(&mut self, call: N, trail: Trail) -> bool {
@@ -114,7 +118,7 @@ impl Lane {
 		let made =
 			call.arguments().first().filter(|&&made| callee_name(callee_of(call)) == "useMemo" && is_function(made));
 		let function = made.copied().or_else(|| self.body_behind(call));
-		function.is_some_and(|function| self.returns_doubtful(function, trail))
+		function.is_some_and(|function| self.returns_doubtful(function, trail.proof))
 	}
 
 	fn is_property_doubtful(&mut self, access: N, trail: Trail) -> bool {
@@ -146,7 +150,7 @@ impl Lane {
 			}
 			at = before;
 		}
-		false
+		true
 	}
 
 	fn may_be_absent(&mut self, value: N, trail: Trail) -> bool {
@@ -157,7 +161,7 @@ impl Lane {
 	fn is_doubtful(&mut self, value: N, trail: Trail) -> bool {
 		let bare = layers_of(value).last().unwrap_or(value);
 		if trail.steps == 0 {
-			return false;
+			return true;
 		}
 		if layers_of(value).any(|layer| is(layer, Kind::NonNullExpression)) || !self.is_present_at(bare) {
 			return true;
@@ -173,6 +177,6 @@ impl Lane {
 	}
 
 	pub fn is_possibly_absent(&mut self, value: N, proof: Proof) -> bool {
-		!self.is_present_at(value) || self.is_doubtful(value, Trail { steps: STEPS_BACK, proof })
+		!self.is_present_at(value) || self.is_doubtful(value, Trail::new(proof))
 	}
 }

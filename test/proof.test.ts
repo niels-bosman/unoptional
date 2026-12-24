@@ -101,9 +101,9 @@ describe('asks for more proof before it takes a default away, because that chang
 
 	test.each(claimed)('and still reports the ? for %s', (_, code) => expectMarked({ ...OPTIONAL, ...app(code) }))
 
-	const log = (parameter: string) => ({
+	const log = (parameter: string, type = `export type Log = { id: string }`) => ({
 		...pick(parameter),
-		...app(`export type Log = { id: string }\nexport const show = (log: Log) => pick(log.id)\nshow({ id: 'a' })`),
+		...app(`${type}\nexport const show = (log: Log) => pick(log.id)\nshow({ id: 'a' })`),
 	})
 	const unset = {
 		'src/app.test.ts': `import { show, type Log } from './app'\nconst make = (part: Partial<Log>): Log => ({ id: 'a', ...part })\nshow(make({ id: undefined }))`,
@@ -111,8 +111,22 @@ describe('asks for more proof before it takes a default away, because that chang
 
 	test('and keeps it for a field that a test leaves undefined', () => expectSilencedBy(log(`id = 'a'`), unset))
 
+	test('and keeps it for a field of a schema that a test leaves undefined', () => {
+		const schema = `const schema = { id: String }\nexport type Log = { [Name in keyof typeof schema]: string }`
+		return expectSilencedBy(log(`id = 'a'`, schema), unset)
+	})
+
 	test('and still reports the ? for a field that a test leaves undefined', () =>
 		expectMarked({ ...log('id?: string'), ...unset }))
+
+	const turns = (second: string) => ({
+		'src/app.ts': `const one = (id = 'a') => id // ← id\nconst two = (id = 'b') => id // ← id\nconst read = (text: string): string => JSON.parse(text)\nconst first = (text: string): string => text ? second(text) : read(text)\nconst second = (text: string): string => ${second}\none('c')\ntwo(second('d'))\nexport const all = [first]`,
+	})
+
+	test('and keeps it for functions that call each other, whichever is asked first', () =>
+		expectSilencedBy(turns('text'), {
+			'src/app.ts': turns(`text.length > 2 ? first(text) : text`)['src/app.ts'].replace(`one('c')`, `one(first('c'))`),
+		}))
 
 	test('and tries the type that takes its place', () =>
 		expectSilencedBy(

@@ -22,7 +22,7 @@ fn is_markup(t: T) -> bool {
 }
 
 impl Lane {
-	fn arguments_of(&mut self, t: T) -> Vec<T> {
+	pub(super) fn arguments_of(&mut self, t: T) -> Vec<T> {
 		let is_reference =
 			t.flags().intersects(TypeFlags::Object) && t.object_flags().intersects(ObjectFlags::Reference);
 		let mut arguments = if is_reference { self.checker.get_type_arguments(t).to_vec() } else { Vec::new() };

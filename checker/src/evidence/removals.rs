@@ -3,9 +3,10 @@ use tsrs_ast::Kind;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::reach::Parts;
+use super::supplies::spread_in;
 use super::survey::Survey;
 use crate::facts::Set;
-use crate::lane::{Lane, Proof};
+use crate::lane::{Lane, Proof, arrives_unnamed};
 use crate::syntax::*;
 
 fn is_assignment(node: N) -> bool {
@@ -97,6 +98,26 @@ fn record_missing(lane: &mut Lane, cast: N, index: &Index, names: &Set<&'static 
 	}
 }
 
+fn record_unnamed(lane: &mut Lane, literal: N, index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
+	let properties = literal.properties();
+	for (at, &property) in properties.iter().enumerate().filter(|&(_, &property)| arrives_unnamed(property)) {
+		if !lane.may_unset(property) {
+			continue;
+		}
+		let mut held = lane.expected_properties(literal, names);
+		for holder in properties[..at].iter().filter_map(|&before| spread_in(before)) {
+			held.extend(lane.properties_at(holder, names));
+		}
+		for (name, definitions) in held {
+			let is_set_later = properties[at + 1..].iter().any(|&later| name_of(later) == name);
+			if !is_set_later && lane.may_be_named(property, name) {
+				let keys = definitions.iter().map(|definition| definition.key);
+				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+			}
+		}
+	}
+}
+
 pub fn record_removals(
 	lane: &mut Lane,
 	survey: &Survey,
@@ -105,6 +126,10 @@ pub fn record_removals(
 	parts: &Parts,
 	ledger: &mut Ledger,
 ) {
+	let is_read = |literal: &&N| is(**literal, Kind::ObjectLiteralExpression) && parts.has(**literal, survey);
+	for &literal in survey.literals.iter().filter(is_read) {
+		record_unnamed(lane, literal, index, names, ledger);
+	}
 	for &change in survey.changes.iter().filter(|&&change| parts.has(change, survey)) {
 		if is_call(change) && callee_name(callee_of(change)) == "assign" {
 			let merged = change.arguments();

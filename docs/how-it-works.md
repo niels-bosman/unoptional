@@ -5,17 +5,21 @@
 An optional is reported only when all of this holds:
 
 1. Production code supplies it in at least one place. Tests do not count.
-2. No place leaves it out or passes something that can be `undefined`. Here, tests do count. Every project is read in strict mode, so `list[0]` can be `undefined` even if your own settings say otherwise.
+2. No place leaves it out or passes something that can be `undefined`. Here, tests do count, also tests that no tsconfig covers. So do stories, and code samples in Markdown and in comments. Every project is read in strict mode, so `list[0]` can be `undefined` even if your own settings say otherwise.
 3. No caller can be hidden. See below.
-4. TypeScript accepts all reported optionals as required, tried in memory. A default without a written type cannot be tried that way, and is judged by the first three.
+4. TypeScript accepts all reported optionals as required, tried in memory.
+
+Removing a `?` never changes what your code does, but removing a default can. So for a default, the type of a value is not enough: unoptional follows the value back through your own functions, to see where it comes from.
 
 ## What it does not report
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
 
 - **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it. The types of a TanStack query or mutation do count, because its own function is checked against them.
+- **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, or that a form of React Hook Form holds. The code then knows something that the type does not say.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
-- **Other people's code:** exports of a package without `"private": true`, what those exports return or pass on, and names used in files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
+- **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.
+- **Other people's code:** exports of a package without `"private": true`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
 - **Overloads and function types.**
 
@@ -23,7 +27,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
 - Values that contradict their type can fool it, for example from a wrong `.d.ts` file.
-- It does not see that a value is taken away by React's `cloneElement`, or by a `delete` in a function with a looser type of its own.
+- It does not see that a value is taken away by React's `cloneElement`.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 
 ## What `--fix` leaves to you

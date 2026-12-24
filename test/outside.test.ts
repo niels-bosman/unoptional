@@ -41,6 +41,11 @@ describe('stays silent when a comment shows the call without it', () => {
 		],
 	])('%s', (_, code) => expectSilencedBy(files, { 'src/app.ts': code }))
 
+	test('in the markup of a component', () => {
+		const chip = `import type { ReactNode } from 'react'\nexport const Chip = ({ label }: { label?: ReactNode }) => <i>{label}</i> // ← label\nexport const app = <Chip label="a" />`
+		return expectSilencedBy({ 'src/chip.tsx': chip }, { 'src/chip.tsx': `/**\n * <Chip />\n */\n${chip}` })
+	})
+
 	test('but not when the comment passes it', () =>
 		expectMarked({ 'src/app.ts': `/** @example initials('a') */\n${files['src/app.ts']}` }))
 })

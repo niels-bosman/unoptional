@@ -1,5 +1,6 @@
-use tsrs_ast::{Kind, SymbolFlags};
+use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node};
 use tsrs_checker::TypeFlags;
+use tsrs_core::P;
 
 use super::inferred::invents_its_result;
 use super::{Lane, T, is_any};
@@ -8,6 +9,8 @@ use crate::syntax::*;
 
 const PICKS_BY_NAME: &str = "pick";
 
+const FORMS: &str = "/react-hook-form/";
+
 fn picks_any_name(call: N) -> bool {
 	let is_written = |&name: &N| is(name, Kind::StringLiteral);
 	callee_name(callee_of(call)) == PICKS_BY_NAME
@@ -15,6 +18,18 @@ fn picks_any_name(call: N) -> bool {
 			Kind::ArrayLiteralExpression => name.elements().iter().all(is_written),
 			_ => is_written(name),
 		})
+}
+
+fn is_declared_by_forms(declaration: N) -> bool {
+	get_source_file_of_node(declaration).is_some_and(|file| file.get().file_name().contains(FORMS))
+}
+
+fn reads_a_form(call: N, declaration: N) -> bool {
+	matches!(callee_name(callee_of(call)), "getValues" | "useWatch" | "watch") && is_declared_by_forms(declaration)
+}
+
+pub(super) fn is_of_a_form(property: P<Symbol>) -> bool {
+	property.name() == "value" && property.declarations().iter().any(|&declaration| is_declared_by_forms(declaration))
 }
 
 fn is_unknown(t: T) -> bool {
@@ -66,8 +81,10 @@ impl Lane {
 
 	pub(super) fn is_looked_up(&mut self, holder: N, name: &str) -> bool {
 		let t = self.type_at(holder);
-		!self.checker.get_index_infos_of_type_exported(t).is_empty()
-			&& self.checker.get_property_of_type(t, name).is_none()
+		match self.checker.get_property_of_type(t, name) {
+			Some(property) => is_of_a_form(property),
+			None => !self.checker.get_index_infos_of_type_exported(t).is_empty(),
+		}
 	}
 
 	pub(super) fn is_given_unchecked(&mut self, parameter: N) -> bool {
@@ -117,7 +134,8 @@ impl Lane {
 	}
 
 	pub fn is_invented(&mut self, call: N) -> bool {
+		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
 		picks_any_name(call)
-			|| self.checker.get_resolved_signature_exported(call).declaration().is_some_and(invents_its_result)
+			|| declaration.is_some_and(|declaration| invents_its_result(declaration) || reads_a_form(call, declaration))
 	}
 }

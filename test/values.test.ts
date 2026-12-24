@@ -54,6 +54,12 @@ describe('matches an object with the right member of a union', () => {
 			),
 			inApp(`${UNION}\nexport const rows: Row[] = [{ kind: 'text', size: 1 }, { kind: 'text' }, { kind: 'line' }]`),
 		))
+
+	test('and stays silent when an object that lacks it can be either', () => {
+		const rows = `${UNION.replace('string', 'number')} // ← size, size\nexport const rows: Row[] = [{ kind: 'text', size: 1 }, { kind: 'line', size: 1 }]`
+		const make = `export const make = (kind: 'text' | 'line'): Row => ({ kind })`
+		return expectSilencedBy(inApp(rows), inApp(`${rows}\n${make}`))
+	})
 })
 
 describe('reports a method that every object has', () => {

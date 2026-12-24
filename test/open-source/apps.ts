@@ -16,8 +16,6 @@ export const apps: Record<string, App> = {
 		files: {},
 		args: ['tsconfig.json'],
 		reviewedFindings: [
-			'src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx:21 body',
-			'src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx:23 icon',
 			'src/features/comments/api/create-comment.ts:27 mutationConfig',
 			'src/features/comments/api/delete-comment.ts:14 mutationConfig',
 			'src/features/comments/api/get-comments.ts:12 page',
@@ -32,17 +30,17 @@ export const apps: Record<string, App> = {
 		],
 		twist: {
 			file: 'src/twist.tsx',
-			code: `import { ConfirmationDialog } from '@/components/ui/dialog';
+			code: `import { DiscussionsList } from '@/features/discussions/components/discussions-list';
 import { useTeams } from '@/features/teams/api/get-teams';
 
 export const Twist = () => {
   useTeams();
 
-  return <ConfirmationDialog title="Sure?" icon="info" triggerButton={<i />} confirmButton={<i />} />;
+  return <DiscussionsList />;
 };
 `,
 			silences: [
-				'src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx:21 body',
+				'src/features/discussions/components/discussions-list.tsx:16 onDiscussionPrefetch',
 				'src/features/teams/api/get-teams.ts:22 options',
 			],
 		},

@@ -1,6 +1,6 @@
 use tsrs_ast::{Kind, NodeFlags};
 
-use super::escapes::{is_handed_out, is_hidden, root_of};
+use super::escapes::{is_handed_out, root_of};
 use super::scene::Scene;
 use crate::facts::Key;
 use crate::syntax::*;

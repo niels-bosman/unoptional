@@ -23,8 +23,12 @@ impl Lane {
 		}
 		let mut signatures = Vec::new();
 		self.signatures_in(expected, &mut signatures);
+		let own = self.type_at(node);
+		let mut taken = Vec::new();
+		self.signatures_in(own, &mut taken);
 		Some(
 			signatures.is_empty()
+				|| !self.types_loosened(&taken, &signatures).is_empty()
 				|| signatures.into_iter().any(|signature| {
 					(0..signature.parameters().len()).any(|at| {
 						let t = self.checker.get_type_at_position_exported(signature, at);
@@ -83,11 +87,13 @@ impl Lane {
 		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()
 	}
 
-	pub fn is_required_at(&mut self, literal: N, name: &str) -> bool {
+	pub fn is_required_at(&mut self, literal: N, name: &'static str) -> bool {
 		let Some(expected) = self.expected_at(literal) else { return false };
 		let t = self.without_null_or_promise(expected);
-		let property = self.checker.get_property_of_type(t, name);
-		property.is_some_and(|property| !property.flags().intersects(SymbolFlags::Optional))
+		self.members_that_fit(literal, t, &Set::from_iter([name])).into_iter().any(|member| {
+			let property = self.checker.get_property_of_type(member, name);
+			property.is_some_and(|property| !property.flags().intersects(SymbolFlags::Optional))
+		})
 	}
 
 	pub(super) fn expected_among(&mut self, value: N, wanted: &Set<Key>) -> Option<T> {
@@ -106,6 +112,7 @@ impl Lane {
 		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let actual = self.type_at(value);
 		let is_same = value == target && actual == expected;
-		if is_same || !self.is_unchecked(actual) { &[] } else { self.workspace_types_in(expected) }
+		let is_lost = !is_same && (self.is_unchecked(actual) || self.forgets_its_values(actual, expected));
+		if is_lost { self.workspace_types_in(expected) } else { &[] }
 	}
 }

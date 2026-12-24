@@ -5,6 +5,8 @@ const published = { 'package.json': '{ "name": "shop" }' }
 
 const COMPONENT = `import { memo } from 'react'\ntype Props = { label?: string } // ← label\nconst Base = ({ label }: Props) => <i>{label}</i>`
 
+const MAKER = `type Options = { size?: number } // ← size\nconst make = () => (options: Options) => options.size`
+
 describe('stays silent about what a published package hands to others', () => {
 	test.each<[string, string]>([
 		[
@@ -47,12 +49,31 @@ describe('stays silent about what a published package hands to others', () => {
 			'a type inside an exported type',
 			`type Shelf = { size?: number } // ← size\nexport interface Shop { shelf: Shelf }\nexport const shop: Shop = { shelf: { size: 1 } }`,
 		],
+		[
+			'a component whose type only the helper names',
+			`import type { FC } from 'react'\ntype Props = { label?: string } // ← label\nconst named = (view: FC<Props>) => Object.assign(view, { displayName: 'Chip' })\nexport const Chip = named(({ label }) => <i>{label}</i>)\nexport const app = <Chip label="a" />`,
+		],
+		['a function that our own function made', `${MAKER}\nexport const open = make()\nopen({ size: 1 })`],
+		['a function that is exported later', `${MAKER}\nconst open = make()\nopen({ size: 1 })\nexport { open }`],
+		['a function that is the default export', `${MAKER}\nexport default make()\nmake()({ size: 1 })`],
+		[
+			'an object of a class that is not exported',
+			`type Options = { size?: number } // ← size\nclass Shop { open(options: Options) { return options.size } }\nexport const shop = new Shop()\nshop.open({ size: 1 })`,
+		],
 	])('%s', (_, source) => expectSilencedBy({ 'src/shop.tsx': source }, published))
+
+	test('and about what an app hands to a script without types', () =>
+		expectSilencedBy(
+			{ 'src/shop.ts': `${MAKER}\nexport const open = make()\nopen({ size: 1 })` },
+			{ 'scripts/run.js': `import { open } from '../src/shop'\nopen({})` },
+		))
 })
 
 describe('reports what a published package keeps to itself', () => {
 	test.each<[string, string]>([
 		['a function', `const pad = (size?: number) => size // ← size\npad(1)`],
+		['a function that our own function made', `${MAKER}\nconst open = make()\nopen({ size: 1 })`],
+		['what is behind a plain value', `${MAKER}\nexport const size = make()({ size: 1 }) ?? 0`],
 		[
 			'a function inside an exported function',
 			`export const open = () => {\nconst pad = (size?: number) => size // ← size\nreturn pad(1)\n}`,

@@ -2,7 +2,6 @@ use tsrs_ast::{Kind, NodeFlags};
 
 use super::exposed::hides_its_body;
 use super::signature::mentions_any;
-use crate::evidence::escapes::is_hidden;
 use crate::facts::Set;
 use crate::syntax::*;
 

@@ -58,6 +58,10 @@ pub fn has_modifier(node: N, kind: Kind) -> bool {
 	node.modifier_nodes().iter().any(|modifier| modifier.kind() == kind)
 }
 
+pub fn is_hidden(member: N) -> bool {
+	has_modifier(member, Kind::PrivateKeyword) || member.name().is_some_and(|name| is(name, Kind::PrivateIdentifier))
+}
+
 pub fn is_decorated(node: N) -> bool {
 	has_modifier(node, Kind::Decorator)
 }

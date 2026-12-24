@@ -8,7 +8,7 @@ use super::reach::Parts;
 use super::supplies::spread_in;
 use super::survey::Survey;
 use super::unread_lines::{is_silenced, is_unverifiable, silenced_lines};
-use crate::facts::{Key, Set, relate, words_in};
+use crate::facts::{Key, Set, components_shown_in_comments, relate, words_in};
 use crate::lane::{Definition, Lane};
 use crate::syntax::*;
 use crate::workspace::Files;
@@ -101,6 +101,7 @@ pub fn record_mentions(lane: &mut Lane, survey: &Survey, index: &Index, files: &
 	if is_unverifiable(survey, files) {
 		ledger.names_used_outside.extend(words_in(files.text(survey.id)));
 	}
+	ledger.names_used_outside.extend(components_shown_in_comments(files.text(survey.id)));
 	ledger.members_named_aside.extend(&survey.reflected);
 	ledger.unset_names.extend(&survey.unset);
 	if survey.is_test {
@@ -150,6 +151,8 @@ pub fn record_unchecked_flows(
 		}
 		ledger.distrusted_types.extend(lane.types_given_unchecked(value));
 		ledger.distrusted_types.extend(lane.types_let_go(value));
+		ledger.distrusted_types.extend(lane.types_forgotten(value, suspects));
+		ledger.distrusted_types.extend(lane.types_changed_by_callee(value));
 		for call in untyped_calls_in(value) {
 			ledger.distrusted_types.extend(lane.types_invented_by(call, value, suspects));
 		}
@@ -161,6 +164,8 @@ pub fn record_unchecked_flows(
 		ledger.distrusted_types.extend(lane.types_inherited_unchecked(class, base));
 	}
 	for &literal in literals() {
+		ledger.distrusted_types.extend(lane.types_forgotten(literal, suspects));
+		ledger.distrusted_types.extend(lane.types_of_methods(literal));
 		for spread in literal.properties().iter().filter_map(|&property| spread_in(property)) {
 			if is_any_layer_handwritten(spread, survey.file) {
 				ledger.distrusted_types.extend(lane.types_filled_unchecked(spread, literal, suspects));

@@ -36,10 +36,6 @@ fn is_returned_outside(place: N) -> bool {
 	})
 }
 
-pub fn is_hidden(member: N) -> bool {
-	has_modifier(member, Kind::PrivateKeyword) || member.name().is_some_and(|name| is(name, Kind::PrivateIdentifier))
-}
-
 pub fn is_handed_out(node: N) -> bool {
 	let Some(parent) = node.parent() else { return false };
 	match parent.kind() {
