@@ -88,7 +88,7 @@ The native checker in `native/src` takes the same steps, and `evidence/` and `co
 
 - `loading/` opens all projects at once, in one process, and parses a file that several projects share only once.
 - `threads/` gives each thread a type checker that keeps the files it knows. A thread without work takes over half of what the busiest one has left.
-- `confirm/` tries a change by swapping the edited files in a program that is already open. What TypeScript reports can depend on the files it saw before, so an error only counts as new if the unchanged program does not give it for the same files in the same order.
+- `confirm/` tries a change by swapping the edited files in a program that is already open. What TypeScript reports can depend on the files it saw before, so an error is only a reason to look closer. A new type checker that sees nothing but that file decides, with the change and without it. That answer does not depend on how the work was divided.
 - `protocol.rs` reads the settings as JSON from standard input and prints one line of JSON. The text for people is made in `src/command/`, for both checkers.
 
 Two rules keep this simple:

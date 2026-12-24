@@ -15,7 +15,6 @@ pub struct Spot {
 
 pub struct Problem {
 	pub spot: Spot,
-	pub is_too_deep: bool,
 	pub places: Vec<Spot>,
 	pub names: Vec<String>,
 }
@@ -62,6 +61,10 @@ fn names_of(error: P<Diagnostic>) -> Vec<String> {
 	names
 }
 
+pub fn is_too_deep(error: P<Diagnostic>) -> bool {
+	error.code() == TYPE_IS_TOO_DEEP
+}
+
 pub fn identity_of(error: P<Diagnostic>) -> Identity {
 	(offset(diagnostic_loc(error).pos()), error.code())
 }
@@ -74,7 +77,6 @@ pub fn problem_of(error: P<Diagnostic>, id_of: impl Fn(&str) -> Option<FileId>) 
 	let related = error.related_information().iter().copied();
 	Problem {
 		spot: spot_of(error),
-		is_too_deep: error.code() == TYPE_IS_TOO_DEEP,
 		places: std::iter::once(error).chain(related).map(spot_of).collect(),
 		names: names_of(error),
 	}

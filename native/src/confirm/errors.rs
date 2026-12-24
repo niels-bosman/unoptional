@@ -1,5 +1,4 @@
 use std::ops::Range;
-use std::thread::scope;
 
 use rustc_hash::FxHashMap;
 use tsrs_ast::{Diagnostic, SourceFile};
@@ -8,13 +7,12 @@ use tsrs_compiler::{Context, Program};
 use tsrs_core::P;
 
 use super::Confirm;
-use super::baseline::Order;
 use super::edited::Edited;
 use super::problems::{Problem, problem_of};
 use crate::evidence::{Candidate, Edit};
 use crate::facts::FileId;
 use crate::lane::Lane;
-use crate::threads::on_large_stack;
+use crate::threads::parallel;
 
 pub type Errors = Vec<(FileId, Vec<P<Diagnostic>>)>;
 
@@ -62,46 +60,25 @@ impl Confirm {
 
 	pub(super) fn learn_errors_before(&self, member: usize, file: FileId) {
 		let Some(source) = self.file_in(member, file) else { return };
-		self.baselines[member].learn(Order::AfterOthers(file), || {
-			let find = |lane: &mut Lane| errors_in(self.program(member), lane.checker(), source);
-			vec![(file, self.crew.with_lane(member, file, find))]
-		});
+		let find = |lane: &mut Lane| errors_in(self.program(member), lane.checker(), source);
+		self.baselines[member].learn(file, || self.crew.with_lane(member, file, find));
 	}
 
-	pub(super) fn problems_in(&self, errors: Errors) -> Vec<Problem> {
-		let errors = errors.into_iter().flat_map(|(_, own)| own);
-		errors.map(|error| problem_of(error, |name| self.crew.world.files.named(name))).collect()
+	fn errors_alone(&self, member: usize, edited: &'static Edited, file: FileId) -> Vec<P<Diagnostic>> {
+		let Some(source) = self.file_in(member, file) else { return Vec::new() };
+		let find = |lane: &mut Lane| errors_in(self.program(member), lane.checker(), edited.latest(source));
+		Lane::new(edited, self.crew.world.files).run(find)
 	}
 
-	fn check_afresh(&self, member: usize, edited: &'static Edited, files: &[FileId]) -> Errors {
-		Lane::new(edited, self.crew.world.files).run(|lane| {
-			let sources = files.iter().filter_map(|&file| Some((file, self.file_in(member, file)?)));
-			let errors = sources
-				.map(|(file, source)| (file, errors_in(self.program(member), lane.checker(), edited.latest(source))));
-			errors.filter(|(_, own)| !own.is_empty()).collect()
+	pub(super) fn problems_alone(&self, member: usize, tries: &[(&'static Edited, FileId)]) -> Vec<Vec<Problem>> {
+		let before = &self.baselines_alone[member];
+		parallel(tries, self.crew.checkers_that_fit(), |&(edited, file)| {
+			let errors = self.errors_alone(member, edited, file);
+			if !errors.is_empty() {
+				before.learn(file, || self.errors_alone(member, self.edited(member, &[]), file));
+			}
+			let errors = before.only_new(vec![(file, errors)]).into_iter().flat_map(|(_, own)| own);
+			errors.map(|error| problem_of(error, |name| self.crew.world.files.named(name))).collect()
 		})
-	}
-
-	pub(super) fn problems_with(
-		&self,
-		member: usize,
-		required: &[&'static Candidate],
-		files: &[FileId],
-	) -> Vec<Problem> {
-		if required.is_empty() || files.is_empty() {
-			return Vec::new();
-		}
-		let edited = self.edited(member, required);
-		let errors = scope(|scope| {
-			on_large_stack(scope, || {
-				let order = Order::Afresh(files.to_vec());
-				self.baselines[member].learn(order, || self.check_afresh(member, self.edited(member, &[]), files));
-			});
-			self.check_afresh(member, edited, files)
-		});
-		for (file, _) in &errors {
-			self.learn_errors_before(member, *file);
-		}
-		self.problems_in(self.baselines[member].only_new(errors))
 	}
 }

@@ -26,6 +26,7 @@ pub struct Confirm {
 	verdict: &'static Verdict,
 	drafts: Drafts,
 	baselines: Vec<Baseline>,
+	baselines_alone: Vec<Baseline>,
 	reached: Mutex<FxHashMap<Key, Reached>>,
 }
 
@@ -39,8 +40,15 @@ fn without(candidates: &[&'static Candidate], left: &Set<Key>) -> Candidates {
 
 impl Confirm {
 	pub fn new(crew: &'static Crew, verdict: &'static Verdict) -> Confirm {
-		let baselines = crew.members.iter().map(|_| Baseline::default()).collect();
-		Confirm { crew, verdict, drafts: Drafts::default(), baselines, reached: Mutex::default() }
+		let baselines = || crew.members.iter().map(|_| Baseline::default()).collect();
+		Confirm {
+			crew,
+			verdict,
+			drafts: Drafts::default(),
+			baselines: baselines(),
+			baselines_alone: baselines(),
+			reached: Mutex::default(),
+		}
 	}
 
 	fn accepted_among(&self, candidates: &Candidates) -> Set<Key> {
