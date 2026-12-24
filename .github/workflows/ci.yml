@@ -62,7 +62,7 @@ jobs:
     needs: native
     strategy:
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
