@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/niels-bosman/unoptional/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* report and fix only the files and folders that are named ([4fa00f5](https://github.com/niels-bosman/unoptional/commit/4fa00f5ee047dc82495dab21d92363a87e377bc1))
+
+
+### Performance Improvements
+
+* download only the checker for your own system ([0b8cc09](https://github.com/niels-bosman/unoptional/commit/0b8cc09988749ede1e5bd3fd9fdbb3f51c31773a))
+
 ## [0.2.0](https://github.com/niels-bosman/unoptional/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
