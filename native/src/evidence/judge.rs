@@ -31,10 +31,21 @@ struct Judge<'a> {
 
 impl Judge<'_> {
 	fn is_reachable(&self, receiver: &Receiver) -> bool {
-		self.ledger.names_used_outside.contains(receiver.name)
+		self.is_named_outside(receiver)
 			|| self.exposed_receivers.contains(&receiver.key)
 			|| (self.ledger.exported_receivers.contains(&receiver.key)
-				&& (self.is_published(receiver.key) || self.exposed.contains(&Key::file(receiver.key.file))))
+				&& self.exposed.contains(&Key::file(receiver.key.file)))
+			|| (self.is_published(receiver.key) && self.is_offered(receiver))
+	}
+
+	fn is_named_outside(&self, receiver: &Receiver) -> bool {
+		self.ledger.may_be_named_outside(receiver.name)
+			&& receiver.root.is_none_or(|root| self.ledger.names_used_outside.contains(root))
+	}
+
+	fn is_offered(&self, receiver: &Receiver) -> bool {
+		self.ledger.exported_receivers.contains(&receiver.key)
+			|| self.ledger.handed_out_receivers.contains(&receiver.key)
 	}
 
 	fn is_published(&self, key: Key) -> bool {
@@ -56,7 +67,7 @@ impl Judge<'_> {
 	fn distrusted_types(&self) -> Set<Key> {
 		let ledger = self.ledger;
 		let used_outside = ledger.names_by_exported_type.iter().filter(|(key, names)| {
-			names.iter().any(|name| ledger.names_used_outside.contains(name)) || self.is_published(**key)
+			names.iter().any(|name| ledger.may_be_named_outside(name)) || self.is_published(**key)
 		});
 		let arriving_unseen = ledger
 			.receivers_by_arriving_type

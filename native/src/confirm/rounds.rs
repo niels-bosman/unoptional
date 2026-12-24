@@ -4,7 +4,6 @@ use tsrs_checker::Checker;
 
 use super::errors::{Errors, errors_in, errors_in_statements};
 use super::jobs::{FileCheck, Job, Outdated, Round};
-use super::search::blamed_for;
 use super::{Candidates, Confirm, keys_of, without};
 use crate::facts::{FileId, Key, Set};
 use crate::lane::Lane;
@@ -42,7 +41,7 @@ impl Confirm {
 	fn search_in(&self, job: &Job, errors: Errors, round: &Mutex<Round>, add: &dyn Fn(Vec<Block>)) {
 		let problems = self.problems_in(errors);
 		let files = self.files_to_search(&problems, &job.candidates, &job.items);
-		let blamed = blamed_for(&problems, &job.candidates);
+		let blamed = self.blamed_for(&problems, &job.candidates);
 		let left = without(&job.candidates, &keys_of(&blamed));
 		let tell = |breaking: &Candidates| {
 			round.lock().unwrap().breaking.extend(breaking.iter().map(|candidate| candidate.key));

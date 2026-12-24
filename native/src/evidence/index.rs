@@ -53,6 +53,9 @@ impl Index {
 		if declared.is_exported {
 			ledger.exported_receivers.insert(receiver.key);
 		}
+		if declared.is_handed_out {
+			ledger.handed_out_receivers.insert(receiver.key);
+		}
 		if declared.is_leaked {
 			ledger.leaked_receivers.insert(receiver.key);
 		}
@@ -84,7 +87,7 @@ impl Index {
 		if let Some(path) = file_name.strip_suffix(".vue") {
 			let key = Key::component(survey.id);
 			let name = base_name(path);
-			let receiver = Receiver { key, name, is_traceable: false, is_component: true };
+			let receiver = Receiver { key, name, root: None, is_traceable: false, is_component: true };
 			self.receivers.insert(key, receiver);
 			ledger.exported_receivers.insert(key);
 			relate(&mut self.receivers_by_declaration, key, key);

@@ -32,6 +32,7 @@ pub struct Workspace {
 	pub listed: Set<&'static str>,
 	package_names: Vec<String>,
 	manifests: FxHashMap<String, bool>,
+	modules: FxHashMap<&'static str, Vec<&'static str>>,
 }
 
 impl Workspace {
@@ -58,14 +59,12 @@ impl Workspace {
 		let mut configs: Vec<String> =
 			files.iter().filter(|file| base_name(file) == "tsconfig.json").map(|&file| file.to_owned()).collect();
 		configs.sort_by(|a, b| b.split('/').count().cmp(&a.split('/').count()).then_with(|| a.cmp(b)));
-		Workspace {
-			root,
-			configs,
-			sources: files.iter().copied().filter(|file| is_source(file)).collect(),
-			listed: files.into_iter().collect(),
-			package_names,
-			manifests,
+		let sources: Vec<&'static str> = files.iter().copied().filter(|file| is_source(file)).collect();
+		let mut modules: FxHashMap<&'static str, Vec<&'static str>> = FxHashMap::default();
+		for module in sources.iter().map(|file| module_of(file)) {
+			modules.entry(base_name(module)).or_default().push(module);
 		}
+		Workspace { root, configs, sources, listed: files.into_iter().collect(), package_names, manifests, modules }
 	}
 
 	pub fn relative<'a>(&self, file: &'a str) -> &'a str {
@@ -87,6 +86,14 @@ impl Workspace {
 			}
 			folder = folder_of(folder);
 		}
+	}
+
+	pub fn has_module(&self, specifier: &str) -> bool {
+		let wanted = module_of(specifier);
+		let without_alias = wanted.split_once('/').map_or(wanted, |(_, rest)| rest);
+		self.modules.get(base_name(wanted)).is_some_and(|modules| {
+			modules.iter().any(|module| module.strip_suffix(without_alias).is_some_and(|folder| folder.ends_with('/')))
+		})
 	}
 
 	pub fn has_package(&self, specifier: &str) -> bool {

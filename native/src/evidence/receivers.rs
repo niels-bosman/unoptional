@@ -1,5 +1,6 @@
 use tsrs_ast::{Kind, NodeFlags};
 
+use super::escapes::{is_handed_out, is_hidden, root_of};
 use super::scene::Scene;
 use crate::facts::Key;
 use crate::syntax::*;
@@ -8,6 +9,7 @@ use crate::syntax::*;
 pub struct Receiver {
 	pub key: Key,
 	pub name: &'static str,
+	pub root: Option<&'static str>,
 	pub is_traceable: bool,
 	pub is_component: bool,
 }
@@ -17,6 +19,7 @@ pub struct DeclaredReceiver {
 	pub declaration: Option<Key>,
 	pub is_exported: bool,
 	pub is_leaked: bool,
+	pub is_handed_out: bool,
 	pub is_member: bool,
 }
 
@@ -57,28 +60,41 @@ fn host_of_constructor(function: N) -> Host {
 	}
 }
 
+fn host_of_field(field: N) -> Host {
+	let is_leaked = is_decorated(field) || field.parent().is_some_and(is_decorated);
+	Host { name: name_of(field), declaration: Some(field), statement: None, is_traceable: !is_leaked, is_leaked }
+}
+
 fn host_of_method(function: N) -> Host {
 	let owner = function.parent().expect("a method has an owner");
 	let name = name_of(function);
 	if !is_class_like(owner) {
 		return Host { name, ..Host::default() };
 	}
-	let is_private = has_modifier(function, Kind::PrivateKeyword)
-		|| function.name().is_some_and(|name| is(name, Kind::PrivateIdentifier));
+	let is_private = is_hidden(function);
+	let is_kept_inside = is_private || has_modifier(function, Kind::ProtectedKeyword);
 	let has_heritage = owner.class_like_data().is_some_and(|class| class.heritage_clauses.get().is_some());
 	let is_leaked = is_decorated(owner) || (has_heritage && !is_private);
 	Host {
 		name,
 		declaration: Some(function),
 		statement: None,
-		is_traceable: is_private && is(function, Kind::MethodDeclaration) && !is_leaked,
+		is_traceable: is_kept_inside && is(function, Kind::MethodDeclaration) && !is_leaked,
 		is_leaked,
 	}
+}
+
+fn holds_the_function(variable: N, function: N) -> bool {
+	let around = function.parent().filter(|&parent| is_call(parent) && returns_its_function(callee_of(parent)));
+	variable.initializer() == Some(around.unwrap_or(function))
 }
 
 fn host_of_value(function: N) -> Host {
 	let Some(variable) = variable_holding(function) else {
 		let parent = function.parent().expect("a function has a parent");
+		if is(parent, Kind::PropertyDeclaration) && is_hidden(parent) && parent.type_node().is_none() {
+			return host_of_field(parent);
+		}
 		let name = if is(parent, Kind::PropertyAssignment) { name_of(parent) } else { "" };
 		return Host { name, is_leaked: is(parent, Kind::ExportAssignment), ..Host::default() };
 	};
@@ -88,7 +104,7 @@ fn host_of_value(function: N) -> Host {
 		name: name_of(variable),
 		declaration: Some(variable),
 		statement: list.parent(),
-		is_traceable: is_constant && variable.type_node().is_none() && variable.initializer() == Some(function),
+		is_traceable: is_constant && variable.type_node().is_none() && holds_the_function(variable, function),
 		is_leaked: false,
 	}
 }
@@ -121,6 +137,7 @@ pub fn receiver_of(function: N, scene: &Scene) -> DeclaredReceiver {
 		receiver: Receiver {
 			key: scene.key(function),
 			name: host.name,
+			root: root_of(function),
 			is_traceable: host.is_traceable && !has_decorator && !starts_with_this && !is_overloaded(function),
 			is_component: is_jsx_file(scene.files.name(scene.id))
 				&& host.name.starts_with(|c: char| c.is_ascii_uppercase()),
@@ -128,7 +145,9 @@ pub fn receiver_of(function: N, scene: &Scene) -> DeclaredReceiver {
 		declaration: host.declaration.map(|declaration| scene.key(declaration)),
 		is_exported: host.statement.is_some_and(|statement| has_modifier(statement, Kind::ExportKeyword)),
 		is_leaked: host.is_leaked || has_decorator,
+		is_handed_out: is_handed_out(function),
 		is_member: matches!(function.kind(), Kind::MethodDeclaration | Kind::SetAccessor)
+			|| host.declaration.is_some_and(|declaration| is(declaration, Kind::PropertyDeclaration))
 			|| is_in_namespace.is_some_and(|parent| is(parent, Kind::ModuleBlock)),
 	}
 }

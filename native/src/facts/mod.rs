@@ -4,7 +4,7 @@ mod words;
 use rustc_hash::FxHashSet;
 
 pub use relations::{Relation, follow_all, merge, relate, related};
-pub use words::words_in;
+pub use words::{words_in, words_outside_inline_code};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct FileId(pub u32);
