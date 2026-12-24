@@ -45,7 +45,10 @@ impl Recorder<'_> {
 			let Role::Parameter { index, .. } = candidate.role else { continue };
 			let value = passed.get(index).filter(|_| index < spread);
 			if value.is_none_or(|&value| self.lane.is_possibly_absent(value)) {
-				self.ledger.omitted_candidates.insert(candidate.key);
+				let copied = value.map_or(&[][..], |&value| self.lane.definitions_copied(value));
+				if !copied.iter().any(|definition| definition.key == candidate.key) {
+					self.ledger.omitted_candidates.insert(candidate.key);
+				}
 			} else if is_evidence {
 				relate(&mut self.ledger.suppliers_by_candidate, candidate.key, site);
 			}
@@ -81,7 +84,8 @@ impl Recorder<'_> {
 					self.ledger.passed_around_receivers.insert(receiver.key);
 				}
 			}
-			Use::Value(node) if !self.survey.is_test => self.value(receiver, node),
+			Use::Value(node) if self.survey.is_test || (receiver.is_component && is_selector(node)) => {}
+			Use::Value(node) => self.value(receiver, node),
 			_ => {}
 		}
 	}

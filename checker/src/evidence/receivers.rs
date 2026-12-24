@@ -127,6 +127,24 @@ fn host_of(function: N) -> Host {
 	}
 }
 
+pub fn styled_receiver_of(component: N, scene: &Scene) -> DeclaredReceiver {
+	let host = host_of_value(component);
+	DeclaredReceiver {
+		receiver: Receiver {
+			key: scene.key(component),
+			name: host.name,
+			root: None,
+			is_traceable: false,
+			is_component: true,
+		},
+		declaration: host.declaration.map(|declaration| scene.key(declaration)),
+		is_exported: host.statement.is_some_and(|statement| has_modifier(statement, Kind::ExportKeyword)),
+		is_leaked: host.declaration.is_none(),
+		is_handed_out: is_handed_out(component),
+		is_member: false,
+	}
+}
+
 pub fn receiver_of(function: N, scene: &Scene) -> DeclaredReceiver {
 	let host = host_of(function);
 	let parameters = function.parameters();

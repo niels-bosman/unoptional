@@ -1,5 +1,6 @@
 use tsrs_ast::{self as ast, Kind};
 
+use super::containers::{keeps_what_it_gets, loads_with_own_function, only_holds_values};
 use super::survey::Survey;
 use crate::facts::{Key, Set};
 use crate::syntax::*;
@@ -20,30 +21,6 @@ const CHECKED: Option<Step> = Some(Step::Arrived(Place::Checked));
 const UNCHECKED: Option<Step> = Some(Step::Arrived(Place::Unchecked));
 
 const FURTHER_OUT: Option<Step> = Some(Step::FurtherOut);
-
-const GENERICS_THAT_ONLY_HOLD_VALUES: &str = " Array ReadonlyArray Promise PromiseLike Awaited Map ReadonlyMap WeakMap \
-    Set ReadonlySet Record Partial Required Readonly Pick Omit Exclude Extract NonNullable Iterable Iterator \
-    IterableIterator AsyncIterable Generator AsyncGenerator NoInfer Parameters ReturnType Ref ShallowRef ComputedRef \
-    WritableComputedRef MaybeRef MaybeRefOrGetter PropType Reactive UnwrapRef FC FunctionComponent PropsWithChildren \
-    PropsWithoutRef PropsWithRef RefObject MutableRefObject Dispatch SetStateAction ComponentProps \
-    Context Signal WritableSignal BehaviorSubject ReplaySubject Subject Observable ";
-
-const FUNCTIONS_THAT_KEEP_WHAT_THEY_GET: &str = " Array Map Set WeakMap Promise ref shallowRef computed reactive \
-    shallowReactive defineProps withDefaults defineEmits defineModel toRef useState useRef useMemo useCallback \
-    useReducer memo forwardRef createContext createRef useContext useDeferredValue createSignal signal \
-    BehaviorSubject ReplaySubject Subject ";
-
-fn is_listed(list: &str, name: &str) -> bool {
-	!name.is_empty() && list.split_whitespace().any(|known| known == name)
-}
-
-pub fn untyped_calls_in(value: N) -> impl Iterator<Item = N> {
-	sources_of(value).into_iter().filter(|&source| {
-		is_call(source)
-			&& source.type_arguments().is_empty()
-			&& !is_listed(FUNCTIONS_THAT_KEEP_WHAT_THEY_GET, callee_name(callee_of(source)))
-	})
-}
 
 struct Context<'a> {
 	is_query: bool,
@@ -75,9 +52,7 @@ impl Context<'_> {
 			}
 			Kind::TypeReference | Kind::ImportType | Kind::ExpressionWithTypeArguments => {
 				let name = generic_name(parent);
-				let is_known = self.is_query
-					|| is_listed(GENERICS_THAT_ONLY_HOLD_VALUES, name)
-					|| self.own_type_names.contains(name);
+				let is_known = self.is_query || only_holds_values(name) || self.own_type_names.contains(name);
 				if argument_types(parent).contains(&child) && !is_known { UNCHECKED } else { FURTHER_OUT }
 			}
 			Kind::HeritageClause => {
@@ -124,6 +99,9 @@ impl Context<'_> {
 	}
 
 	fn out_of_call(&self, call: N) -> Option<Step> {
+		if is_styled(call) {
+			return argument_of(self.survey.key(call));
+		}
 		let callee = callee_name(callee_of(call));
 		if callee == "defineProps" {
 			return argument_of(Key::component(self.survey.id));
@@ -132,7 +110,7 @@ impl Context<'_> {
 		if let Some(&function) = first.filter(|_| matches!(callee, "forwardRef" | "memo")) {
 			return argument_of(self.survey.key(function));
 		}
-		if is_listed(FUNCTIONS_THAT_KEEP_WHAT_THEY_GET, callee) { CHECKED } else { UNCHECKED }
+		if keeps_what_it_gets(call) || loads_with_own_function(call) { CHECKED } else { UNCHECKED }
 	}
 
 	fn out_of_expression(&self, parent: N) -> Option<Step> {
@@ -146,6 +124,7 @@ impl Context<'_> {
 			}
 			Kind::CallExpression | Kind::NewExpression => self.out_of_call(parent),
 			Kind::SatisfiesExpression => CHECKED,
+			Kind::TaggedTemplateExpression if is_styled(parent) => argument_of(self.survey.key(parent)),
 			_ => None,
 		}
 	}

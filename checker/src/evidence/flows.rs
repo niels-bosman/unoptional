@@ -39,6 +39,23 @@ fn values_at(node: N) -> Vec<N> {
 	}
 }
 
+pub fn overwritten_at(node: N) -> Option<(N, N)> {
+	let (target, value) = match node.kind() {
+		Kind::BinaryExpression => {
+			let binary = node.as_binary_expression();
+			is(binary.operator_token, Kind::EqualsToken).then(|| (binary.left, binary.right.get()))
+		}
+		Kind::ForOfStatement => {
+			let list = node.as_for_in_or_of_statement();
+			Some((list.initializer, list.expression))
+		}
+		_ => None,
+	}?;
+	let is_pattern = matches!(target.kind(), Kind::ObjectLiteralExpression | Kind::ArrayLiteralExpression);
+	(is_pattern || is(node, Kind::ForOfStatement) && !is(target, Kind::VariableDeclarationList))
+		.then_some((target, value))
+}
+
 pub fn values_flowing_at(node: N) -> impl Iterator<Item = N> {
 	values_at(node).into_iter().filter(|&value| !is_literal_value(value))
 }

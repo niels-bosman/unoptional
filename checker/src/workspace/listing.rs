@@ -4,11 +4,13 @@ use tsrs_core::json::{Value, unmarshal};
 
 use super::read;
 
+const YARN_ITSELF: &str = ".yarn";
+
 fn walk_folder(root: &str, folder: &str, found: &mut Vec<String>) {
 	for entry in std::fs::read_dir(format!("{root}/{folder}")).into_iter().flatten().flatten() {
 		let name = entry.file_name().to_string_lossy().into_owned();
 		let path = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
-		if name == "node_modules" || name == ".git" {
+		if name == "node_modules" || name == ".git" || name == YARN_ITSELF {
 			continue;
 		}
 		if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
@@ -29,7 +31,7 @@ pub(super) fn list_files(root: &str) -> Vec<String> {
 	match listed {
 		Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
 			.split('\0')
-			.filter(|file| !file.is_empty())
+			.filter(|file| !file.is_empty() && !file.split('/').any(|folder| folder == YARN_ITSELF))
 			.map(str::to_owned)
 			.collect(),
 		_ => {

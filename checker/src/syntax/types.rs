@@ -26,3 +26,9 @@ pub fn is_in_named_type(node: N) -> bool {
 		is_type_owner(parent) && !(is(parent, Kind::TypeAliasDeclaration) && is_made_by_mapper(name_of(parent)))
 	})
 }
+
+pub fn bases_of(node: N) -> impl Iterator<Item = N> {
+	let clauses = node.class_like_data().and_then(|class| class.heritage_clauses.get());
+	let clauses = clauses.map_or(&[][..], |clauses| clauses.nodes());
+	clauses.iter().flat_map(|clause| clause.as_heritage_clause().types.get().nodes().iter().copied())
+}

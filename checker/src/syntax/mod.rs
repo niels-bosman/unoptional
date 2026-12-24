@@ -1,5 +1,6 @@
 mod names;
 mod positions;
+mod styled;
 mod types;
 
 use tsrs_ast::{Kind, Node};
@@ -7,6 +8,7 @@ use tsrs_core::P;
 
 pub use names::*;
 pub use positions::*;
+pub use styled::*;
 pub use types::*;
 
 pub type N = P<Node>;
@@ -66,19 +68,41 @@ pub fn is_ambient(node: N) -> bool {
 		|| ancestors(node).any(|parent| has_modifier(parent, Kind::DeclareKeyword))
 }
 
+fn is_layer(node: N) -> bool {
+	matches!(
+		node.kind(),
+		Kind::ParenthesizedExpression
+			| Kind::NonNullExpression
+			| Kind::AsExpression
+			| Kind::TypeAssertionExpression
+			| Kind::SatisfiesExpression
+	)
+}
+
 pub fn layers_of(node: N) -> impl Iterator<Item = N> {
-	std::iter::successors(Some(node), |&layer| {
-		matches!(
-			layer.kind(),
-			Kind::ParenthesizedExpression
-				| Kind::NonNullExpression
-				| Kind::AsExpression
-				| Kind::TypeAssertionExpression
-				| Kind::SatisfiesExpression
-		)
-		.then(|| layer.expression())
-		.flatten()
-	})
+	std::iter::successors(Some(node), |&layer| is_layer(layer).then(|| layer.expression()).flatten())
+}
+
+pub fn outermost_layer(node: N) -> N {
+	node.parent().filter(|&parent| is_layer(parent)).map_or(node, outermost_layer)
+}
+
+pub fn branches_of(value: N) -> Vec<N> {
+	match value.kind() {
+		Kind::ConditionalExpression => {
+			let conditional = value.as_conditional_expression();
+			vec![conditional.when_true, conditional.when_false]
+		}
+		Kind::BinaryExpression => {
+			let binary = value.as_binary_expression();
+			let gives_right = matches!(
+				binary.operator_token.kind(),
+				Kind::QuestionQuestionToken | Kind::BarBarToken | Kind::AmpersandAmpersandToken | Kind::CommaToken
+			);
+			if gives_right { vec![binary.right.get()] } else { Vec::new() }
+		}
+		_ => Vec::new(),
+	}
 }
 
 pub fn sources_of(value: N) -> Vec<N> {

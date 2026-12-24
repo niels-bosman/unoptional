@@ -16,6 +16,14 @@ describe('stays silent about what a published package hands to others', () => {
 			`${COMPONENT}\nexport default memo(Base)\nexport const app = <Base label="a" />`,
 		],
 		[
+			'a component that a helper makes',
+			`import type { FC } from 'react'\ntype Props = { label?: string } // ← label\nconst named = (view: FC<Props>) => Object.assign(view, { displayName: 'Chip' })\nexport const Chip = named(({ label }: Props) => <i>{label}</i>)\nexport const app = <Chip label="a" />`,
+		],
+		[
+			'a function that a helper makes',
+			`type Options = { size?: number } // ← size\nconst once = <T,>(run: T): T => run\nexport const open = once((options: Options) => options.size)\nopen({ size: 1 })`,
+		],
+		[
 			'a method of a class',
 			`type Options = { size?: number } // ← size\nexport class Shop { open(options: Options) { return options.size } }\nnew Shop().open({ size: 1 })`,
 		],

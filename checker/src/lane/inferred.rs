@@ -1,4 +1,6 @@
 use tsrs_ast::Kind;
+use tsrs_checker::Signature;
+use tsrs_core::P;
 
 use super::{Lane, T};
 use crate::facts::{Key, Set};
@@ -38,26 +40,89 @@ impl Lane {
 		taken
 	}
 
-	pub fn types_given_unchecked(&mut self, value: N) -> Vec<Key> {
-		let Some(expected) = self.expected_at(value) else { return Vec::new() };
-		let mut callers = Vec::new();
-		self.signatures_in(expected, &mut callers);
-		let mut found = Vec::new();
+	fn types_used_unchecked(&mut self, actual: T, callers: &[P<Signature>], found: &mut Vec<Key>) {
 		for caller in callers {
 			let mut is_open = Vec::new();
 			for at in 0..caller.parameters().len() {
-				let t = self.checker.get_type_at_position_exported(caller, at);
+				let t = self.checker.get_type_at_position_exported(*caller, at);
 				is_open.push(self.is_unchecked(t));
 			}
 			if !is_open.contains(&true) {
 				continue;
 			}
 			let has_open_rest = caller.has_rest_parameter() && is_open.last() == Some(&true);
-			let actual = self.type_at(value);
 			for t in self.types_taken_by(actual, &is_open, has_open_rest) {
 				found.extend(self.workspace_types_in(t));
 			}
 		}
+	}
+
+	fn types_returned_unchecked(&mut self, actual: T, callers: &[P<Signature>], found: &mut Vec<Key>) {
+		let mut signatures = Vec::new();
+		self.signatures_in(actual, &mut signatures);
+		for signature in signatures {
+			let given = self.checker.get_return_type_of_signature(signature);
+			if !self.is_unchecked(given) {
+				continue;
+			}
+			for caller in callers {
+				let wanted = self.checker.get_return_type_of_signature(*caller);
+				if wanted != given {
+					found.extend(self.workspace_types_in(wanted));
+				}
+			}
+		}
+	}
+
+	fn types_between(&mut self, actual: T, expected: T, found: &mut Vec<Key>) {
+		let mut callers = Vec::new();
+		self.signatures_in(expected, &mut callers);
+		self.types_used_unchecked(actual, &callers, found);
+		self.types_returned_unchecked(actual, &callers, found);
+	}
+
+	pub fn types_given_unchecked(&mut self, value: N) -> Vec<Key> {
+		let mut found = Vec::new();
+		if let Some(expected) = self.expected_at(value) {
+			let actual = self.type_at(value);
+			self.types_between(actual, expected, &mut found);
+		}
 		found
+	}
+
+	pub fn types_inherited_unchecked(&mut self, class: N, base: N) -> Vec<Key> {
+		let mut found = Vec::new();
+		let expected = self.type_at(base);
+		for member in class.members().iter().copied().filter(|member| member.type_node().is_none()) {
+			let Some(actual) = member.symbol() else { continue };
+			let Some(wanted) = self.checker.get_property_of_type(expected, name_of(member)) else { continue };
+			let (actual, wanted) = (self.checker.get_type_of_symbol(actual), self.checker.get_type_of_symbol(wanted));
+			self.types_between(actual, wanted, &mut found);
+		}
+		found
+	}
+
+	pub fn types_overwritten_unchecked(&mut self, target: N, value: N) -> Vec<Key> {
+		let given = self.type_at(value);
+		let mut found = Vec::new();
+		if self.is_unchecked(given) {
+			walk(target, &mut |part| {
+				if is(part, Kind::Identifier) {
+					found.extend(self.types_named_at(part));
+				}
+			});
+		}
+		found
+	}
+
+	pub fn types_merged_unchecked(&mut self, target: N, value: N) -> Vec<Key> {
+		let given = self.type_at(value);
+		if !self.is_unchecked(given) {
+			return Vec::new();
+		}
+		let t = self.type_at(target);
+		let properties = self.checker.get_properties_of_type(t);
+		let types: Vec<T> = properties.iter().map(|&property| self.checker.get_type_of_symbol(property)).collect();
+		types.into_iter().flat_map(|t| self.workspace_types_in(t)).copied().collect()
 	}
 }

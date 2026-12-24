@@ -37,9 +37,16 @@ impl Lane {
 	}
 
 	pub fn is_possibly_absent(&mut self, value: N) -> bool {
-		layers_of(value).any(|layer| {
-			let t = self.type_at(layer);
-			!self.is_present(t)
+		let t = self.type_at(value);
+		if !self.is_present(t) {
+			return true;
+		}
+		if let Some(inner) = layers_of(value).nth(1) {
+			return self.is_possibly_absent(inner);
+		}
+		branches_of(value).into_iter().any(|branch| {
+			let t = self.type_at(branch);
+			self.is_present(t) && self.is_possibly_absent(branch)
 		})
 	}
 

@@ -1,5 +1,5 @@
 import { describe, test } from 'bun:test'
-import { expectMarked, expectSilencedBy } from './support/workspace.ts'
+import { expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
 
 const BOX = `type Box = { width: number; height?: number }`
 const box = (code: string, mark: string) => ({
@@ -41,6 +41,30 @@ describe('stays silent about a type that unchecked data fills', () => {
 		[
 			'a function that takes any as a callback',
 			`declare const bus: { on: (use: (item: any) => void) => void }\nconst show = (item: Box) => item.height\nbus.on(show)`,
+		],
+		[
+			'a function that returns any, given to one that uses it',
+			`const parse = (text: string) => JSON.parse(text)\nconst show = (read: (text: string) => Box) => read('').height\nshow(parse)`,
+		],
+		[
+			'a function that returns a promise of any',
+			`const get = async (url: string) => (await fetch(url)).json()\nexport const api: { get: (url: string) => Promise<Box> } = { get }`,
+		],
+		[
+			'a method that returns any for an interface',
+			`interface Api { get(text: string): Box }\nclass Parser implements Api { get(text: string) { return JSON.parse(text) } }\nexport const api: Api = new Parser()`,
+		],
+		[
+			'destructured any',
+			`declare const loose: any\nexport const run = () => { let item: Box; ({ item } = loose); return item }`,
+		],
+		[
+			'a loop over any',
+			`declare const loose: any\nexport const run = () => { let item: Box; for (item of loose) return item }`,
+		],
+		[
+			'Object.assign of any',
+			`export class Shop { box = good; load(text: string) { Object.assign(this, JSON.parse(text)) } }`,
 		],
 		[
 			'an assertion function',
@@ -116,8 +140,27 @@ describe('follows typeof to the type behind a value', () => {
 		}))
 })
 
+describe('trusts the types of a query that brings its own function', () => {
+	const LOAD = `const load = async () => good`
+	const query = (options: string, load: string, mark = '') => ({
+		'src/box.ts': `declare const useQuery: <T = unknown>(options: { queryKey: string[]; queryFn?: () => Promise<T> }) => T\n${BOX}${mark}\nconst good: Box = { width: 1, height: 1 }\n${load}\nexport const useBox = () => useQuery<Box>({ queryKey: ['box'], ${options} })`,
+	})
+	const checked = query('queryFn: load', LOAD, ' // ← height')
+
+	test('and reports a field in it', () => expectMarked(checked))
+
+	test.each<[string, Files]>([
+		['without a function', query('', LOAD)],
+		['with a function that returns any', query('queryFn: load', `const load = async () => (await fetch('/')).json()`)],
+	])('but stays silent %s', (_, files) => expectSilencedBy(checked, files))
+})
+
 describe('still reports a type', () => {
 	test.each<[string, string]>([
+		[
+			'when a method that returns something else gives any',
+			`interface Api { get(text: string): unknown; box: Box }\nclass Parser implements Api { box = good; get(text: string) { return JSON.parse(text) } }\nexport const api: Api = new Parser()`,
+		],
 		['when only its keys are asserted', `export const pick = (key: string) => good[key as keyof Box]`],
 		[
 			'when an empty map starts a property',

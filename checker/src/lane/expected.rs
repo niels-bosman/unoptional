@@ -3,7 +3,7 @@ use tsrs_core::P;
 
 use super::{Definition, Lane, T, parts_of};
 use crate::facts::{Key, Set};
-use crate::syntax::N;
+use crate::syntax::{N, layers_of};
 
 impl Lane {
 	pub(super) fn signatures_in(&mut self, t: T, found: &mut Vec<P<Signature>>) {
@@ -51,6 +51,21 @@ impl Lane {
 			Some((name, self.definitions_of_symbol(property)))
 		});
 		found.collect()
+	}
+
+	pub fn properties_at(
+		&mut self,
+		holder: N,
+		names: &Set<&'static str>,
+	) -> Vec<(&'static str, &'static [Definition])> {
+		let mut found = Vec::new();
+		for layer in layers_of(holder) {
+			let t = self.type_at(layer);
+			let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
+			let members = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
+			found.extend(members.into_iter().flat_map(|member| self.properties_among(member, names)));
+		}
+		found
 	}
 
 	pub fn expected_properties(

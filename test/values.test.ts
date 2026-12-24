@@ -131,7 +131,26 @@ describe('reads the value of an object', () => {
 		['a getter may leave undefined', `export const box: Box = { get height(): number | undefined { return } }`],
 		['a later spread may take away', `export const make = (part: Partial<Box>): Box => ({ height: 1, ...part })`],
 		['a function deletes', `export const drop = (box: Box) => { delete box.height }`],
+		['a looser type deletes', `const loose: Partial<Box> = good\ndelete loose.height`],
+		['a cast deletes', `for (const key of Object.keys(good)) delete (good as any)[key]`],
+		['Reflect deletes', `Reflect.deleteProperty(good, 'height')`],
+		['a looser type overwrites', `const loose: Partial<Box> = good\nloose.height = undefined`],
+		['an asserted value overwrites', `export const grow = (height?: number) => { good.height = height! }`],
+		['Object.assign overwrites', `Object.assign(good, { height: undefined })`],
+		[
+			'Object.assign may overwrite',
+			`export const grow = (part: { height?: number; wide?: boolean }) => Object.assign(good, part)`,
+		],
 	])('and stays silent about what %s', (_, code) =>
 		expectSilencedBy(inApp(`${BOX} // ← height\n${good}`), inApp(`${BOX}\n${good}\n${code}`)),
 	)
+
+	test.each<[string, string]>([
+		['Object.assign adds something else', `export const mark = (name: string) => Object.assign(good, { name })`],
+		['Object.assign writes a new value', `export const grow = (height: number) => Object.assign(good, { height })`],
+		[
+			'a whole box is deleted',
+			`const boxes: Record<string, Box> = { good }\nexport const drop = (key: string) => { delete boxes[key] }`,
+		],
+	])('and still reports it when %s', (_, code) => expectMarked(inApp(`${BOX} // ← height\n${good}\n${code}`)))
 })

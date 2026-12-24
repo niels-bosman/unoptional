@@ -13,7 +13,7 @@ An optional is reported only when all of this holds:
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
 
-- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it.
+- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it. The types of a TanStack query or mutation do count, because its own function is checked against them.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
 - **Other people's code:** exports of a package without `"private": true`, what those exports return or pass on, and names used in files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
@@ -23,6 +23,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
 - Values that contradict their type can fool it, for example from a wrong `.d.ts` file.
+- It does not see that a value is taken away by React's `cloneElement`, or by a `delete` in a function with a looser type of its own.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 
 ## What `--fix` leaves to you

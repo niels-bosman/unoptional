@@ -41,18 +41,20 @@ describe('still reports by mistake', () => {
 	const BOX = `type Box = { height?: number }\nexport const good: Box = { height: 1 }`
 
 	test.failing.each<[string, string]>([
-		['a field deleted through a looser type', `${BOX}\nconst loose: Partial<Box> = good\ndelete loose.height`],
 		[
 			'a field deleted by a function with a looser type',
 			`${BOX}\nconst wipe = (box: { height?: number }) => { delete box.height }\nwipe(good)`,
-		],
-		[
-			'a field that destructured any fills',
-			`${BOX}\ndeclare const loose: any\nexport const run = () => { let box: Box; ({ box } = loose); return box }`,
 		],
 		[
 			'a prop that cloneElement takes away',
 			`import { cloneElement, type ReactElement } from 'react'\nconst Chip = ({ label }: { label?: string }) => <i>{label}</i>\nconst Wrap = ({ children }: { children: ReactElement<any> }) => cloneElement(children, { label: undefined })\nexport const App = () => <Wrap><Chip label="a" /></Wrap>`,
 		],
 	])('%s', (_, source) => expectMarked(inApp(source)))
+
+	test.failing('a prop that only a helper of a published package names', () =>
+		expectMarked({
+			'package.json': '{ "name": "shop" }',
+			'src/shop.tsx': `import type { FC } from 'react'\ntype Props = { label?: string }\nconst named = (view: FC<Props>) => Object.assign(view, { displayName: 'Chip' })\nexport const Chip = named(({ label }) => <i>{label}</i>)\nexport const app = <Chip label="a" />`,
+		}),
+	)
 })

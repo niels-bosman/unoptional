@@ -51,7 +51,9 @@ pub fn is_handed_out(node: N) -> bool {
 		Kind::ClassExpression => !is(node, Kind::Constructor) && !is_hidden(node) && is_handed_out(parent),
 		Kind::ReturnStatement => is_returned_outside(parent),
 		Kind::ArrowFunction => parent.body() == Some(node) && is_handed_out(parent),
+		Kind::CallExpression | Kind::NewExpression => parent.arguments().contains(&node) && is_handed_out(parent),
 		Kind::ParenthesizedExpression
+		| Kind::ArrayLiteralExpression
 		| Kind::ConditionalExpression
 		| Kind::AsExpression
 		| Kind::SatisfiesExpression

@@ -8,6 +8,7 @@ use super::ledger::Ledger;
 use super::namespaces::record_namespaces;
 use super::overview::micros_for;
 use super::reach::{Reach, Reached};
+use super::removals::record_removals;
 use super::supplies::record_supplies;
 use super::survey::Survey;
 use super::trust::{record_mentions, record_unchecked_flows};
@@ -128,14 +129,17 @@ impl Case<'_> {
 		let others = || candidates.iter().copied().filter(|candidate| !candidate.is_parameter());
 		let files = self.files_reached_by(others());
 		let names: Set<&'static str> = others().map(|candidate| candidate.name).collect();
-		let may_supply = |survey: &Survey| files.has(survey.id) && !survey.literals.is_empty();
+		let may_supply =
+			|survey: &Survey| files.has(survey.id) && !(survey.literals.is_empty() && survey.changes.is_empty());
 		let found = self.visit(
 			(MICROS_BEFORE_TYPES, MICROS_PER_KB_SCREENED),
 			|member, survey| callers.may_be_in(member, survey) || may_supply(survey),
 			|lane, member, survey, ledger| {
 				callers.record(lane, member, survey, ledger);
 				if may_supply(survey) {
-					record_supplies(lane, survey, &index, &names, &files.parts_of(survey), ledger);
+					let parts = files.parts_of(survey);
+					record_supplies(lane, survey, &index, &names, &parts, ledger);
+					record_removals(lane, survey, &index, &names, &parts, ledger);
 				}
 			},
 		);

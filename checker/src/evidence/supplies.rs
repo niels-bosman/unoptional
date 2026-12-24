@@ -5,7 +5,7 @@ use super::ledger::Ledger;
 use super::reach::Parts;
 use super::survey::Survey;
 use crate::facts::{Key, Set, relate};
-use crate::lane::Lane;
+use crate::lane::{Definition, Lane};
 use crate::syntax::*;
 
 fn is_part_of_spread(node: N) -> bool {
@@ -89,13 +89,27 @@ fn are_present(lane: &mut Lane, children: &[N]) -> bool {
 	}
 }
 
+fn last_spread_with(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>) -> Option<N> {
+	let properties = literal.properties();
+	let later = written.map_or(properties, |at| &properties[at + 1..]);
+	later.iter().rev().filter_map(|&property| spread_in(property)).find(|&holder| lane.may_hold(holder, name))
+}
+
+fn copied_by(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>) -> &'static [Definition] {
+	if let Some(holder) = last_spread_with(lane, literal, name, written) {
+		return lane.definitions_held(holder, name);
+	}
+	let property = written.map(|at| literal.properties()[at]);
+	let shorthand = property.filter(|&property| is(property, Kind::ShorthandPropertyAssignment));
+	let value = property.and_then(value_in).or(shorthand.and_then(|property| property.name()));
+	value.map_or(&[], |value| lane.definitions_copied(value))
+}
+
 fn is_present(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>) -> bool {
 	let properties = literal.properties();
 	let value = written.and_then(|at| value_in(properties[at]));
 	let is_held = if is(literal, Kind::JsxAttributes) {
-		let later = written.map_or(properties, |at| &properties[at + 1..]);
-		let spreads: Vec<N> = later.iter().filter_map(|&property| spread_in(property)).collect();
-		match spreads.into_iter().rev().find(|&holder| lane.may_hold(holder, name)) {
+		match last_spread_with(lane, literal, name, written) {
 			Some(holder) => lane.surely_holds(holder, name),
 			None => written.is_some(),
 		}
@@ -132,7 +146,9 @@ pub fn record_supplies(
 			let is_supplied =
 				if nested.is_empty() { is_present(lane, literal, name, written) } else { are_present(lane, &nested) };
 			if !is_supplied {
-				ledger.omitted_candidates.extend(wanted);
+				let copied = copied_by(lane, literal, name, written);
+				let is_own_copy = |key: &Key| copied.iter().any(|definition| definition.key == *key);
+				ledger.omitted_candidates.extend(wanted.into_iter().filter(|key| !is_own_copy(key)));
 				continue;
 			}
 			if survey.is_test {

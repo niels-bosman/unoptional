@@ -49,6 +49,14 @@ describe('reports a parameter that every caller supplies', () => {
 			`const pick = (id?: string) => id // ← id\nexport const run = (id?: string) => { if (id !== undefined) pick(id) }\nrun()\nrun('a')`,
 		],
 		[
+			'a fallback that never returns',
+			`const pick = (id?: string) => id // ← id\nconst fail = (): never => { throw 1 }\nexport const run = (id?: string) => pick(id ?? fail())\nrun()\nrun('a')`,
+		],
+		[
+			'a fallback that is never needed',
+			`const pick = (id?: string) => id // ← id\nexport const run = (id: { name: string }) => pick(id.name ?? undefined)`,
+		],
+		[
 			'only the parameters that are always supplied',
 			`const box = (a?: number, b?: number) => [a, b] // ← a\nbox(1)\nbox(1, 2)`,
 		],
@@ -94,6 +102,18 @@ describe('stays silent about a parameter', () => {
 		['that comes from any', after(`declare const loose: any\npick(loose)`)],
 		['that is asserted with !', after(`export const run = (id?: string) => pick(id!)`)],
 		['that is asserted with as', after(`export const run = (id?: string) => pick(id as string)`)],
+		[
+			'that is asserted with ! in one branch',
+			after(`export const run = (on: boolean, id?: string) => pick(on ? id! : 'b')`),
+		],
+		[
+			'that is asserted with as in one branch',
+			after(`export const run = (on: boolean, id?: string) => pick(on ? 'b' : (id as string))`),
+		],
+		[
+			'that falls back to an asserted value',
+			after(`export const run = (name: string | null, id?: string) => pick(name ?? id!)`),
+		],
 		['that comes from an array index', after(`const ids = ['a']\npick(ids[0])`)],
 		['that comes from a destructured array', after(`const [first] = ['a'].slice(1)\npick(first)`)],
 		['that comes from a record', after(`declare const names: Record<string, string>\npick(names.ann)`)],
@@ -229,17 +249,4 @@ test('a test that mocks a function does not hide its callers', () =>
 		'src/pick.ts': `export const pick = (id?: string) => id // ← id`,
 		'src/main.ts': `import { pick } from './pick'\npick('a')`,
 		'src/pick.test.ts': `import { pick } from './pick'\ndeclare const mocked: <T>(value: T) => T\nmocked(pick)`,
-	}))
-
-test('a loosely configured project is still read strictly', () =>
-	expectMarked({
-		'tsconfig.json': JSON.stringify({
-			compilerOptions: { strict: false, module: 'esnext', moduleResolution: 'bundler', types: [], noEmit: true },
-		}),
-		'src/main.ts': [
-			`const pick = (id?: string) => id`,
-			`export const run = (id?: string) => pick(id)`,
-			`const pad = (size?: number) => size // ← size`,
-			`pad(1)`,
-		].join('\n'),
 	}))

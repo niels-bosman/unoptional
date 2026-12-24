@@ -1,8 +1,9 @@
 use tsrs_ast::{Kind, is_type_node};
 
+use super::containers::untyped_calls_in;
 use super::index::Index;
 use super::ledger::Ledger;
-use super::places::{Place, place_of, untyped_calls_in};
+use super::places::{Place, place_of};
 use super::reach::Parts;
 use super::supplies::spread_in;
 use super::survey::Survey;
@@ -172,6 +173,12 @@ pub fn record_unchecked_flows(
 		for call in untyped_calls_in(value) {
 			ledger.distrusted_types.extend(lane.types_invented_by(call, value, suspects));
 		}
+	}
+	for &(target, value) in survey.overwrites.iter().filter(|(_, value)| parts.has(*value, survey)) {
+		ledger.distrusted_types.extend(lane.types_overwritten_unchecked(target, value));
+	}
+	for &(class, base) in survey.bases.iter().filter(|(class, _)| parts.has(*class, survey)) {
+		ledger.distrusted_types.extend(lane.types_inherited_unchecked(class, base));
 	}
 	for &literal in literals() {
 		for spread in literal.properties().iter().filter_map(|&property| spread_in(property)) {

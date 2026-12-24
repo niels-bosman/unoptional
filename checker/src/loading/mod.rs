@@ -66,7 +66,7 @@ fn strict_text(listed: &Planned) -> String {
 	};
 	let base = marshal_string(&format!("./{}", base_name(&listed.config)));
 	format!(
-		r#"{{"extends":{base},"compilerOptions":{{"strict":true,"noUncheckedIndexedAccess":true,"noEmit":true,"composite":false,"incremental":false,"declaration":false,"skipLibCheck":true}}{files}}}"#
+		r#"{{"extends":{base},"compilerOptions":{{"strict":true,"strictNullChecks":true,"noUncheckedIndexedAccess":true,"noEmit":true,"composite":false,"incremental":false,"declaration":false,"skipLibCheck":true}}{files}}}"#
 	)
 }
 

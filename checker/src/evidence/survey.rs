@@ -3,8 +3,9 @@ use tsrs_ast::{Kind, SourceFile, SymbolFlags};
 use tsrs_core::P;
 
 use super::candidates::Candidate;
-use super::flows::values_flowing_at;
-use super::receivers::{DeclaredReceiver, can_be_evidence, receiver_of};
+use super::flows::{overwritten_at, values_flowing_at};
+use super::receivers::{DeclaredReceiver, can_be_evidence, receiver_of, styled_receiver_of};
+use super::removals::is_change;
 use super::scene::Scene;
 use crate::facts::{FileId, Key, Set};
 use crate::syntax::*;
@@ -24,6 +25,9 @@ pub struct Survey {
 	pub wrappers: Vec<(N, N)>,
 	pub literals: Vec<N>,
 	pub flows: Vec<N>,
+	pub changes: Vec<N>,
+	pub bases: Vec<(N, N)>,
+	pub overwrites: Vec<(N, N)>,
 	pub type_names: Vec<&'static str>,
 	pub typed_values: Vec<&'static str>,
 	pub type_literals: Vec<N>,
@@ -77,7 +81,7 @@ impl Survey {
 		if let Some(&wrapped) = call.arguments().first()
 			&& is_component_wrapper(callee)
 		{
-			self.wrappers.extend(variable_holding(call).map(|variable| (variable, wrapped)));
+			self.wrappers.extend(variable_holding(outermost_layer(call)).map(|variable| (variable, wrapped)));
 		}
 	}
 
@@ -96,6 +100,10 @@ impl Survey {
 				}
 			}
 		}
+		if is_styled(node) {
+			self.receivers.extend((!self.is_test).then(|| styled_receiver_of(node, scene)));
+			self.wrappers.extend(variable_holding(node).zip(styled_base(node)));
+		}
 		self.flows.extend(values_flowing_at(node).filter(|&value| is_any_layer_handwritten(value, self.file)));
 		self.loads.extend(loaded_specifier(node));
 		if is_type_declaration(node) {
@@ -109,8 +117,12 @@ impl Survey {
 			self.type_queries.push(node);
 		}
 		self.collect_rename(node);
+		self.overwrites.extend(overwritten_at(node));
+		self.bases.extend(bases_of(node).map(|base| (node, base)));
 		if matches!(node.kind(), Kind::ObjectLiteralExpression | Kind::JsxAttributes) {
 			self.literals.push(node);
+		} else if is_change(node) {
+			self.changes.push(node);
 		} else if is_call(node) {
 			self.collect_call(node);
 		}
@@ -133,6 +145,9 @@ impl Survey {
 			wrappers: Vec::new(),
 			literals: Vec::new(),
 			flows: Vec::new(),
+			changes: Vec::new(),
+			bases: Vec::new(),
+			overwrites: Vec::new(),
 			type_names: Vec::new(),
 			typed_values: Vec::new(),
 			type_literals: Vec::new(),

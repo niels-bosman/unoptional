@@ -1,4 +1,5 @@
 mod contents;
+mod copies;
 mod expected;
 mod inferred;
 mod members;
