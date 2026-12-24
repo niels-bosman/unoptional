@@ -6,10 +6,11 @@ import { text } from 'node:stream/consumers'
 export type Source = { repository: string; commit: string; folder: string; install: string[] }
 
 const CACHE = resolve(import.meta.dirname, '../open-source/.cache')
+const WITHOUT_THEIR_TOOLS = { ...process.env, MISE_IGNORED_CONFIG_PATHS: CACHE }
 
 const run = async (command: string, args: string[], cwd: string) => {
 	const { promise: code, resolve: close } = Promise.withResolvers<number | null>()
-	const child = spawn(command, args, { cwd, stdio: ['ignore', 'ignore', 'pipe'] })
+	const child = spawn(command, args, { cwd, env: WITHOUT_THEIR_TOOLS, stdio: ['ignore', 'ignore', 'pipe'] })
 
 	child.on('close', close)
 	const errors = await text(child.stderr)

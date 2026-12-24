@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { cloneOnce } from '../test/support/clone.ts'
-import { codebases } from './codebases.ts'
+import { codebases, type Codebase } from './codebases.ts'
 
 const RUNS = 3
 
@@ -18,13 +18,19 @@ if (unknown.length > 0) {
 	throw new Error(`Unknown codebase ${unknown.join(', ')}. Use ${Object.keys(codebases).join(', ')}.`)
 }
 
-const runOnce = (checkout: string, root: string) => {
+type Subject = { name: string; root: string; codebase: Codebase }
+
+const runOnce = (checkout: string, { codebase, root }: Subject) => {
 	const start = performance.now()
-	const { status, stderr, stdout } = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--json'], {
-		cwd: root,
-		encoding: 'utf8',
-		maxBuffer: 1 << 28,
-	})
+	const { status, stderr, stdout } = spawnSync(
+		process.execPath,
+		[join(checkout, 'src/cli.ts'), '--json', ...codebase.args],
+		{
+			cwd: root,
+			encoding: 'utf8',
+			maxBuffer: 1 << 28,
+		},
+	)
 
 	if (status !== 0 && status !== 1) {
 		throw new Error(`${checkout} failed in ${root}:\n${stderr}`)
@@ -33,22 +39,22 @@ const runOnce = (checkout: string, root: string) => {
 	return { seconds: (performance.now() - start) / 1000, output: stdout }
 }
 
-const measure = (checkout: string, root: string) => {
-	const runs = Array.from({ length: RUNS }, () => runOnce(checkout, root))
+const measure = (checkout: string, subject: Subject) => {
+	const runs = Array.from({ length: RUNS }, () => runOnce(checkout, subject))
 	const [fastest = 0, median = fastest] = runs.map(({ seconds }) => seconds).toSorted((a, b) => a - b)
 
 	return { median, outputs: runs.map(({ output }) => output) }
 }
 
-const rowFor = (name: string, root: string) => {
-	const measured = checkouts.map(checkout => measure(checkout, root))
+const rowFor = (subject: Subject) => {
+	const measured = checkouts.map(checkout => measure(checkout, subject))
 	const times = measured.map(({ median }) => median)
 	const [output = '[]', ...rest] = new Set(measured.flatMap(({ outputs }) => outputs))
 	const findings: unknown = JSON.parse(output)
 	const [before = 0, after = before] = times
 
 	return [
-		name,
+		subject.name,
 		...times.map(seconds => `${seconds.toFixed(2)} s`),
 		...(others.length > 0 ? [`${(before / after).toFixed(1)}x`] : []),
 		rest.length > 0 ? 'DIFFERENT' : String(Array.isArray(findings) ? findings.length : 0),
@@ -62,9 +68,16 @@ const print = (cells: string[]) => {
 const wanted = Object.entries(codebases).filter(([name]) => positionals.length === 0 || positionals.includes(name))
 const header = ['Codebase', ...others.map(() => 'Before'), 'Now', ...others.map(() => 'Faster'), 'Findings']
 
+const subjects: Subject[] = []
+
+for (const [name, codebase] of wanted) {
+	console.error(`Getting ${name}`)
+	subjects.push({ name, codebase, root: await cloneOnce(name, codebase, () => {}) })
+}
+
 print(header)
 print(header.map(() => '---'))
 
-for (const [name, codebase] of wanted) {
-	print(rowFor(name, await cloneOnce(name, codebase, () => {})))
+for (const subject of subjects) {
+	print(rowFor(subject))
 }
