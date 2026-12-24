@@ -29,6 +29,12 @@ lto = "fat"
 panic = "abort"
 strip = true
 
+[profile.fast]
+inherits = "release"
+codegen-units = 16
+incremental = true
+lto = "off"
+
 [lints.rust]
 warnings = "deny"
 
