@@ -63,12 +63,12 @@ A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 
 | Codebase | Time   | Memory |
 | -------- | ------ | ------ |
-| Cal.com  | 1.26 s | 1.5 GB |
-| Sentry   | 2.01 s | 3.8 GB |
-| Supabase | 2.57 s | 4.6 GB |
-| Twenty   | 2.86 s | 4.2 GB |
-| n8n      | 3.88 s | 6.1 GB |
-| VS Code  | 5.92 s | 7.3 GB |
+| Cal.com  | 1.49 s | 1.7 GB |
+| Sentry   | 2.20 s | 3.8 GB |
+| Supabase | 3.14 s | 4.8 GB |
+| Twenty   | 3.18 s | 5.0 GB |
+| n8n      | 4.47 s | 7.1 GB |
+| VS Code  | 7.09 s | 7.5 GB |
 
 - On macOS and Linux, a native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
 - On other systems, the same check runs in Node, with a few workers. It takes about ten times longer, and its rules are older: it finds less, and it misses some of the reasons to stay silent. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
