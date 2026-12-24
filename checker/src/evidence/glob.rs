@@ -28,6 +28,7 @@ fn matches_class(class: &[u8], byte: u8) -> bool {
 fn matches(pattern: &[u8], text: &[u8]) -> bool {
 	match pattern {
 		[] => text.is_empty(),
+		[b'*', b'*', b'/', b'*', b'*', ..] => matches(&pattern[3..], text),
 		[b'*', b'*', b'/', rest @ ..] => {
 			matches(rest, text) || (0..text.len()).any(|at| text[at] == b'/' && matches(rest, &text[at + 1..]))
 		}

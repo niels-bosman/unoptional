@@ -95,6 +95,28 @@ impl Case<'_> {
 		sources.iter().filter(is_faked).map(|source| source.key).collect()
 	}
 
+	fn files_around(&self, sources: &[Definition], known: Reached) -> Reached {
+		let declared = sources.iter().filter(|source| !is(source.node, Kind::Parameter));
+		let spots = declared.flat_map(|source| {
+			let named = ancestors(source.node).filter(|around| !name_of(*around).is_empty());
+			named.map(|around| (source.key.file, Name::Text(name_of(around))))
+		});
+		self.reach.files_naming(spots, known)
+	}
+
+	fn doubted_by_tests(&self, defaults: &Set<Key>, reached: &Reached) -> Vec<Key> {
+		let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
+		let sources = self.ledger.sources.values().copied();
+		let sources: Vec<Definition> =
+			sources.filter(|source| !is_optional(source.node) && strict.contains(&source.key)).collect();
+		if sources.is_empty() {
+			return Vec::new();
+		}
+		let index = Index { asks_tests: true, ..self.index_of(&sources, &strict) };
+		let found = self.supplies_for(&index, reached).into_iter().flat_map(|part| part.omitted_candidates);
+		found.chain(self.faked_by_tests(&sources, reached)).collect()
+	}
+
 	pub fn doubt(&mut self) {
 		let judged: Vec<&Candidate> =
 			self.judge(Known::Everything).into_iter().map(|judgement| judgement.candidate).collect();
@@ -102,7 +124,8 @@ impl Case<'_> {
 		let defaults = judged.iter().filter(|candidate| candidate.proof == Proof::OfValues);
 		let defaults: Set<Key> = defaults.map(|candidate| candidate.key).collect();
 		let mut asked: Set<(Key, bool)> = Set::default();
-		let (mut doubted, mut doubted_by_tests) = (Set::default(), Set::default());
+		let mut doubted = Set::default();
+		let mut files = Reached::default();
 		loop {
 			let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
 			let mut sources = self.sources_of(&wave);
@@ -116,27 +139,18 @@ impl Case<'_> {
 			doubted.extend(sources.iter().filter(is_unset).map(|source| source.key));
 			wave = sources.iter().map(|source| source.key).collect();
 			let mut found = Ledger::default();
-			let declared = sources.iter().filter(|source| !is(source.node, Kind::Parameter));
-			let files = self.reach.files_naming(declared.flat_map(|source| {
-				let named = ancestors(source.node).filter(|around| !name_of(*around).is_empty());
-				named.map(|around| (source.key.file, Name::Text(name_of(around))))
-			}));
+			files = self.files_around(&sources, files);
 			for part in self.supplies_for(&self.index_of(&sources, &strict), &files) {
 				found.absorb(part);
 			}
 			doubted.extend(found.omitted_candidates);
-			sources.retain(|source| strict.contains(&source.key));
-			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict) };
-			let in_tests = self.supplies_for(&index, &files);
-			doubted_by_tests.extend(in_tests.into_iter().flat_map(|part| part.omitted_candidates));
-			doubted_by_tests.extend(self.faked_by_tests(&sources, &files));
 			self.ledger.absorb(Ledger {
 				fed_by_source: found.fed_by_source,
 				sources: found.sources,
 				..Ledger::default()
 			});
 		}
-		let by_tests = follow_all(doubted_by_tests, &self.ledger.fed_by_source);
+		let by_tests = follow_all(self.doubted_by_tests(&defaults, &files), &self.ledger.fed_by_source);
 		self.ledger.omitted_candidates.extend(by_tests.intersection(&defaults));
 		self.ledger.omitted_candidates.extend(follow_all(doubted, &self.ledger.fed_by_source));
 	}

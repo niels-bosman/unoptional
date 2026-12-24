@@ -17,10 +17,12 @@ describe('stays silent when a module is reached as a whole', () => {
 					'export const load = (name: string) => import(`./${name}`)\nexport const names = ["open"]\nexport type Box = {}',
 			},
 		],
-		...['./page', './${name}.js', '../${name}.ts', '@/${name}', '#src/${name}'].map((path): [string, Files] => [
-			`through a dynamic import of the template ${path}`,
-			{ 'src/more.ts': `export const load = (name: string) => [name, import(\`${path}\`)]` },
-		]),
+		...['./page', './${name}.js', '../${name}.ts', '@/${name}', '#src/${name}', '../${name}/${name}/${name}age'].map(
+			(path): [string, Files] => [
+				`through a dynamic import of the template ${path}`,
+				{ 'src/more.ts': `export const load = (name: string) => [name, import(\`${path}\`)]` },
+			],
+		),
 		...[
 			'./pag*.ts',
 			'./@(page|other).ts',

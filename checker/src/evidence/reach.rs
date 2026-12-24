@@ -11,7 +11,7 @@ type Spot = (FileId, Name);
 
 pub struct Reach {
 	outlines: FxHashMap<FileId, FileOutline>,
-	scripts: Vec<FileId>,
+	scripts: Set<FileId>,
 	importers: FxHashMap<FileId, FxHashMap<Name, Vec<Spot>>>,
 	users: FxHashMap<&'static str, Vec<(FileId, bool)>>,
 }
@@ -127,7 +127,7 @@ impl Walk<'_> {
 		let graph = self.graph;
 		for &(file, is_member) in graph.users.get(global).into_iter().flatten() {
 			self.reach(file, Name::Text(global));
-			if is_member && self.found.whole.insert(file) {
+			if is_member && (self.found.whole.insert(file) || graph.scripts.contains(&file)) {
 				for &name in graph.outlines.get(&file).into_iter().flat_map(|outline| &outline.names) {
 					self.reach(file, name);
 				}
@@ -181,11 +181,11 @@ impl Reach {
 	}
 
 	pub fn files_affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
-		self.files_naming(keys.map(|key| (key.file, Name::Candidate(key))))
+		self.files_naming(keys.map(|key| (key.file, Name::Candidate(key))), Reached::default())
 	}
 
-	pub fn files_naming(&self, spots: impl Iterator<Item = Spot>) -> Reached {
-		let mut walk = Walk { graph: self, found: Reached::default(), queue: Vec::new() };
+	pub fn files_naming(&self, spots: impl Iterator<Item = Spot>, found: Reached) -> Reached {
+		let mut walk = Walk { graph: self, found, queue: Vec::new() };
 		spots.for_each(|(file, name)| walk.reach(file, name));
 		let mut reached = walk.follow();
 		reached.whole.extend(&self.scripts);
