@@ -12,6 +12,7 @@ const PLATFORMS: Record<string, string> = {
 
 const folder = resolve(import.meta.dirname, '../native')
 const [target = ''] = process.argv.slice(2)
+const profile = process.env.PROFILE ?? 'release'
 const platform = target === '' ? `${process.platform}-${process.arch}` : PLATFORMS[target]
 
 if (!platform) {
@@ -19,7 +20,7 @@ if (!platform) {
 }
 const { status } = spawnSync(
 	'cargo',
-	['build', '--release', '--locked', '--target-dir', 'target', ...(target === '' ? [] : ['--target', target])],
+	['build', '--profile', profile, '--locked', '--target-dir', 'target', ...(target === '' ? [] : ['--target', target])],
 	{ cwd: folder, stdio: 'inherit' },
 )
 
@@ -29,6 +30,6 @@ if (status !== 0) {
 const program = join(folder, 'bin', platform)
 
 mkdirSync(join(folder, 'bin'), { recursive: true })
-copyFileSync(join(folder, 'target', target, 'release/unoptional'), program)
+copyFileSync(join(folder, 'target', target, profile, 'unoptional'), program)
 writeFileSync(join(folder, 'bin/LICENSES.txt'), collectLicenses(folder))
 console.log(`Built ${program}`)
