@@ -7,10 +7,14 @@ use crate::facts::{Key, Set};
 use crate::syntax::*;
 
 fn mentions(root: N, name: &str) -> bool {
-	contains(root, &|node| is(node, Kind::Identifier) && node.text() == name)
+	let is_only_part =
+		is(root, Kind::TypeReference) && last_name_of(root.as_type_reference_node().type_name).contains("Partial");
+	!is_only_part
+		&& ((is(root, Kind::Identifier) && root.text() == name)
+			|| root.for_each_child(&mut |child| mentions(child, name)))
 }
 
-fn invents_its_result(declaration: N) -> bool {
+pub(super) fn invents_its_result(declaration: N) -> bool {
 	let Some(function) = declaration.function_like_data() else { return false };
 	let Some(names) = function.type_parameters.get() else { return false };
 	names.nodes().iter().map(|&parameter| name_of(parameter)).any(|name| {

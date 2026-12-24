@@ -1,3 +1,4 @@
+use tsrs_ast::SymbolFlags;
 use tsrs_checker::{Signature, TypeFlags};
 use tsrs_core::P;
 
@@ -80,6 +81,13 @@ impl Lane {
 		}
 		let members = self.members_that_fit(literal, t, names);
 		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()
+	}
+
+	pub fn is_required_at(&mut self, literal: N, name: &str) -> bool {
+		let Some(expected) = self.expected_at(literal) else { return false };
+		let t = self.without_null_or_promise(expected);
+		let property = self.checker.get_property_of_type(t, name);
+		property.is_some_and(|property| !property.flags().intersects(SymbolFlags::Optional))
 	}
 
 	pub(super) fn expected_among(&mut self, value: N, wanted: &Set<Key>) -> Option<T> {

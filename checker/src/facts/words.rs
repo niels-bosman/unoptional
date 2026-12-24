@@ -11,6 +11,20 @@ pub fn words_in(text: &'static str) -> impl Iterator<Item = &'static str> {
 	})
 }
 
+pub fn words_in_code_blocks(text: &'static str) -> impl Iterator<Item = &'static str> {
+	const LANGUAGES: [&str; 9] = ["ts", "tsx", "js", "jsx", "typescript", "javascript", "vue", "svelte", "astro"];
+	let mut is_code = false;
+	text.lines()
+		.filter(move |line| match line.trim_start().strip_prefix("```") {
+			Some(language) => {
+				is_code = !is_code && LANGUAGES.contains(&words_in(language).next().unwrap_or_default());
+				false
+			}
+			None => is_code,
+		})
+		.flat_map(words_in)
+}
+
 pub fn words_outside_inline_code(text: &'static str) -> impl Iterator<Item = &'static str> {
 	text.lines()
 		.flat_map(|line| {

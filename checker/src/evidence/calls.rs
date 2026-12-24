@@ -2,6 +2,7 @@ use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind};
 
 use super::candidates::{Candidate, Role};
+use super::doubts::record_sources;
 use super::escapes::is_handed_out;
 use super::index::Index;
 use super::ledger::Ledger;
@@ -14,6 +15,7 @@ use crate::facts::{Key, Set, relate};
 use crate::lane::Lane;
 use crate::syntax::*;
 use crate::threads::{parallel, threads};
+use crate::workspace::is_story;
 
 type Parameters = FxHashMap<Key, Vec<&'static Candidate>>;
 
@@ -31,6 +33,10 @@ struct Recorder<'a> {
 	values: Vec<(Receiver, N)>,
 }
 
+fn is_rendered(hook: N) -> bool {
+	hook.parent().is_some_and(|call| is_call(call) && callee_name(callee_of(call)).starts_with("renderHook"))
+}
+
 impl Recorder<'_> {
 	fn call(&mut self, receiver: &Receiver, call: N, start: u32) {
 		let site = Key::site(self.survey.id, start);
@@ -44,13 +50,16 @@ impl Recorder<'_> {
 		for &candidate in self.parameters.get(&receiver.key).into_iter().flatten() {
 			let Role::Parameter { index, .. } = candidate.role else { continue };
 			let value = passed.get(index).filter(|_| index < spread);
-			if value.is_none_or(|&value| self.lane.is_possibly_absent(value)) {
-				let copied = value.map_or(&[][..], |&value| self.lane.definitions_copied(value));
+			if value.is_none_or(|&value| self.lane.is_possibly_absent(value, candidate.proof)) {
+				let own = value.filter(|_| !self.survey.is_test);
+				let copied = own.map_or(&[][..], |&value| self.lane.definitions_copied(value));
 				if !copied.iter().any(|definition| definition.key == candidate.key) {
 					self.ledger.omitted_candidates.insert(candidate.key);
 				}
 			} else if is_evidence {
 				relate(&mut self.ledger.suppliers_by_candidate, candidate.key, site);
+				let sources = value.map_or(Vec::new(), |&value| self.lane.declarations_behind(value));
+				record_sources(&sources, candidate.key, self.ledger);
 			}
 		}
 	}
@@ -83,6 +92,10 @@ impl Recorder<'_> {
 				if receiver.key != Key::component(receiver.key.file) {
 					self.ledger.passed_around_receivers.insert(receiver.key);
 				}
+			}
+			Use::Value(node) if is_story(self.survey.file.get().file_name()) || is_rendered(node) => {
+				self.ledger.passed_around_receivers.insert(receiver.key);
+				self.ledger.leaked_receivers.insert(receiver.key);
 			}
 			Use::Value(node) if self.survey.is_test || (receiver.is_component && is_selector(node)) => {}
 			Use::Value(node) => self.value(receiver, node),

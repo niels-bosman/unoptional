@@ -9,6 +9,7 @@ pub(super) struct Parsed {
 	pub config: String,
 	pub files: Vec<String>,
 	pub options: P<CompilerOptions>,
+	pub has_strays: bool,
 }
 
 pub(super) fn references_of(parsed: P<ParsedCommandLine>) -> Vec<String> {
@@ -34,6 +35,6 @@ pub(super) fn visit(
 	}
 	let files = parsed.get().file_names().to_vec();
 	if let Some(options) = parsed.get().compiler_options().filter(|_| !files.is_empty()) {
-		ordered.push(Parsed { config: config.to_owned(), files, options });
+		ordered.push(Parsed { config: config.to_owned(), files, options, has_strays: false });
 	}
 }

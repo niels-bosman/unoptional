@@ -13,7 +13,9 @@ use super::supplies::record_supplies;
 use super::survey::Survey;
 use super::trust::{record_mentions, record_unchecked_flows};
 use crate::crew::Crew;
-use crate::facts::{FileId, Relation, Set, follow_all, relate, related, words_in, words_outside_inline_code};
+use crate::facts::{
+	FileId, Relation, Set, follow_all, relate, related, words_in, words_in_code_blocks, words_outside_inline_code,
+};
 use crate::lane::{Lane, MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
 use crate::threads::{parallel, threads};
 
@@ -46,7 +48,7 @@ fn relevant(surveys: &[Vec<Survey>], is_relevant: impl Fn(usize, &Survey) -> boo
 	chosen
 }
 
-fn reversed<A: Copy + Eq + Hash, B: Copy + Eq + Hash>(relation: &Relation<A, B>) -> Relation<B, A> {
+pub fn reversed<A: Copy + Eq + Hash, B: Copy + Eq + Hash>(relation: &Relation<A, B>) -> Relation<B, A> {
 	let mut result = Relation::default();
 	for (&from, targets) in relation {
 		for &to in targets {
@@ -79,12 +81,23 @@ impl Case<'_> {
 	fn record_names_outside_projects(&mut self) {
 		let files = self.crew.world.files;
 		let is_loaded = |file| self.crew.members.iter().any(|member| member.loaded.contains(&file));
-		let outside: Vec<FileId> =
-			files.ids().filter(|&file| files.is_source(file) && !files.is_test(file) && !is_loaded(file)).collect();
+		let is_page = |file| files.name(file).ends_with(".mdx");
+		let is_prose = |file| files.name(file).ends_with(".md");
+		let outside: Vec<FileId> = files
+			.ids()
+			.filter(|&file| {
+				files.is_source(file) && (!files.is_test(file) || is_page(file) || is_prose(file)) && !is_loaded(file)
+			})
+			.collect();
 		let words = parallel(&outside, threads(), |&file| {
 			let text = files.text(file);
-			let is_prose = files.name(file).ends_with(".mdx");
-			if is_prose { words_outside_inline_code(text).collect() } else { words_in(text).collect::<Set<_>>() }
+			if is_prose(file) {
+				words_in_code_blocks(text).collect()
+			} else if is_page(file) {
+				words_outside_inline_code(text).collect()
+			} else {
+				words_in(text).collect::<Set<_>>()
+			}
 		});
 		self.ledger.names_used_outside.extend(words.into_iter().flatten());
 	}
@@ -117,6 +130,28 @@ impl Case<'_> {
 		self.absorb(found);
 	}
 
+	pub fn supplies_for(&self, index: &Index, files: &Reached) -> Vec<Ledger> {
+		let callers = Callers::of(index, self.crew);
+		let others = index.candidates.values().filter(|candidate| !candidate.is_parameter());
+		let names: Set<&'static str> = others.map(|candidate| candidate.name).collect();
+		let may_supply =
+			|survey: &Survey| files.has(survey.id) && !(survey.literals.is_empty() && survey.changes.is_empty());
+		self.visit(
+			(MICROS_BEFORE_TYPES, MICROS_PER_KB_SCREENED),
+			|member, survey| {
+				!(index.holds_sources && survey.is_test) && (callers.may_be_in(member, survey) || may_supply(survey))
+			},
+			|lane, member, survey, ledger| {
+				callers.record(lane, member, survey, ledger);
+				if may_supply(survey) {
+					let parts = files.parts_of(survey);
+					record_supplies(lane, survey, index, &names, &parts, ledger);
+					record_removals(lane, survey, index, &names, &parts, ledger);
+				}
+			},
+		)
+	}
+
 	pub fn screen(&mut self) {
 		self.record_names_outside_projects();
 		let candidates = self.open_candidates(Known::Names);
@@ -125,24 +160,8 @@ impl Case<'_> {
 			_ => None,
 		});
 		let index = self.index.narrow(&candidates, &receivers.collect());
-		let callers = Callers::of(&index, self.crew);
-		let others = || candidates.iter().copied().filter(|candidate| !candidate.is_parameter());
-		let files = self.files_reached_by(others());
-		let names: Set<&'static str> = others().map(|candidate| candidate.name).collect();
-		let may_supply =
-			|survey: &Survey| files.has(survey.id) && !(survey.literals.is_empty() && survey.changes.is_empty());
-		let found = self.visit(
-			(MICROS_BEFORE_TYPES, MICROS_PER_KB_SCREENED),
-			|member, survey| callers.may_be_in(member, survey) || may_supply(survey),
-			|lane, member, survey, ledger| {
-				callers.record(lane, member, survey, ledger);
-				if may_supply(survey) {
-					let parts = files.parts_of(survey);
-					record_supplies(lane, survey, &index, &names, &parts, ledger);
-					record_removals(lane, survey, &index, &names, &parts, ledger);
-				}
-			},
-		);
+		let files = self.files_reached_by(candidates.iter().copied().filter(|candidate| !candidate.is_parameter()));
+		let found = self.supplies_for(&index, &files);
 		self.absorb(found);
 	}
 

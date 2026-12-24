@@ -1,10 +1,11 @@
 use tsrs_ast::{Kind, SourceFile};
 use tsrs_core::P;
 
-use super::candidates::{Candidate, Edit, Rewrite, Role};
+use super::candidates::{Candidate, Edit, Rewrite, Role, stand_in_for};
 use crate::facts::{FileId, Key};
+use crate::lane::Proof;
 use crate::syntax::*;
-use crate::workspace::{Files, is_declaration_file, is_java_script, is_script};
+use crate::workspace::{Files, is_declaration_file, is_script};
 
 pub struct Scene<'a> {
 	pub files: &'a Files,
@@ -19,7 +20,7 @@ impl Scene<'_> {
 
 	fn edit(&self, start: u32, end: u32) -> Option<Edit> {
 		let from = original_position(self.file, start)?;
-		Some(Edit { start: from, end: from + end - start })
+		Some(Edit { start: from, end: from + end - start, draft: "" })
 	}
 
 	fn rewrite(&self, declaration: N, start: u32, end: u32, text: String) -> Vec<Rewrite> {
@@ -34,6 +35,7 @@ impl Scene<'_> {
 			name,
 			start: original_start(node, self.file)?,
 			role,
+			proof: Proof::OfTypes,
 			blanks: Vec::new(),
 			advice: String::new(),
 			rewrites: Vec::new(),
@@ -53,16 +55,19 @@ impl Scene<'_> {
 		if let Some(annotation) = node.type_node() {
 			return self.removal(candidate, node, end_of(annotation), end_of(value), "remove the default");
 		}
-		let name = self.files.name(self.id);
-		if !is_script(name) || is_java_script(name) {
-			return Candidate { advice: "remove the default".into(), ..candidate };
-		}
+		let start = end_of(node.name().expect("a parameter has a name"));
 		let function = node.parent().expect("a parameter has a function");
 		let known = if takes_types_from_context(function) { "" } else { type_of_literal(value) };
+		let draft = stand_in_for(known);
+		let edit = self.edit(start, end_of(value)).filter(|edit| edit.end - edit.start >= draft.len() as u32);
+		let candidate =
+			Candidate { blanks: edit.map(|edit| Edit { draft, ..edit }).into_iter().collect(), ..candidate };
+		if !is_script(self.files.name(self.id)) {
+			return Candidate { advice: "remove the default".into(), ..candidate };
+		}
 		if known.is_empty() {
 			return Candidate { advice: "replace the default by a type".into(), ..candidate };
 		}
-		let start = end_of(node.name().expect("a parameter has a name"));
 		Candidate {
 			advice: format!("replace the default by `: {known}`"),
 			rewrites: self.rewrite(node, start, end_of(value), format!(": {known}")),
@@ -75,6 +80,9 @@ impl Scene<'_> {
 		let mark = node.question_token();
 		let default = node.initializer();
 		mark.or(default)?;
+		if is_shown_without_arguments(function, self.file) {
+			return None;
+		}
 		let index = function.parameters().iter().position(|&parameter| parameter == node)?;
 		let earlier = function.parameters()[..index].iter().filter(|earlier| earlier.question_token().is_some());
 		let role = Role::Parameter {
@@ -89,14 +97,17 @@ impl Scene<'_> {
 		let candidate = self.candidate(node, name, role)?;
 		Some(match (mark, default) {
 			(Some(mark), _) => self.removal(candidate, node, end_of(mark) - 1, end_of(mark), "remove the `?`"),
-			(None, Some(value)) => self.removal_of_default(candidate, node, value),
+			(None, Some(value)) => {
+				self.removal_of_default(Candidate { proof: Proof::OfValues, ..candidate }, node, value)
+			}
 			(None, None) => candidate,
 		})
 	}
 
 	fn property(&self, node: N) -> Option<Candidate> {
 		let mark = node.postfix_token().filter(|&mark| is(mark, Kind::QuestionToken))?;
-		let name = Some(name_of(node)).filter(|name| !name.is_empty())?;
+		let name =
+			Some(name_of(node)).filter(|name| !name.is_empty() && !is_forbidden(node) && !is_of_any_element(node))?;
 		let owners = type_owners(node).map(|owner| self.key(owner)).collect();
 		let candidate = self.candidate(node, name, Role::Property { owners })?;
 		Some(self.removal(candidate, node, end_of(mark) - 1, end_of(mark), "remove the `?`"))
@@ -122,6 +133,25 @@ impl Scene<'_> {
 		};
 		found.filter(|_| !is_declaration_file(self.files.name(self.id)) && !is_ambient(node))
 	}
+}
+
+fn is_forbidden(property: N) -> bool {
+	property.type_node().is_some_and(|written| matches!(written.kind(), Kind::NeverKeyword | Kind::UndefinedKeyword))
+}
+
+fn is_of_any_element(property: N) -> bool {
+	let around = type_owners(property).next().and_then(|owner| owner.parent());
+	around.is_some_and(|around| {
+		is(around, Kind::TypeReference) && last_name_of(around.as_type_reference_node().type_name) == "ReactElement"
+	})
+}
+
+fn is_shown_without_arguments(function: N, file: P<SourceFile>) -> bool {
+	let named = variable_holding(function).unwrap_or(function);
+	let statement = ancestors(function).find(|&around| is(around, Kind::VariableStatement));
+	let documented = statement.filter(|_| named != function).unwrap_or(function);
+	let before = file.get().text().get(offset(documented.pos()) as usize..start_of(documented, file) as usize);
+	!name_of(named).is_empty() && before.is_some_and(|before| before.contains(&format!("{}()", name_of(named))))
 }
 
 fn takes_types_from_context(function: N) -> bool {

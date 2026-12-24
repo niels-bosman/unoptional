@@ -191,3 +191,19 @@ describe('still reports a type', () => {
 		})
 	})
 })
+
+describe('stays silent about a type of values that go to code that does not check them', () => {
+	const send = (value: string, mark: string) => ({
+		'src/send.ts': `type Args = { id?: string }${mark}\ndeclare const send: (...given: unknown[]) => void\nexport const args: Args = { id: 'a' }\nsend(${value})`,
+	})
+
+	test('through satisfies', () => expectSilencedBy(send('args', ' // ← id'), send(`{ id: 'a' } satisfies Args`, '')))
+})
+
+test('stays silent about the constructor of a class that makes itself again', () => {
+	const retry = (base: string, mark: string) => ({
+		'src/retry.ts': `declare class Task<T> { constructor(run: (done: (value: T) => void) => void) }\nexport class Retry<T> extends ${base}<T> {\nconstructor(run: (done: (value: T) => void) => void, readonly times = 3) { super(done => run(done)) }${mark}\n}\nnew Retry<number>(done => done(1), 5)`,
+	})
+
+	return expectSilencedBy(retry('Task', ' // ← times'), retry('Promise', ''))
+})

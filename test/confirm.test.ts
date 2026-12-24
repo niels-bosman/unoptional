@@ -1,5 +1,5 @@
 import { describe, test } from 'bun:test'
-import { expectMarked } from './support/workspace.ts'
+import { expectMarked, expectSilencedBy } from './support/workspace.ts'
 
 const BOX = `export type Box = { size?: number } // ← size\nexport const box: Box = { size: 1 }`
 const LOOSE = `type Crate = { size?: number }\nexport const crate: Crate = { size: 1 }\nconst loose: { size?: number } = Object.freeze({})\nexport const crates: Crate[] = [loose]`
@@ -48,3 +48,13 @@ export const half: Count<${LONG(35)}>['length'] = 35
 export const sizes = (value: Count<${LONG(70)}>['length'] extends 70 ? { size: number } : object) => [value.size, { size: 2 } satisfies Box]`,
 		}))
 })
+
+test('sees a new error in a place that already had one', () =>
+	expectSilencedBy(
+		{
+			'src/block.ts': `export type Block = { title: string; label?: string } // ← label\nexport const blocks: Block[] = [{ title: 'a', label: 'b' }]`,
+		},
+		{
+			'src/other.ts': `import type { Block } from './block'\nconst extra: Record<string, { title: string }> = {}\nexport const others: Block[] = ['a'].map(slug => ({ slug, ...extra[slug] }))`,
+		},
+	))

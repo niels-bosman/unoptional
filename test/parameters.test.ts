@@ -54,7 +54,7 @@ describe('reports a parameter that every caller supplies', () => {
 		],
 		[
 			'a fallback that is never needed',
-			`const pick = (id?: string) => id // ← id\nexport const run = (id: { name: string }) => pick(id.name ?? undefined)`,
+			`const pick = (id?: string) => id // ← id\nexport const run = (id: { name: string }) => pick(id.name ?? 'a')`,
 		],
 		[
 			'only the parameters that are always supplied',

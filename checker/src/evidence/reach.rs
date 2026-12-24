@@ -186,10 +186,12 @@ impl Reach {
 	}
 
 	pub fn files_affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
+		self.files_naming(keys.map(|key| (key.file, Name::Candidate(key))))
+	}
+
+	pub fn files_naming(&self, spots: impl Iterator<Item = Spot>) -> Reached {
 		let mut walk = Walk::new(self, self.reached_by_anything());
-		for key in keys {
-			walk.reach(key.file, Name::Candidate(key));
-		}
+		spots.for_each(|(file, name)| walk.reach(file, name));
 		let mut reached = walk.follow();
 		reached.by_these.whole.extend(&self.scripts);
 		reached

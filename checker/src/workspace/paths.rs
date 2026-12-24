@@ -31,7 +31,7 @@ pub(super) fn module_of(file: &str) -> &str {
 }
 
 pub(super) fn is_source(file: &str) -> bool {
-	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "mdx"])) && !is_declaration_file(file)
+	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "mdx", "md"])) && !is_declaration_file(file)
 }
 
 const TEST_FOLDERS: [&str; 9] =
@@ -39,6 +39,14 @@ const TEST_FOLDERS: [&str; 9] =
 
 const TEST_PARTS: [&str; 11] =
 	["test", "spec", "test-d", "stories", "story", "cy", "e2e", "mock", "mocks", "fixture", "fixtures"];
+
+pub fn is_sample(path: &str) -> bool {
+	folder_of(path).split('/').any(|folder| matches!(folder, "__fixtures__" | "fixtures"))
+}
+
+pub fn is_story(file: &str) -> bool {
+	base_name(file).split('.').any(|part| matches!(part, "stories" | "story"))
+}
 
 pub(super) fn is_test_path(path: &str) -> bool {
 	let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));

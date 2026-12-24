@@ -26,7 +26,7 @@ impl Lane {
 		true
 	}
 
-	fn is_present(&mut self, t: T) -> bool {
+	pub(super) fn is_present(&mut self, t: T) -> bool {
 		if let Some(&known) = self.present.get(&t) {
 			return known;
 		}
@@ -36,18 +36,9 @@ impl Lane {
 		answer
 	}
 
-	pub fn is_possibly_absent(&mut self, value: N) -> bool {
+	pub(super) fn is_present_at(&mut self, value: N) -> bool {
 		let t = self.type_at(value);
-		if !self.is_present(t) {
-			return true;
-		}
-		if let Some(inner) = layers_of(value).nth(1) {
-			return self.is_possibly_absent(inner);
-		}
-		branches_of(value).into_iter().any(|branch| {
-			let t = self.type_at(branch);
-			self.is_present(t) && self.is_possibly_absent(branch)
-		})
+		self.is_present(t)
 	}
 
 	pub fn may_hold(&mut self, holder: N, name: &str) -> bool {

@@ -12,6 +12,7 @@ pub struct Receiver {
 	pub root: Option<&'static str>,
 	pub is_traceable: bool,
 	pub is_component: bool,
+	pub is_member: bool,
 }
 
 pub struct DeclaredReceiver {
@@ -20,7 +21,6 @@ pub struct DeclaredReceiver {
 	pub is_exported: bool,
 	pub is_leaked: bool,
 	pub is_handed_out: bool,
-	pub is_member: bool,
 }
 
 #[derive(Default)]
@@ -40,6 +40,11 @@ fn creates_itself(owner: N) -> bool {
 	contains(owner, &|node| is(node, Kind::NewExpression) && is(callee_of(node), Kind::ThisKeyword))
 }
 
+fn creates_its_kind(base: N) -> bool {
+	is(base, Kind::ExpressionWithTypeArguments)
+		&& base.expression().is_some_and(|base| matches!(callee_name(base), "Promise" | "Array"))
+}
+
 fn is_overloaded(function: N) -> bool {
 	let name = name_of(function);
 	let siblings = function.parent().map(children).unwrap_or_default();
@@ -50,7 +55,7 @@ fn is_overloaded(function: N) -> bool {
 fn host_of_constructor(function: N) -> Host {
 	let owner = function.parent().expect("a constructor has a class");
 	let name = name_of(owner);
-	let is_leaked = is_decorated(owner) || name.is_empty();
+	let is_leaked = is_decorated(owner) || name.is_empty() || bases_of(owner).any(creates_its_kind);
 	Host {
 		name,
 		declaration: Some(owner),
@@ -136,12 +141,12 @@ pub fn styled_receiver_of(component: N, scene: &Scene) -> DeclaredReceiver {
 			root: None,
 			is_traceable: false,
 			is_component: true,
+			is_member: false,
 		},
 		declaration: host.declaration.map(|declaration| scene.key(declaration)),
 		is_exported: host.statement.is_some_and(|statement| has_modifier(statement, Kind::ExportKeyword)),
 		is_leaked: host.declaration.is_none(),
 		is_handed_out: is_handed_out(component),
-		is_member: false,
 	}
 }
 
@@ -159,14 +164,14 @@ pub fn receiver_of(function: N, scene: &Scene) -> DeclaredReceiver {
 			is_traceable: host.is_traceable && !has_decorator && !starts_with_this && !is_overloaded(function),
 			is_component: is_jsx_file(scene.files.name(scene.id))
 				&& host.name.starts_with(|c: char| c.is_ascii_uppercase()),
+			is_member: matches!(function.kind(), Kind::MethodDeclaration | Kind::SetAccessor)
+				|| host.declaration.is_some_and(|declaration| is(declaration, Kind::PropertyDeclaration))
+				|| is_in_namespace.is_some_and(|parent| is(parent, Kind::ModuleBlock)),
 		},
 		declaration: host.declaration.map(|declaration| scene.key(declaration)),
 		is_exported: host.statement.is_some_and(|statement| has_modifier(statement, Kind::ExportKeyword)),
 		is_leaked: host.is_leaked || has_decorator,
 		is_handed_out: is_handed_out(function),
-		is_member: matches!(function.kind(), Kind::MethodDeclaration | Kind::SetAccessor)
-			|| host.declaration.is_some_and(|declaration| is(declaration, Kind::PropertyDeclaration))
-			|| is_in_namespace.is_some_and(|parent| is(parent, Kind::ModuleBlock)),
 	}
 }
 

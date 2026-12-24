@@ -28,6 +28,7 @@ pub struct Index {
 	pub namespace_names: Set<&'static str>,
 	pub reexported: Relation<&'static str, FileId>,
 	pub links: Vec<Link>,
+	pub holds_sources: bool,
 }
 
 fn receivers_at(
@@ -61,18 +62,35 @@ impl Index {
 		}
 	}
 
-	pub fn add(&mut self, survey: &Survey, files: &Files, ledger: &mut Ledger) {
-		self.candidates.extend(survey.candidates.iter().map(|&candidate| (candidate.key, candidate)));
-		for declared in &survey.receivers {
+	fn declare(&mut self, receivers: &[DeclaredReceiver], ledger: &mut Ledger) {
+		for declared in receivers {
 			self.receive(ledger, declared);
 			self.receiver_names.insert(declared.receiver.name);
-			if declared.is_member {
+			if declared.receiver.is_member {
 				self.member_names.insert(declared.receiver.name);
 			}
 			if let Some(declaration) = declared.declaration {
 				relate(&mut self.receivers_by_declaration, declaration, declared.receiver.key);
 			}
 		}
+	}
+
+	pub fn of_others(&self, candidates: &[&'static Candidate], receivers: &[DeclaredReceiver]) -> Index {
+		let mut index = Index {
+			candidates: candidates.iter().map(|&candidate| (candidate.key, candidate)).collect(),
+			namespace_names: self.namespace_names.clone(),
+			links: self.links.clone(),
+			holds_sources: true,
+			..Index::default()
+		};
+		index.declare(receivers, &mut Ledger::default());
+		index.follow_links();
+		index
+	}
+
+	pub fn add(&mut self, survey: &Survey, files: &Files, ledger: &mut Ledger) {
+		self.candidates.extend(survey.candidates.iter().map(|&candidate| (candidate.key, candidate)));
+		self.declare(&survey.receivers, ledger);
 		for (node, declared) in &survey.callbacks {
 			if is_handwritten(*node, survey.file) {
 				self.receive(ledger, declared);
@@ -87,7 +105,8 @@ impl Index {
 		if let Some(path) = file_name.strip_suffix(".vue") {
 			let key = Key::component(survey.id);
 			let name = base_name(path);
-			let receiver = Receiver { key, name, root: None, is_traceable: false, is_component: true };
+			let receiver =
+				Receiver { key, name, root: None, is_traceable: false, is_component: true, is_member: false };
 			self.receivers.insert(key, receiver);
 			ledger.exported_receivers.insert(key);
 			relate(&mut self.receivers_by_declaration, key, key);

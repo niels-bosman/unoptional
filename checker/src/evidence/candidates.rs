@@ -1,9 +1,17 @@
 use crate::facts::Key;
+use crate::lane::Proof;
+
+pub const STAND_INS: [(&str, &str); 3] = [("string", ":ª"), ("number", ":µ"), ("boolean", ":º")];
+
+pub fn stand_in_for(name: &str) -> &'static str {
+	STAND_INS.iter().find(|(known, _)| *known == name).map_or(":any", |(_, draft)| draft)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Edit {
 	pub start: u32,
 	pub end: u32,
+	pub draft: &'static str,
 }
 
 pub struct Rewrite {
@@ -23,6 +31,7 @@ pub struct Candidate {
 	pub name: &'static str,
 	pub start: u32,
 	pub role: Role,
+	pub proof: Proof,
 	pub blanks: Vec<Edit>,
 	pub advice: String,
 	pub rewrites: Vec<Rewrite>,

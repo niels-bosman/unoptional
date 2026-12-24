@@ -5,7 +5,7 @@ use tsrs_core::P;
 use super::candidates::Candidate;
 use super::flows::{overwritten_at, values_flowing_at};
 use super::receivers::{DeclaredReceiver, can_be_evidence, receiver_of, styled_receiver_of};
-use super::removals::is_change;
+use super::removals::{is_change, is_claim, unset_at};
 use super::scene::Scene;
 use crate::facts::{FileId, Key, Set};
 use crate::syntax::*;
@@ -33,6 +33,8 @@ pub struct Survey {
 	pub type_literals: Vec<N>,
 	pub type_queries: Vec<N>,
 	pub reexported: Vec<&'static str>,
+	pub reflected: Vec<&'static str>,
+	pub unset: Vec<&'static str>,
 	pub renames: Vec<N>,
 	pub specifiers: Vec<N>,
 	pub dynamic_imports: Vec<N>,
@@ -42,6 +44,13 @@ fn is_module_specifier(node: N) -> bool {
 	node.parent().is_some_and(|parent| {
 		matches!(parent.kind(), Kind::ImportDeclaration | Kind::JSImportDeclaration | Kind::ExportDeclaration)
 			&& parent.module_specifier() == Some(node)
+	})
+}
+
+fn names_a_member(text: N) -> bool {
+	text.parent().is_some_and(|parent| {
+		is(parent, Kind::ElementAccessExpression)
+			|| (is_call(parent) && callee_name(callee_of(parent)) == "get" && parent.arguments().get(1) == Some(&text))
 	})
 }
 
@@ -117,11 +126,12 @@ impl Survey {
 			self.type_queries.push(node);
 		}
 		self.collect_rename(node);
+		self.unset.extend(unset_at(node));
 		self.overwrites.extend(overwritten_at(node));
 		self.bases.extend(bases_of(node).map(|base| (node, base)));
 		if matches!(node.kind(), Kind::ObjectLiteralExpression | Kind::JsxAttributes) {
 			self.literals.push(node);
-		} else if is_change(node) {
+		} else if is_change(node) || (self.is_test && is_claim(node)) {
 			self.changes.push(node);
 		} else if is_call(node) {
 			self.collect_call(node);
@@ -153,6 +163,8 @@ impl Survey {
 			type_literals: Vec::new(),
 			type_queries: Vec::new(),
 			reexported: Vec::new(),
+			reflected: Vec::new(),
+			unset: Vec::new(),
 			renames: Vec::new(),
 			specifiers: Vec::new(),
 			dynamic_imports: Vec::new(),
@@ -161,6 +173,7 @@ impl Survey {
 			Kind::Identifier | Kind::PrivateIdentifier => survey.names.entry(node.text()).or_default().push(node),
 			Kind::StringLiteral => {
 				survey.texts.insert(node.text());
+				survey.reflected.extend(names_a_member(node).then_some(node.text()));
 				if is_module_specifier(node) {
 					survey.specifiers.push(node);
 				}

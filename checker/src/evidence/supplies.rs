@@ -1,11 +1,12 @@
 use tsrs_ast::Kind;
 
+use super::doubts::record_sources;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::reach::Parts;
 use super::survey::Survey;
 use crate::facts::{Key, Set, relate};
-use crate::lane::{Definition, Lane};
+use crate::lane::{Definition, Lane, Proof};
 use crate::syntax::*;
 
 fn is_part_of_spread(node: N) -> bool {
@@ -49,6 +50,12 @@ fn is_supplier(literal: N, survey: &Survey) -> bool {
 		&& (is_handwritten(literal, survey.file) || is_markup(literal))
 }
 
+fn is_own_default(literal: N) -> bool {
+	literal.parent().is_some_and(|parent| {
+		matches!(parent.kind(), Kind::Parameter | Kind::BindingElement) && parent.initializer() == Some(literal)
+	})
+}
+
 pub fn spread_in(property: N) -> Option<N> {
 	matches!(property.kind(), Kind::SpreadAssignment | Kind::JsxSpreadAttribute)
 		.then(|| property.expression())
@@ -58,6 +65,7 @@ pub fn spread_in(property: N) -> Option<N> {
 fn value_in(property: N) -> Option<N> {
 	match property.kind() {
 		Kind::PropertyAssignment => property.initializer(),
+		Kind::ShorthandPropertyAssignment => property.name(),
 		Kind::JsxAttribute => {
 			let written = property.as_jsx_attribute().initializer?;
 			is(written, Kind::JsxExpression).then(|| written.expression()).flatten()
@@ -80,10 +88,10 @@ fn children_in(literal: N) -> Vec<N> {
 	children.iter().copied().filter(|&child| !is_blank(child)).collect()
 }
 
-fn are_present(lane: &mut Lane, children: &[N]) -> bool {
+fn are_present(lane: &mut Lane, children: &[N], proof: Proof) -> bool {
 	match children {
 		[only] if is(*only, Kind::JsxExpression) => {
-			only.expression().is_some_and(|value| !lane.is_possibly_absent(value))
+			only.expression().is_some_and(|value| !lane.is_possibly_absent(value, proof))
 		}
 		_ => true,
 	}
@@ -99,13 +107,19 @@ fn copied_by(lane: &mut Lane, literal: N, name: &'static str, written: Option<us
 	if let Some(holder) = last_spread_with(lane, literal, name, written) {
 		return lane.definitions_held(holder, name);
 	}
-	let property = written.map(|at| literal.properties()[at]);
-	let shorthand = property.filter(|&property| is(property, Kind::ShorthandPropertyAssignment));
-	let value = property.and_then(value_in).or(shorthand.and_then(|property| property.name()));
+	let value = written.and_then(|at| value_in(literal.properties()[at]));
 	value.map_or(&[], |value| lane.definitions_copied(value))
 }
 
-fn is_present(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>) -> bool {
+fn sources_of_supply(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>) -> Vec<Definition> {
+	if let Some(holder) = last_spread_with(lane, literal, name, written) {
+		return lane.definitions_spread(holder, name).to_vec();
+	}
+	let value = written.and_then(|at| value_in(literal.properties()[at]));
+	value.map_or(Vec::new(), |value| lane.declarations_behind(value))
+}
+
+fn is_present(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>, proof: Proof) -> bool {
 	let properties = literal.properties();
 	let value = written.and_then(|at| value_in(properties[at]));
 	let is_held = if is(literal, Kind::JsxAttributes) {
@@ -116,7 +130,7 @@ fn is_present(lane: &mut Lane, literal: N, name: &'static str, written: Option<u
 	} else {
 		lane.surely_holds(literal, name)
 	};
-	is_held && !value.is_some_and(|value| lane.is_possibly_absent(value))
+	is_held && !value.is_some_and(|value| lane.is_possibly_absent(value, proof))
 }
 
 pub fn record_supplies(
@@ -139,24 +153,31 @@ pub fn record_supplies(
 				.map(|definition| definition.key)
 				.filter(|key| index.candidates.contains_key(key) && Some(*key) != own)
 				.collect();
-			if wanted.is_empty() {
+			if wanted.is_empty() || (index.holds_sources && !lane.is_required_at(literal, name)) {
 				continue;
 			}
 			let nested = if name == "children" { children_in(literal) } else { Vec::new() };
-			let is_supplied =
-				if nested.is_empty() { is_present(lane, literal, name, written) } else { are_present(lane, &nested) };
+			let is_loose = wanted.iter().all(|key| index.candidates[key].proof == Proof::OfTypes);
+			let proof = if is_loose { Proof::OfTypes } else { Proof::OfValues };
+			let is_supplied = if nested.is_empty() {
+				is_present(lane, literal, name, written, proof)
+			} else {
+				are_present(lane, &nested, proof)
+			};
 			if !is_supplied {
-				let copied = copied_by(lane, literal, name, written);
+				let copied = if survey.is_test { &[] } else { copied_by(lane, literal, name, written) };
 				let is_own_copy = |key: &Key| copied.iter().any(|definition| definition.key == *key);
 				ledger.omitted_candidates.extend(wanted.into_iter().filter(|key| !is_own_copy(key)));
 				continue;
 			}
-			if survey.is_test {
+			if survey.is_test || is_own_default(literal) {
 				continue;
 			}
 			let place = written.and_then(|at| value_in(properties[at])).unwrap_or(literal);
 			let site = Key::site(survey.id, original_start(place, survey.file).unwrap_or(u32::MAX));
+			let sources = sources_of_supply(lane, literal, name, written);
 			for key in wanted {
+				record_sources(&sources, key, ledger);
 				relate(&mut ledger.suppliers_by_candidate, key, site);
 				if is_markup(literal) {
 					relate(&mut ledger.markup_suppliers_by_candidate, key, site);

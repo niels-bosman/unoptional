@@ -154,3 +154,35 @@ describe('reads the value of an object', () => {
 		],
 	])('and still reports it when %s', (_, code) => expectMarked(inApp(`${BOX} // ← height\n${good}\n${code}`)))
 })
+
+describe('stays silent about a mark that says the value must stay away', () => {
+	const card = (never: string) =>
+		`type Props = { href: string; onClick?: ${never} } | { href?: never; onClick: () => void }\nconst Card = (props: Props) => <a href={props.href} onClick={props.onClick} />`
+
+	test.each(['undefined', 'never'])('?: %s', never =>
+		expectSilencedBy(
+			inApp(
+				`${card('() => void').replace('\n', ' // ← onClick\n')}\nexport const App = () => <><Card href="a" onClick={() => {}} /><Card onClick={() => {}} /></>`,
+			),
+			inApp(`${card(never)}\nexport const App = () => <><Card href="a" /><Card onClick={() => {}} /></>`),
+		),
+	)
+
+	test('and about the props of any element that is passed in', () =>
+		expectSilencedBy(
+			inApp(
+				`type Props = { style?: object } // ← style\nconst Box = ({ style }: Props) => <i style={style} />\nexport const App = () => <Box style={{}} />`,
+			),
+			inApp(
+				`import { cloneElement, type ReactElement } from 'react'\nconst Box = ({ children }: { children: ReactElement<{ style?: object }> }) => cloneElement(children, { style: {} })\nexport const App = () => <Box><i /></Box>`,
+			),
+		))
+})
+
+describe('does not count a default as a caller', () => {
+	const load = (call: string, mark: string) =>
+		inApp(`type Options = { on?: boolean }${mark}\nconst load = ({ on }: Options = { on: true }) => on\n${call}`)
+
+	test('that only the function itself supplies', () =>
+		expectSilencedBy(load('load({ on: true })\nload()', ' // ← on'), load('load()', '')))
+})

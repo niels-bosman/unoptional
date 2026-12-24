@@ -7,39 +7,11 @@ use super::places::{Place, place_of};
 use super::reach::Parts;
 use super::supplies::spread_in;
 use super::survey::Survey;
+use super::unread_lines::{is_silenced, is_unverifiable, silenced_lines};
 use crate::facts::{Key, Set, relate, words_in};
 use crate::lane::{Definition, Lane};
 use crate::syntax::*;
-use crate::workspace::{Files, is_java_script};
-
-fn is_unverifiable(survey: &Survey, files: &Files) -> bool {
-	let is_unchecked_line = |line: &str| {
-		let line = line.trim_start();
-		let comment = line.strip_prefix("//").or_else(|| line.strip_prefix("/*"));
-		comment.is_some_and(|comment| comment.trim_start().starts_with("@ts-nocheck"))
-	};
-	let text = files.text(survey.id);
-	is_java_script(files.name(survey.id)) || (text.contains("@ts-nocheck") && text.lines().any(is_unchecked_line))
-}
-
-fn silenced_lines(text: &str) -> Vec<(u32, u32)> {
-	let mut lines = Vec::new();
-	let mut from = 0;
-	while let Some(at) = text[from..].find("@ts-") {
-		let at = from + at;
-		let rest = &text[at..];
-		from = at + 4;
-		if !rest.starts_with("@ts-ignore") && !rest.starts_with("@ts-expect-error") {
-			continue;
-		}
-		let Some(length) = rest.find('\n') else { break };
-		let start = at + length + 1;
-		let end = text[start..].find('\n').map_or(text.len(), |length| start + length);
-		lines.push((start as u32, end as u32));
-		from = end;
-	}
-	lines
-}
+use crate::workspace::Files;
 
 fn record_place(key: Key, mention: N, survey: &Survey, index: &Index, ledger: &mut Ledger) {
 	let place = place_of(mention, survey, &index.type_names);
@@ -115,11 +87,24 @@ fn record_type_queries(lane: &mut Lane, survey: &Survey, index: &Index, ledger: 
 	}
 }
 
+fn names_of_members(survey: &Survey) -> impl Iterator<Item = &'static str> {
+	let is_described = |&&name: &&N| {
+		name.parent().is_some_and(|parent| {
+			matches!(parent.kind(), Kind::MethodSignature | Kind::PropertySignature) && parent.name() == Some(name)
+		})
+	};
+	let described = survey.names.iter().filter(move |(_, names)| names.iter().any(|name| is_described(&name)));
+	described.map(|(text, _)| *text)
+}
+
 pub fn record_mentions(lane: &mut Lane, survey: &Survey, index: &Index, files: &Files, ledger: &mut Ledger) {
 	if is_unverifiable(survey, files) {
 		ledger.names_used_outside.extend(words_in(files.text(survey.id)));
 	}
+	ledger.members_named_aside.extend(&survey.reflected);
+	ledger.unset_names.extend(&survey.unset);
 	if survey.is_test {
+		ledger.members_named_aside.extend(names_of_members(survey));
 		return;
 	}
 	let names = survey.names.iter().filter(|(text, _)| index.type_names.contains(*text));
@@ -135,12 +120,6 @@ pub fn record_mentions(lane: &mut Lane, survey: &Survey, index: &Index, files: &
 	for &literal in survey.type_literals.iter().filter(|&&node| is_handwritten(node, survey.file)) {
 		record_place(survey.key(literal), literal, survey, index, ledger);
 	}
-}
-
-fn is_silenced(literal: N, survey: &Survey, lines: &[(u32, u32)]) -> bool {
-	let Some(start) = original_start(literal, survey.file) else { return false };
-	let end = start + end_of(literal) - start_of(literal, survey.file);
-	lines.iter().any(|&(line_start, line_end)| start < line_end && end > line_start)
 }
 
 fn is_empty_collection(value: N) -> bool {
@@ -170,6 +149,7 @@ pub fn record_unchecked_flows(
 			continue;
 		}
 		ledger.distrusted_types.extend(lane.types_given_unchecked(value));
+		ledger.distrusted_types.extend(lane.types_let_go(value));
 		for call in untyped_calls_in(value) {
 			ledger.distrusted_types.extend(lane.types_invented_by(call, value, suspects));
 		}

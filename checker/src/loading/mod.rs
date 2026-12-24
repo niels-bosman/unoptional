@@ -4,6 +4,7 @@ mod host;
 mod mappers;
 mod merge;
 mod origins;
+mod strays;
 
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -23,11 +24,12 @@ use configs::{references_of, visit};
 use host::{Shared, create_program, overlay, parse_config};
 use mappers::{Mappers, open_mappers};
 use merge::merge_programs;
+use strays::adopt_stray_tests;
 
 struct Planned {
 	config: String,
 	files: Vec<String>,
-	is_merged: bool,
+	is_gathered: bool,
 }
 
 pub struct Project {
@@ -58,7 +60,7 @@ fn strict_version_of(config: &str) -> String {
 }
 
 fn strict_text(listed: &Planned) -> String {
-	let files = if listed.is_merged {
+	let files = if listed.is_gathered {
 		let names: Vec<String> = listed.files.iter().map(|file| marshal_string(file)).collect();
 		format!(r#","include":[],"files":[{}]"#, names.join(","))
 	} else {
@@ -75,7 +77,7 @@ impl Loader {
 		parse_config(config, fs, &self.root, &self.shared, self.runs_external_code)
 	}
 
-	fn list(&self, configs: &[String]) -> Vec<Planned> {
+	fn list(&self, workspace: &Workspace, configs: &[String]) -> Vec<Planned> {
 		let fs = overlay(Arc::default());
 		let mut known: FxHashMap<String, Option<P<ParsedCommandLine>>> = FxHashMap::default();
 		let mut unknown: Vec<String> = configs.to_vec();
@@ -90,6 +92,7 @@ impl Loader {
 		for config in configs {
 			visit(config, &known, &mut seen, &mut ordered);
 		}
+		adopt_stray_tests(workspace, &mut ordered);
 		merge_programs(ordered)
 	}
 
@@ -161,7 +164,7 @@ pub fn open_projects(
 ) -> Result<Vec<Project>, String> {
 	let configs = configs_to_check(workspace, given)?;
 	let loader = Loader { root: workspace.root.clone(), runs_external_code, shared: Arc::default() };
-	let listed = loader.list(&configs);
+	let listed = loader.list(workspace, &configs);
 	if listed.is_empty() {
 		return Err(format!("No tsconfig.json with files found in {}.", workspace.root));
 	}
