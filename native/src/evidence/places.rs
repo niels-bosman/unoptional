@@ -25,17 +25,28 @@ const GENERICS_THAT_ONLY_HOLD_VALUES: &str = " Array ReadonlyArray Promise Promi
     Set ReadonlySet Record Partial Required Readonly Pick Omit Exclude Extract NonNullable Iterable Iterator \
     IterableIterator AsyncIterable Generator AsyncGenerator NoInfer Parameters ReturnType Ref ShallowRef ComputedRef \
     WritableComputedRef MaybeRef MaybeRefOrGetter PropType Reactive UnwrapRef FC FunctionComponent PropsWithChildren \
-    PropsWithoutRef PropsWithRef RefObject MutableRefObject Dispatch SetStateAction ComponentProps ";
+    PropsWithoutRef PropsWithRef RefObject MutableRefObject Dispatch SetStateAction ComponentProps \
+    Context Signal WritableSignal BehaviorSubject ReplaySubject Subject Observable ";
 
 const FUNCTIONS_THAT_KEEP_WHAT_THEY_GET: &str = " Array Map Set WeakMap Promise ref shallowRef computed reactive \
     shallowReactive defineProps withDefaults defineEmits defineModel toRef useState useRef useMemo useCallback \
-    useReducer memo forwardRef ";
+    useReducer memo forwardRef createContext createRef useContext useDeferredValue createSignal signal \
+    BehaviorSubject ReplaySubject Subject ";
 
 fn is_listed(list: &str, name: &str) -> bool {
 	!name.is_empty() && list.split_whitespace().any(|known| known == name)
 }
 
+pub fn untyped_calls_in(value: N) -> impl Iterator<Item = N> {
+	sources_of(value).into_iter().filter(|&source| {
+		is_call(source)
+			&& source.type_arguments().is_empty()
+			&& !is_listed(FUNCTIONS_THAT_KEEP_WHAT_THEY_GET, callee_name(callee_of(source)))
+	})
+}
+
 struct Context<'a> {
+	is_query: bool,
 	survey: &'a Survey,
 	own_type_names: &'a Set<&'static str>,
 }
@@ -64,7 +75,9 @@ impl Context<'_> {
 			}
 			Kind::TypeReference | Kind::ImportType | Kind::ExpressionWithTypeArguments => {
 				let name = generic_name(parent);
-				let is_known = is_listed(GENERICS_THAT_ONLY_HOLD_VALUES, name) || self.own_type_names.contains(name);
+				let is_known = self.is_query
+					|| is_listed(GENERICS_THAT_ONLY_HOLD_VALUES, name)
+					|| self.own_type_names.contains(name);
 				if argument_types(parent).contains(&child) && !is_known { UNCHECKED } else { FURTHER_OUT }
 			}
 			Kind::HeritageClause => {
@@ -165,7 +178,7 @@ fn is_part_of_type(node: N) -> bool {
 }
 
 pub fn place_of(mention: N, survey: &Survey, own_type_names: &Set<&'static str>) -> Place {
-	let context = Context { survey, own_type_names };
+	let context = Context { is_query: is(mention, Kind::TypeQuery), survey, own_type_names };
 	let mut child = mention;
 	while let Some(parent) = child.parent() {
 		let step = context

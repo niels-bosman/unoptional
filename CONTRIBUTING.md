@@ -9,9 +9,9 @@ npm run why -- size ../app  # why is `size` in that folder reported, or not?
 
 The tests run in Bun, which `npm install` brings along. They start the real command in Node, because TypeScript's API does not run in Bun.
 
-## Two checkers, one set of rules
+## Two checkers
 
-The rules exist twice, and both must give the same findings:
+The rules exist twice:
 
 - **In Rust** (`native/`). This is what people get on macOS and Linux, because it is several times faster.
 - **In TypeScript** (`src/`). It runs on every other system, for `--compiler typescript`, and when the native checker stops unexpectedly.
@@ -24,7 +24,7 @@ npm run lint:native    # rustfmt, Clippy, and the same house rules
 npm run verify         # now tests the native checker
 ```
 
-The command uses the native checker as soon as `native/bin` has one for your system. Remove that folder to go back. When you change a rule, change it in both, and run the tests with and without it. CI does that too, on macOS and Linux.
+The command uses the native checker as soon as `native/bin` has one for your system. Remove that folder to go back. New rules go into the one in Rust, which knows more than the one in TypeScript. Their tests are in `test/native`, and are skipped when there is no native checker. All other tests must pass with and without it. CI runs both, on macOS and Linux.
 
 ## Speed
 
@@ -49,9 +49,10 @@ Use [Conventional Commits](https://www.conventionalcommits.org), such as `fix: f
 
 A missed optional costs nothing. A wrong one costs trust. When in doubt, the code stays silent, and every reason to stay silent has a test.
 
-Tests go through the command only, so the inside can change freely. There are three kinds:
+Tests go through the command only, so the inside can change freely. There are four kinds:
 
 - **Small cases** (`test/*.test.ts`). `expectMarked` takes files in which a line that must be reported ends in `// ← name`. Nothing else may be reported. `expectSilencedBy` proves that a twist hides a finding: the example must be reported without the twist, and must be silent with it. A test can then never pass because the example did not work at all.
+- **Known gaps** (`test/native/gaps.test.ts`). What the native checker still misses or gets wrong. Bun tells you when one of them starts to work, and then it moves to a normal test.
 - **Example codebases** (`test/codebases`). Complete small apps. Every optional in them is either marked as a finding or says why it stays, as `// kept: reason`. A line with neither fails. Add a folder to add an app.
 - **Real apps** (`test/open-source/apps.ts`). Pinned commits, with every finding checked by hand.
 
@@ -82,7 +83,7 @@ A run has three steps, and workers share each of them:
 
 Opening a project costs the most. So `crew/share.ts` plans the work once: a worker keeps its files through every step, and only a project that is too large for one worker is split. Projects with equal settings and equal global types are opened as one (`compiler/programs.ts`), and questions to TypeScript go in batches. `test/reach.test.ts` holds a case for every way in which a type can reach another file. The findings may never depend on how the work was divided.
 
-The native checker in `native/src` takes the same steps, and `evidence/` and `confirm/` make the same decisions. It differs in how it gets there:
+The native checker in `native/src` takes the same steps, and `evidence/` and `confirm/` make the decisions. It differs in how it gets there:
 
 - `loading/` opens all projects at once, in one process, and parses a file that several projects share only once.
 - `threads/` gives each thread a type checker that keeps the files it knows. A thread without work takes over half of what the busiest one has left.

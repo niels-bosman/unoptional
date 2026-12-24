@@ -9,8 +9,12 @@ mod problems;
 mod rounds;
 mod search;
 
+use std::sync::Mutex;
+
+use rustc_hash::FxHashMap;
+
 use crate::crew::Crew;
-use crate::evidence::{Candidate, Judgement, Role, Verdict};
+use crate::evidence::{Candidate, Judgement, Reached, Role, Verdict};
 use crate::facts::{Key, Set};
 use baseline::Baseline;
 use draft::Drafts;
@@ -22,6 +26,7 @@ pub struct Confirm {
 	verdict: &'static Verdict,
 	drafts: Drafts,
 	baselines: Vec<Baseline>,
+	reached: Mutex<FxHashMap<Key, Reached>>,
 }
 
 fn keys_of(candidates: &Candidates) -> Set<Key> {
@@ -35,7 +40,7 @@ fn without(candidates: &[&'static Candidate], left: &Set<Key>) -> Candidates {
 impl Confirm {
 	pub fn new(crew: &'static Crew, verdict: &'static Verdict) -> Confirm {
 		let baselines = crew.members.iter().map(|_| Baseline::default()).collect();
-		Confirm { crew, verdict, drafts: Drafts::default(), baselines }
+		Confirm { crew, verdict, drafts: Drafts::default(), baselines, reached: Mutex::default() }
 	}
 
 	fn accepted_among(&self, candidates: &Candidates) -> Set<Key> {

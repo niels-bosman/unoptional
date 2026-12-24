@@ -47,5 +47,6 @@ pub(super) fn read_manifest(file: &str) -> (Option<String>, bool) {
 		Some(Value::String(name)) => Some(name.to_string()),
 		_ => None,
 	};
-	(name, matches!(fields.get("private"), Some(Value::Bool(true))))
+	let is_extension = matches!(fields.get("engines"), Some(Value::Object(engines)) if engines.get("vscode").is_some());
+	(name, is_extension || matches!(fields.get("private"), Some(Value::Bool(true))))
 }

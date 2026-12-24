@@ -1,0 +1,44 @@
+use tsrs_ast::{self as ast, Kind};
+
+use crate::syntax::*;
+
+fn is_literal_value(node: N) -> bool {
+	is_function(node)
+		|| matches!(
+			node.kind(),
+			Kind::ObjectLiteralExpression
+				| Kind::ArrayLiteralExpression
+				| Kind::StringLiteral
+				| Kind::NumericLiteral
+				| Kind::TemplateExpression
+				| Kind::NoSubstitutionTemplateLiteral
+				| Kind::TrueKeyword
+				| Kind::FalseKeyword
+				| Kind::NullKeyword
+		)
+}
+
+fn values_at(node: N) -> Vec<N> {
+	match node.kind() {
+		Kind::VariableDeclaration | Kind::PropertyDeclaration if node.type_node().is_none() => Vec::new(),
+		Kind::VariableDeclaration | Kind::PropertyDeclaration | Kind::Parameter | Kind::PropertyAssignment => {
+			node.initializer().into_iter().collect()
+		}
+		Kind::ShorthandPropertyAssignment => {
+			node.name().into_iter().filter(|&name| is(name, Kind::Identifier)).collect()
+		}
+		Kind::CallExpression | Kind::NewExpression => node.arguments().to_vec(),
+		Kind::ReturnStatement | Kind::JsxExpression | Kind::YieldExpression => node.expression().into_iter().collect(),
+		Kind::ArrowFunction => node.body().into_iter().filter(|&body| ast::is_expression(body)).collect(),
+		Kind::ArrayLiteralExpression => node.elements().to_vec(),
+		Kind::BinaryExpression => {
+			let binary = node.as_binary_expression();
+			if is(binary.operator_token, Kind::EqualsToken) { vec![binary.right.get()] } else { Vec::new() }
+		}
+		_ => Vec::new(),
+	}
+}
+
+pub fn values_flowing_at(node: N) -> impl Iterator<Item = N> {
+	values_at(node).into_iter().filter(|&value| !is_literal_value(value))
+}

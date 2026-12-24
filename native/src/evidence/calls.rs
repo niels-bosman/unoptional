@@ -2,6 +2,7 @@ use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind};
 
 use super::candidates::{Candidate, Role};
+use super::escapes::is_handed_out;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::receivers::Receiver;
@@ -54,6 +55,9 @@ impl Recorder<'_> {
 	fn value(&mut self, receiver: Receiver, node: N) {
 		let crashes_the_compiler = node.parent().is_some_and(|parent| is(parent, Kind::Decorator));
 		self.ledger.passed_around_receivers.insert(receiver.key);
+		if is_handed_out(node) {
+			self.ledger.handed_out_receivers.insert(receiver.key);
+		}
 		if receiver.is_component || crashes_the_compiler {
 			self.ledger.leaked_receivers.insert(receiver.key);
 		}
@@ -66,6 +70,9 @@ impl Recorder<'_> {
 		match found {
 			Use::Export => {
 				self.ledger.exported_receivers.insert(receiver.key);
+			}
+			Use::ExportedWrapper => {
+				self.ledger.handed_out_receivers.insert(receiver.key);
 			}
 			Use::Call(call) => self.call(&receiver, call, start),
 			Use::Markup if !self.survey.is_test => {
@@ -99,9 +106,12 @@ impl Recorder<'_> {
 
 	fn expectations(&mut self) {
 		for (receiver, node) in std::mem::take(&mut self.values) {
-			let Some(is_unchecked) = self.lane.is_called_unchecked(node) else { continue };
+			let is_unchecked = self.lane.is_called_unchecked(node);
+			if is_unchecked.is_none() && !is_handed_out(node) {
+				continue;
+			}
 			relate(&mut self.ledger.uses_by_receiver, receiver.key, self.survey.key(node));
-			if is_unchecked {
+			if is_unchecked == Some(true) {
 				self.ledger.leaked_receivers.insert(receiver.key);
 			}
 		}

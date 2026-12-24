@@ -4,6 +4,7 @@ use tsrs_core::P;
 
 use super::{Lane, SEARCH_DEPTH, T, is_any, parts_of};
 use crate::facts::{Key, Set};
+use crate::syntax::N;
 
 fn symbols_of(t: T) -> impl Iterator<Item = P<Symbol>> {
 	t.alias().and_then(|alias| alias.symbol()).into_iter().chain(t.symbol())
@@ -40,7 +41,10 @@ impl Lane {
 			return Vec::new();
 		}
 		let properties = self.checker.get_properties_of_type(t);
-		properties.iter().map(|&property| self.checker.get_type_of_symbol(property)).collect()
+		let mut types: Vec<T> = properties.iter().map(|&property| self.checker.get_type_of_symbol(property)).collect();
+		let indexed = self.checker.get_index_infos_of_type_exported(t).iter().map(|info| info.value_type());
+		types.extend(indexed.filter(|&value| is_any(value)));
+		types
 	}
 
 	fn hides_any(&mut self, t: T, depth: usize) -> bool {
@@ -73,6 +77,11 @@ impl Lane {
 		for part in self.arguments_of(t) {
 			self.collect_symbols(part, depth - 1, found);
 		}
+	}
+
+	pub fn types_named_at(&mut self, node: N) -> &'static [Key] {
+		let t = self.type_at(node);
+		self.workspace_types_in(t)
 	}
 
 	pub(super) fn workspace_types_in(&mut self, t: T) -> &'static [Key] {

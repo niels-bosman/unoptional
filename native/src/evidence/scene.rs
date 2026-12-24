@@ -116,7 +116,7 @@ impl Scene<'_> {
 	pub fn candidate_at(&self, node: N) -> Option<Candidate> {
 		let found = match node.kind() {
 			Kind::Parameter => self.parameter(node),
-			Kind::PropertySignature => self.property(node),
+			Kind::PropertySignature | Kind::MethodSignature => self.property(node),
 			Kind::PropertyAssignment => self.schema(node),
 			_ => None,
 		};

@@ -1,18 +1,11 @@
-use super::blame::blame;
 use super::jobs::{FileCheck, Job};
 use super::problems::Problem;
 use super::{Candidates, Confirm, keys_of, without};
 use crate::evidence::Candidate;
-use crate::facts::{FileId, Set, words_in};
+use crate::facts::{FileId, Key, Set, words_in};
 use crate::threads::parallel;
 
 const TRIED_AT_ONCE: usize = 8;
-
-pub(super) fn blamed_for(problems: &[Problem], suspects: &Candidates) -> Candidates {
-	let mut seen = Set::default();
-	let found = problems.iter().flat_map(|problem| blame(problem, suspects));
-	found.filter(|candidate| seen.insert(candidate.key)).collect()
-}
 
 impl Confirm {
 	pub(super) fn files_to_search(
@@ -36,7 +29,7 @@ impl Confirm {
 		let (mut problems, mut left, mut breaking) = (problems, suspects, Candidates::new());
 		while !problems.is_empty() && !left.is_empty() {
 			let files = self.files_to_search(&problems, &left, &job.items);
-			let mut found = blamed_for(&problems, &left);
+			let mut found = self.blamed_for(&problems, &left);
 			if found.is_empty() {
 				found = self.first_to_break(job.member, &files, self.likely_first(&left, &problems));
 			}
@@ -58,7 +51,7 @@ impl Confirm {
 				continue;
 			};
 			range = end - size..end;
-			let blamed = blamed_for(&problems, &ordered[range.clone()].to_vec());
+			let blamed = self.blamed_for(&problems, &ordered[range.clone()]);
 			if !blamed.is_empty() {
 				return blamed;
 			}
@@ -70,7 +63,10 @@ impl Confirm {
 		let broken: Set<FileId> = problems.iter().filter_map(|problem| problem.spot.file).collect();
 		let words: Set<&str> = broken.iter().flat_map(|&file| words_in(self.crew.world.files.text(file))).collect();
 		let is_likely = |candidate: &&Candidate| broken.contains(&candidate.key.file) || words.contains(candidate.name);
-		let (likely, unlikely): (Candidates, Candidates) = suspects.iter().copied().partition(is_likely);
-		[likely, unlikely].concat()
+		let named: Set<Key> = problems.iter().flat_map(|problem| keys_of(&self.named_in(problem, suspects))).collect();
+		let (named, others): (Candidates, Candidates) =
+			suspects.iter().copied().partition(|candidate| named.contains(&candidate.key));
+		let (likely, unlikely): (Candidates, Candidates) = others.into_iter().partition(is_likely);
+		[named, likely, unlikely].concat()
 	}
 }

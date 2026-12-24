@@ -10,14 +10,47 @@ use crate::lane::Lane;
 use crate::syntax::*;
 use crate::workspace::{World, is_declaration_file};
 
+fn names_taken_by(declaration: N) -> Option<Vec<&'static str>> {
+	let specifiers = match declaration.kind() {
+		Kind::ImportDeclaration => {
+			let clause = declaration.import_clause()?;
+			if clause.name().is_some() {
+				return None;
+			}
+			clause.as_import_clause().named_bindings.filter(|&bindings| is(bindings, Kind::NamedImports))?
+		}
+		Kind::ExportDeclaration => {
+			declaration.as_export_declaration().export_clause.filter(|&clause| is(clause, Kind::NamedExports))?
+		}
+		_ => return None,
+	};
+	let names = children(specifiers).into_iter().map(|taken| text_of(taken.property_name().or(taken.name())));
+	Some(names.collect())
+}
+
+fn record_unresolved(world: &World, survey: &Survey, declaration: N, ledger: &mut Ledger) {
+	let words = words_in(world.files.text(survey.id));
+	match names_taken_by(declaration) {
+		Some(names) => {
+			ledger.names_used_outside.extend(names);
+			ledger.names_near_unresolved_imports.extend(words);
+		}
+		None => ledger.names_used_outside.extend(words),
+	}
+}
+
 fn record_specifiers(world: &World, lane: &mut Lane, survey: &Survey, ledger: &mut Ledger) {
 	for &specifier in &survey.specifiers {
 		let targets: Vec<FileId> = files_among(lane.definitions_at(specifier)).collect();
 		let leads_to_source = targets.iter().any(|&file| !is_declaration_file(world.files.name(file)));
-		if !leads_to_source && world.should_resolve(specifier.text()) {
-			ledger.names_used_outside.extend(words_in(world.files.text(survey.id)));
-		}
 		let parent = specifier.parent().expect("a specifier has a declaration");
+		if !leads_to_source && world.should_resolve(specifier.text()) {
+			record_unresolved(world, survey, parent, ledger);
+		} else if world.workspace.has_module(specifier.text()) && !lane.is_known(specifier) {
+			let default = is(parent, Kind::ImportDeclaration).then(|| parent.import_clause()).flatten().map(name_of);
+			let names = names_taken_by(parent).into_iter().flatten().chain(default);
+			ledger.names_used_outside.extend(names.filter(|name| !name.is_empty()));
+		}
 		if is(parent, Kind::ExportDeclaration) && parent.as_export_declaration().export_clause.is_none() {
 			for target in targets {
 				relate(&mut ledger.reexports_by_file, Key::file(survey.id), Key::file(target));

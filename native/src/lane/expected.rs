@@ -6,7 +6,7 @@ use crate::facts::{Key, Set};
 use crate::syntax::N;
 
 impl Lane {
-	fn signatures_in(&mut self, t: T, found: &mut Vec<P<Signature>>) {
+	pub(super) fn signatures_in(&mut self, t: T, found: &mut Vec<P<Signature>>) {
 		if t.flags().intersects(TypeFlags::Object) {
 			found.extend(self.call_signatures(t));
 		}
@@ -43,6 +43,16 @@ impl Lane {
 		}
 	}
 
+	fn properties_among(&mut self, t: T, names: &Set<&'static str>) -> Vec<(&'static str, &'static [Definition])> {
+		let properties = self.checker.get_properties_of_type(t).iter();
+		let wanted: Vec<&'static str> = properties.filter_map(|property| names.get(property.name()).copied()).collect();
+		let found = wanted.into_iter().filter_map(|name| {
+			let property = self.checker.get_property_of_type(t, name)?;
+			Some((name, self.definitions_of_symbol(property)))
+		});
+		found.collect()
+	}
+
 	pub fn expected_properties(
 		&mut self,
 		literal: N,
@@ -53,16 +63,11 @@ impl Lane {
 		if t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial") {
 			return Vec::new();
 		}
-		let properties = self.checker.get_properties_of_type(t).iter();
-		let wanted: Vec<&'static str> = properties.filter_map(|property| names.get(property.name()).copied()).collect();
-		let found = wanted.into_iter().filter_map(|name| {
-			let property = self.checker.get_property_of_type(t, name)?;
-			Some((name, self.definitions_of_symbol(property)))
-		});
-		found.collect()
+		let members = self.members_that_fit(literal, t, names);
+		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()
 	}
 
-	fn expected_among(&mut self, value: N, wanted: &Set<Key>) -> Option<T> {
+	pub(super) fn expected_among(&mut self, value: N, wanted: &Set<Key>) -> Option<T> {
 		let expected = self.expected_at(value)?;
 		self.workspace_types_in(expected).iter().any(|key| wanted.contains(key)).then_some(expected)
 	}
