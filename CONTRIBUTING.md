@@ -20,6 +20,7 @@ A fresh clone has no native checker, so everything above works without Rust and 
 
 ```sh
 npm run build:native   # puts the program in native/bin, about two minutes
+PROFILE=fast npm run build:native   # rebuilds in seconds, for while you work
 npm run lint:native    # rustfmt, Clippy, and the same house rules
 npm run verify         # now tests the native checker
 ```
