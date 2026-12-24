@@ -84,10 +84,13 @@ impl Confirm {
 		spread(
 			blocks,
 			&checkers,
-			|place, lane, (): &mut ()| self.check(&job(place.queue), place.at, lane.checker()),
-			|queue, add| self.finish(queue, &round, add),
+			|place, lane, (): &mut ()| lane.run(|lane| self.check(&job(place.queue), place.at, lane.checker())),
+			|queue, add| {
+				checkers.close(queue);
+				self.finish(queue, &round, add);
+			},
 		);
-		std::mem::forget(checkers);
+		drop(checkers);
 		round.into_inner().unwrap()
 	}
 

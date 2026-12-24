@@ -32,7 +32,14 @@ impl<'a, L> Lanes<'a, L> {
 	pub fn with<R>(&self, queue: usize, wanted: Option<u32>, work: impl FnOnce(u32, &mut L) -> R) -> R {
 		let (number, mut lane) = self.borrow(queue, wanted);
 		let result = work(number, &mut lane);
-		self.idle.lock().unwrap().entry(queue).or_default().push((number, lane));
+		if let Some(idle) = self.idle.lock().unwrap().get_mut(&queue) {
+			idle.push((number, lane));
+		}
 		result
+	}
+
+	pub fn close(&self, queue: usize) {
+		let closed = self.idle.lock().unwrap().remove(&queue);
+		drop(closed);
 	}
 }

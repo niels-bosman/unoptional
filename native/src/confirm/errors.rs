@@ -74,13 +74,12 @@ impl Confirm {
 	}
 
 	fn check_afresh(&self, member: usize, edited: &'static Edited, files: &[FileId]) -> Errors {
-		let mut checker = tsrs_checker::new_checker(edited);
-		let sources = files.iter().filter_map(|&file| Some((file, self.file_in(member, file)?)));
-		let errors =
-			sources.map(|(file, source)| (file, errors_in(self.program(member), &mut checker, edited.latest(source))));
-		let errors = errors.filter(|(_, own)| !own.is_empty()).collect();
-		std::mem::forget(checker);
-		errors
+		Lane::new(edited, self.crew.world.files).run(|lane| {
+			let sources = files.iter().filter_map(|&file| Some((file, self.file_in(member, file)?)));
+			let errors = sources
+				.map(|(file, source)| (file, errors_in(self.program(member), lane.checker(), edited.latest(source))));
+			errors.filter(|(_, own)| !own.is_empty()).collect()
+		})
 	}
 
 	pub(super) fn problems_with(

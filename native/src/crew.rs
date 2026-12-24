@@ -70,7 +70,7 @@ impl Crew {
 	}
 
 	pub fn with_lane<R>(&self, member: usize, file: FileId, work: impl FnOnce(&mut Lane) -> R) -> R {
-		self.lanes.with(member, self.home_of(file), |_, lane| work(lane))
+		self.lanes.with(member, self.home_of(file), |_, lane| lane.run(work))
 	}
 
 	pub fn longest_visit(&self, file: FileId) -> u64 {
@@ -104,7 +104,7 @@ impl Crew {
 		let visit = |place: &Place, lane: &mut Lane, output: &mut O| {
 			let start = Instant::now();
 			let item = &items[place.queue][place.at];
-			work(lane, place.queue, item, output);
+			lane.run(|lane| work(lane, place.queue, item, output));
 			lane.forget_nodes();
 			let file = file_of(item).index();
 			self.homes[file].store(place.lane, Ordering::Relaxed);
