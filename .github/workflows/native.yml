@@ -15,7 +15,8 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(github.event_name == 'pull_request' && '[
-            { "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl" }
+            { "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl" },
+            { "runner": "windows-latest", "target": "x86_64-pc-windows-msvc" }
           ]' || '[
             { "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl" },
             { "runner": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl" },
@@ -64,7 +65,7 @@ jobs:
     strategy:
       matrix:
         runner: >-
-          ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
+          ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]'
           || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-26-intel", "windows-latest"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
