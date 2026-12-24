@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { totalmem } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,12 +33,12 @@ export type Settings = {
 const { arch, platform } = process
 const SYSTEM = platform === 'win32' ? 'win32-x64' : `${platform}-${arch}`
 
-export const PROGRAM = fileURLToPath(
-	new URL(`../checker/bin/${SYSTEM}${platform === 'win32' ? '.exe' : ''}`, import.meta.url),
-)
+const NAME = `${SYSTEM}${platform === 'win32' ? '.exe' : ''}`
+
+export const PROGRAM = fileURLToPath(new URL(`../checker/bin/${NAME}`, import.meta.url))
 
 const MOST_MEMORY_WORTH_USING = 8e9
-const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. In a clone of its repository, run \`npm run build:checker\` first.`
+const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. If you have one of those, install unoptional again, with optional dependencies. In a clone of its repository, run \`npm run build:checker\` first.`
 const CRASHED =
 	'The checker stopped unexpectedly. Please report this at https://github.com/niels-bosman/unoptional/issues'
 
@@ -48,11 +49,23 @@ const memoryToUse = () => {
 	return Math.min(MOST_MEMORY_WORTH_USING, free / 2)
 }
 
+const findProgram = () => {
+	if (existsSync(PROGRAM)) {
+		return PROGRAM
+	}
+
+	try {
+		return createRequire(import.meta.url).resolve(`unoptional-${SYSTEM}/${NAME}`)
+	} catch {
+		throw new UsageError(MISSING)
+	}
+}
+
 const isFindings = (value: unknown): value is Finding[] => Array.isArray(value)
 
-const ask = async (settings: Settings) => {
+const ask = async (program: string, settings: Settings) => {
 	const { promise: answer, resolve: finish } = Promise.withResolvers<string>()
-	const child = spawn(PROGRAM, { cwd: dirname(PROGRAM), stdio: 'pipe' })
+	const child = spawn(program, { cwd: dirname(program), stdio: 'pipe' })
 	let output = ''
 
 	const giveUp = () => {
@@ -81,10 +94,7 @@ const ask = async (settings: Settings) => {
 }
 
 export const check = async (settings: Settings): Promise<Finding[]> => {
-	if (!existsSync(PROGRAM)) {
-		throw new UsageError(MISSING)
-	}
-	const answer = await ask(settings).catch(() => null)
+	const answer = await ask(findProgram(), settings).catch(() => null)
 
 	if (isRecord(answer) && typeof answer.error === 'string') {
 		throw new UsageError(answer.error)

@@ -35,8 +35,7 @@
 		}
 	},
 	"files": [
-		"dist",
-		"checker/bin"
+		"dist"
 	],
 	"publishConfig": {
 		"access": "public"
@@ -48,7 +47,6 @@
 		"build": "tsc -p tsconfig.build.json",
 		"build:checker": "node scripts/build-checker.ts",
 		"benchmark": "node scripts/benchmark.ts",
-		"prepack": "npm run build",
 		"prepare": "git config core.hooksPath .githooks || true",
 		"verify": "node scripts/verify.ts",
 		"check": "tsc",
