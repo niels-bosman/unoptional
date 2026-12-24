@@ -19,7 +19,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 - **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, that a form of React Hook Form holds, or that has a spare without it, as in `box ?? { width: 1 }`. The code then knows something that the type does not say.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
 - **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.
-- **Other people's code:** exports of a package without `"private": true`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
+- **Other people's code:** exports of a package without `"private": true`, or with it but also with `files` or `publishConfig`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
 - **Overloads and function types.**
 

@@ -87,5 +87,7 @@ pub(super) fn read_manifest(file: &str) -> (Option<String>, bool) {
 		_ => None,
 	};
 	let is_extension = matches!(fields.get("engines"), Some(Value::Object(engines)) if engines.get("vscode").is_some());
-	(name, is_extension || matches!(fields.get("private"), Some(Value::Bool(true))))
+	let is_marked_private = matches!(fields.get("private"), Some(Value::Bool(true)));
+	let can_be_published = ["files", "publishConfig"].into_iter().any(|field| fields.get(field).is_some());
+	(name, is_extension || (is_marked_private && !can_be_published))
 }

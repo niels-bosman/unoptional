@@ -62,6 +62,16 @@ describe('stays silent about what a published package hands to others', () => {
 		],
 	])('%s', (_, source) => expectSilencedBy({ 'src/shop.tsx': source }, published))
 
+	test.each<[string, string]>([
+		['a list of files to publish', `"files": ["dist"]`],
+		['settings for publishing', `"publishConfig": { "access": "public" }`],
+	])('and about a private package that still has %s', (_, field) =>
+		expectSilencedBy(
+			{ 'src/shop.ts': `export const pad = (size?: number) => size // ← size\npad(1)` },
+			{ 'package.json': `{ "name": "shop", "private": true, ${field} }` },
+		),
+	)
+
 	test('and about what an app hands to a script without types', () =>
 		expectSilencedBy(
 			{ 'src/shop.ts': `${MAKER}\nexport const open = make()\nopen({ size: 1 })` },
@@ -94,7 +104,7 @@ describe('reports what a published package keeps to itself', () => {
 
 	test('unless it is an extension for an editor, which nobody imports', () =>
 		expectMarked({
-			'package.json': '{ "name": "shop", "engines": { "vscode": "^1.100.0" } }',
+			'package.json': '{ "name": "shop", "files": ["dist"], "engines": { "vscode": "^1.100.0" } }',
 			'src/shop.ts': `export const pad = (size?: number) => size // ← size\npad(1)`,
 		}))
 })
