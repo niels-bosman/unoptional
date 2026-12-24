@@ -29,6 +29,7 @@ pub struct Index {
 	pub reexported: Relation<&'static str, FileId>,
 	pub links: Vec<Link>,
 	pub holds_sources: bool,
+	pub asks_tests: bool,
 }
 
 fn receivers_at(

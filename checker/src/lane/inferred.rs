@@ -30,6 +30,13 @@ impl Lane {
 		if declaration.is_some_and(invents_its_result) { self.workspace_types_in(expected) } else { &[] }
 	}
 
+	pub fn types_made_up_by(&mut self, base: N) -> &'static [Key] {
+		let made = Some(base).filter(|&base| is(base, Kind::ExpressionWithTypeArguments));
+		let Some(call) = made.and_then(|base| base.expression()).filter(|&call| is_call(call)) else { return &[] };
+		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
+		if declaration.is_some_and(invents_its_result) { self.types_named_at(base) } else { &[] }
+	}
+
 	fn types_taken_by(&mut self, function: T, is_open: &[bool], has_open_rest: bool) -> Vec<T> {
 		let mut signatures = Vec::new();
 		self.signatures_in(function, &mut signatures);

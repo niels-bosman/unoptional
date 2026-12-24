@@ -102,7 +102,7 @@ impl Case<'_> {
 		self.ledger.names_used_outside.extend(words.into_iter().flatten());
 	}
 
-	fn visit(
+	pub(super) fn visit(
 		&self,
 		(micros_to_warm_up, micros_per_kb): (u64, u64),
 		is_relevant: impl Fn(usize, &Survey) -> bool + Sync,
@@ -139,7 +139,8 @@ impl Case<'_> {
 		self.visit(
 			(MICROS_BEFORE_TYPES, MICROS_PER_KB_SCREENED),
 			|member, survey| {
-				!(index.holds_sources && survey.is_test) && (callers.may_be_in(member, survey) || may_supply(survey))
+				let is_asked = !index.holds_sources || index.asks_tests == survey.is_test;
+				is_asked && (callers.may_be_in(member, survey) || may_supply(survey))
 			},
 			|lane, member, survey, ledger| {
 				callers.record(lane, member, survey, ledger);

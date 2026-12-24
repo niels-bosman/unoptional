@@ -5,13 +5,17 @@ use super::index::Index;
 use super::judge::Known;
 use super::ledger::Ledger;
 use super::names::Name;
+use super::reach::Reached;
 use super::receivers::{DeclaredReceiver, receiver_of};
 use super::scene::Scene;
 use super::stages::{Case, reversed};
+use super::trust::record_unchecked_flows;
 use crate::facts::{Key, Set, follow_all, relate};
-use crate::lane::{Definition, Proof};
+use crate::lane::{Definition, MICROS_BEFORE_TYPES, Proof};
 use crate::syntax::*;
 use crate::workspace::Files;
+
+const MICROS_PER_KB_FAKED: u64 = 14;
 
 pub fn record_sources(sources: &[Definition], fed: Key, ledger: &mut Ledger) {
 	for &source in sources {
@@ -71,14 +75,34 @@ impl Case<'_> {
 		sources.filter(|source| !is_optional(source.node) && feeds_wave(&source.key)).collect()
 	}
 
+	fn faked_by_tests(&self, sources: &[Definition], reached: &Reached) -> Vec<Key> {
+		let owners_of = |source: &Definition| {
+			let file = source.key.file;
+			type_owners(source.node).map(move |owner| key_in(file, owner))
+		};
+		let types = follow_all(sources.iter().flat_map(owners_of), &reversed(&self.ledger.mentions_by_type));
+		let files = self.crew.world.files;
+		let found = self.visit(
+			(MICROS_BEFORE_TYPES, MICROS_PER_KB_FAKED),
+			|_, survey| survey.is_test && reached.has(survey.id),
+			|lane, _, survey, ledger| {
+				record_unchecked_flows(lane, survey, files, &types, &reached.parts_of(survey), ledger);
+			},
+		);
+		let faked = found.into_iter().flat_map(|ledger| ledger.distrusted_types);
+		let faked = follow_all(faked, &self.ledger.mentions_by_type);
+		let is_faked = |source: &&Definition| owners_of(source).any(|owner| faked.contains(&owner));
+		sources.iter().filter(is_faked).map(|source| source.key).collect()
+	}
+
 	pub fn doubt(&mut self) {
 		let judged: Vec<&Candidate> =
 			self.judge(Known::Everything).into_iter().map(|judgement| judgement.candidate).collect();
 		let mut wave: Set<Key> = judged.iter().map(|candidate| candidate.key).collect();
 		let defaults = judged.iter().filter(|candidate| candidate.proof == Proof::OfValues);
-		let defaults: Vec<Key> = defaults.map(|candidate| candidate.key).collect();
+		let defaults: Set<Key> = defaults.map(|candidate| candidate.key).collect();
 		let mut asked: Set<(Key, bool)> = Set::default();
-		let mut doubted = Set::default();
+		let (mut doubted, mut doubted_by_tests) = (Set::default(), Set::default());
 		loop {
 			let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
 			let mut sources = self.sources_of(&wave);
@@ -101,12 +125,19 @@ impl Case<'_> {
 				found.absorb(part);
 			}
 			doubted.extend(found.omitted_candidates);
+			sources.retain(|source| strict.contains(&source.key));
+			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict) };
+			let in_tests = self.supplies_for(&index, &files);
+			doubted_by_tests.extend(in_tests.into_iter().flat_map(|part| part.omitted_candidates));
+			doubted_by_tests.extend(self.faked_by_tests(&sources, &files));
 			self.ledger.absorb(Ledger {
 				fed_by_source: found.fed_by_source,
 				sources: found.sources,
 				..Ledger::default()
 			});
 		}
+		let by_tests = follow_all(doubted_by_tests, &self.ledger.fed_by_source);
+		self.ledger.omitted_candidates.extend(by_tests.intersection(&defaults));
 		self.ledger.omitted_candidates.extend(follow_all(doubted, &self.ledger.fed_by_source));
 	}
 }

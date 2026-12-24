@@ -162,6 +162,7 @@ pub fn record_unchecked_flows(
 	}
 	for &(class, base) in survey.bases.iter().filter(|(class, _)| parts.has(*class, survey)) {
 		ledger.distrusted_types.extend(lane.types_inherited_unchecked(class, base));
+		ledger.distrusted_types.extend(lane.types_made_up_by(base));
 	}
 	for &literal in literals() {
 		ledger.distrusted_types.extend(lane.types_forgotten(literal, suspects));

@@ -9,7 +9,7 @@ An optional is reported only when all of this holds:
 3. No caller can be hidden. See below.
 4. TypeScript accepts all reported optionals as required, tried in memory.
 
-Removing a `?` never changes what your code does, but removing a default can. So for a default, the type of a value is not enough: unoptional follows the value back through your own functions, to see where it comes from.
+Removing a `?` never changes what your code does, but removing a default can. So for a default, the type of a value is not enough: unoptional follows the value back through your own functions, to see where it comes from. A default also stays when only a test needs it, because the test passes an incomplete stand-in.
 
 ## What it does not report
 

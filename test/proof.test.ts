@@ -119,6 +119,23 @@ describe('asks for more proof before it takes a default away, because that chang
 	test('and still reports the ? for a field that a test leaves undefined', () =>
 		expectMarked({ ...log('id?: string'), ...unset }))
 
+	const MOCK = `const mock = <T,>(): new () => T => (function () {}) as any`
+	const standIns: Array<[string, string]> = [
+		['a cast', `show({} as Log)`],
+		['a cast through unknown', `const log: unknown = {}\nshow(log as Log)`],
+		['a helper that takes a part', `const part = <T,>(of: Partial<T>): T => of as T\nshow(part<Log>({}))`],
+		['a class made by a mock', `${MOCK}\nshow(new (class extends mock<Log>() {})())`],
+	]
+	const standIn = (code: string) => ({ 'src/app.test.ts': `import { show, type Log } from './app'\n${code}` })
+
+	test.each(standIns)('and keeps it when a test leaves the field out through %s', (_, code) =>
+		expectSilencedBy(log(`id = 'a'`), standIn(code)),
+	)
+
+	test.each(standIns)('and still reports the ? when a test leaves the field out through %s', (_, code) =>
+		expectMarked({ ...log('id?: string'), ...standIn(code) }),
+	)
+
 	const turns = (second: string) => ({
 		'src/app.ts': `const one = (id = 'a') => id // ← id\nconst two = (id = 'b') => id // ← id\nconst read = (text: string): string => JSON.parse(text)\nconst first = (text: string): string => text ? second(text) : read(text)\nconst second = (text: string): string => ${second}\none('c')\ntwo(second('d'))\nexport const all = [first]`,
 	})
