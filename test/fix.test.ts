@@ -190,7 +190,7 @@ test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of
 
 	try {
 		cpSync(resolve(import.meta.dirname, 'codebases', name), root, { recursive: true })
-		symlinkSync(resolve(import.meta.dirname, '../node_modules'), join(root, 'node_modules'))
+		symlinkSync(resolve(import.meta.dirname, '../node_modules'), join(root, 'node_modules'), 'junction')
 		const found = await findingsIn(root, ['--runExternalCode'])
 		const after = await findingsIn(root, ['--runExternalCode', '--fix'])
 		const fixable = found.filter(({ status }) => status === 'fixable')
@@ -199,7 +199,10 @@ test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of
 		expect(after.filter(({ status }) => status === 'fixed').length).toBeGreaterThanOrEqual(fixable.length)
 		expect((await findingsIn(root, ['--runExternalCode'])).filter(({ status }) => status === 'fixable')).toEqual([])
 
-		const tsc = Bun.spawn(['node_modules/.bin/tsc', '-b', '--runExternalCode'], { cwd: root, stdout: 'pipe' })
+		const tsc = Bun.spawn(['node', 'node_modules/typescript/bin/tsc', '-b', '--runExternalCode'], {
+			cwd: root,
+			stdout: 'pipe',
+		})
 
 		expect(await new Response(tsc.stdout).text()).toBe('')
 		expect(await tsc.exited).toBe(0)

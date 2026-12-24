@@ -36,7 +36,7 @@
 	},
 	"files": [
 		"dist",
-		"native/bin"
+		"checker/bin"
 	],
 	"publishConfig": {
 		"access": "public"
@@ -46,23 +46,18 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
-		"build:native": "node scripts/build-native.ts",
+		"build:checker": "node scripts/build-checker.ts",
 		"benchmark": "node scripts/benchmark.ts",
 		"prepack": "npm run build",
 		"prepare": "git config core.hooksPath .githooks || true",
 		"verify": "node scripts/verify.ts",
-		"why": "node scripts/why.ts",
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
-		"lint:native": "node scripts/lint-native.ts",
+		"lint:checker": "node scripts/lint-checker.ts",
 		"test": "bun test --concurrent --timeout 60000 --max-concurrency 3 --parallel=${JOBS:-6}",
 		"self-check": "node src/cli.ts tsconfig.json",
 		"test:open-source": "bun test ./test/open-source/apps.check.ts",
 		"format": "prettier --write ."
-	},
-	"dependencies": {
-		"tsrs": "~7.1.0",
-		"typescript": "~7.1.2"
 	},
 	"devDependencies": {
 		"@chatium/vue-ts-mapper-rs": "^0.2.7",
@@ -77,6 +72,8 @@
 		"oxlint": "^1.99.0",
 		"prettier": "^3.10.3",
 		"react": "^19.3.1",
+		"tsrs": "~7.1.0",
+		"typescript": "~7.1.2",
 		"valibot": "^1.6.0",
 		"vue": "^3.5.48",
 		"zod": "^4.6.7"

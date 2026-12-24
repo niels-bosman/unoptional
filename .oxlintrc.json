@@ -9,7 +9,6 @@
 		"house/no-comments": "error",
 		"house/no-undefined-type": "error",
 		"house/no-optional": "error",
-		"house/only-compiler-asks": "error",
 		"eslint/no-undefined": "error",
 		"eslint/no-await-in-loop": "off",
 		"eslint/no-shadow": "off",
@@ -48,18 +47,6 @@
 							{
 								"group": ["**/command/*", "!**/command/index.ts"],
 								"message": "A folder is one module. Import command/index.ts, and export there what you need."
-							},
-							{
-								"group": ["**/compiler/*", "!**/compiler/index.ts"],
-								"message": "A folder is one module. Import compiler/index.ts, and export there what you need."
-							},
-							{
-								"group": ["**/crew/*", "!**/crew/index.ts"],
-								"message": "A folder is one module. Import crew/index.ts, and export there what you need."
-							},
-							{
-								"group": ["**/evidence/*", "!**/evidence/index.ts"],
-								"message": "A folder is one module. Import evidence/index.ts, and export there what you need."
 							}
 						]
 					}
@@ -67,7 +54,6 @@
 			}
 		},
 		{ "files": ["src/index.ts"], "rules": { "house/no-optional": "off" } },
-		{ "files": ["src/compiler/**"], "rules": { "house/only-compiler-asks": "off" } },
 		{
 			"files": ["test/**"],
 			"rules": {

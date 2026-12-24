@@ -2,16 +2,15 @@
 
 A command that finds optional TypeScript values that every caller supplies.
 
-- `npm run verify` checks everything in about 20 seconds. Run it before you say you are done.
+- `npm run build:checker` builds the checker in `checker/`. Do this first, and again after each change there. `PROFILE=fast` makes that take seconds.
+- `npm run verify` checks everything in about 20 seconds, and `npm run lint:checker` checks the Rust code. Run both before you say you are done.
 - `npm test -- test/fields.test.ts -t 'name'` runs one test.
-- `npm run why -- <name> <folder>` tells why an optional is reported or not.
-- `npm run build:native` builds the checker in `native/`, which the command and the tests use from then on. `npm run lint:native` checks its code.
 
-The rules exist twice: in `src` and in `native/src`. Change both, and run the tests with `native/bin` and without it. The findings must be equal.
+The rules are in `checker/src`, in Rust. `src` is the command around it, in TypeScript.
 
-A wrong report is the worst bug. When in doubt, stay silent, and prove it with an `expectSilencedBy` test. A test goes through the command, never through a module inside `src`.
+A wrong report is the worst bug. When in doubt, stay silent, and prove it with an `expectSilencedBy` test. A test goes through the command, never through a module inside `src` or `checker/src`.
 
-A folder in `src` is one module, and its `index.ts` is the only way in. See [the map](CONTRIBUTING.md#how-the-code-is-organised).
+See [the map](CONTRIBUTING.md#how-the-code-is-organised).
 
 Lint messages tell you how to fix the code. Never turn a rule off to get past one.
 

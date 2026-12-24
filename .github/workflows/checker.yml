@@ -1,0 +1,100 @@
+name: Checker
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            { "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl" },
+            { "runner": "windows-latest", "target": "x86_64-pc-windows-msvc" }
+          ]' || '[
+            { "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl" },
+            { "runner": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl" },
+            { "runner": "macos-latest", "target": "aarch64-apple-darwin" },
+            { "runner": "macos-latest", "target": "x86_64-apple-darwin" },
+            { "runner": "windows-latest", "target": "x86_64-pc-windows-msvc" }
+          ]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      PROFILE: ${{ inputs.ref && 'release' || 'fast' }}
+    steps:
+      - name: Check out (checkout v7)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Set up Node (setup-node v7)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Reuse compiled dependencies, except in a release (cache v6.1.0)
+        if: ${{ !inputs.ref }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry
+            checker/target
+          key: checker-${{ matrix.target }}-${{ hashFiles('checker/Cargo.*', 'checker/.cargo/config.toml', 'checker/rust-toolchain.toml') }}
+      - run: rustup target add ${{ matrix.target }}
+        working-directory: checker
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+      - run: node scripts/build-checker.ts ${{ matrix.target }}
+      - name: Keep the program (upload-artifact v7)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: checker-${{ matrix.target }}
+          path: checker/bin
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      matrix:
+        runner: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]'
+          || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-26-intel", "windows-latest"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      npm_config_script_shell: bash
+    steps:
+      - name: Check out (checkout v7)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Set up Node (setup-node v7)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - name: Get the programs (download-artifact v8)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: checker-*
+          path: checker/bin
+          merge-multiple: true
+      - run: chmod +x checker/bin/*-*
+      - run: npm test
+        env:
+          JOBS: 3
+      - if: ${{ !inputs.ref && runner.os != 'Windows' }}
+        run: npm run test:open-source

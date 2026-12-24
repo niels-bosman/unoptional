@@ -25,17 +25,17 @@ jobs:
         id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
 
-  native:
+  checker:
     needs: prepare
     if: needs.prepare.outputs.created == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/native.yml
+    uses: ./.github/workflows/checker.yml
     with:
       ref: ${{ needs.prepare.outputs.tag }}
 
   publish:
-    needs: [prepare, native]
+    needs: [prepare, checker]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -54,18 +54,15 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm ci
-      - run: npm run verify
-        env:
-          JOBS: 3
-      - name: Get the native programs (download-artifact v8)
+      - name: Get the programs (download-artifact v8)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: native-*
-          path: native/bin
+          pattern: checker-*
+          path: checker/bin
           merge-multiple: true
-      - run: chmod +x darwin-arm64 darwin-x64 linux-arm64 linux-x64
-        working-directory: native/bin
-      - run: npm test
+      - run: chmod +x darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64.exe
+        working-directory: checker/bin
+      - run: npm run verify
         env:
           JOBS: 3
       - run: npm publish

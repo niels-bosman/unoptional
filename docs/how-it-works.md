@@ -70,8 +70,7 @@ A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 | n8n      | 4.33 s | 7.1 GB |
 | VS Code  | 6.81 s | 7.4 GB |
 
-- On macOS and Linux, a native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
-- On other systems, the same check runs in Node, with a few workers. It takes about ten times longer, and its rules are older: it finds less, and it misses some of the reasons to stay silent. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
+- The checker is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
 - All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.
 - It plans with half of the memory that is free, and never with more than 8 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
 
@@ -82,5 +81,3 @@ import { findUnnecessaryOptionals } from 'unoptional'
 
 const findings = await findUnnecessaryOptionals({ root: process.cwd() })
 ```
-
-TypeScript's API does not run in Bun, so use Node for this.

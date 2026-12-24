@@ -11,7 +11,7 @@ const lint = async (code: string) => {
 
 	try {
 		writeFileSync(file, code)
-		const command = [join(root, 'node_modules/.bin/oxlint'), '-c', join(root, '.oxlintrc.json'), file]
+		const command = ['node', join(root, 'node_modules/oxlint/bin/oxlint'), '-c', join(root, '.oxlintrc.json'), file]
 		const { exited, stdout } = Bun.spawn(command, { cwd: root, stdout: 'pipe' })
 
 		return { code: await exited, output: await new Response(stdout).text() }
@@ -29,11 +29,6 @@ test.each<[string, string, string]>([
 	['an optional field', `export type Box = { size?: number }\n`, 'no-optional'],
 	['a cast', `export const size = JSON.parse('1') as number\n`, 'consistent-type-assertions'],
 	['a non-null assertion', `export const first = (sizes: number[]) => sizes[0]!\n`, 'no-non-null-assertion'],
-	[
-		'a question to TypeScript outside src/compiler',
-		`import type { Type } from 'typescript/sync'\nexport const idOf = ({ id }: Type) => id\n`,
-		'only-compiler-asks',
-	],
 	['any', `export const show = (value: any) => String(value)\n`, 'no-explicit-any'],
 ])('rejects %s', async (_, code, rule) => {
 	const { code: exitCode, output } = await lint(code)
