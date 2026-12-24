@@ -26,6 +26,8 @@ An optional that nobody leaves out **hides mistakes and adds safety checks that 
 
 Coding agents often add a `?` to be safe, then copy the ones they find. unoptional stops that from spreading.
 
+A linter looks at one file at a time, so it cannot find these. [Knip](https://knip.dev) finds code that nobody uses. unoptional finds optionals that everybody uses.
+
 ## Getting started
 
 Run it in your TypeScript project. No configuration is required.
@@ -46,7 +48,59 @@ Let it fix what it finds:
 npx unoptional --fix
 ```
 
+In a monorepo, run it from the root, so that it sees the callers in other packages.
+
 It runs on macOS, Linux and Windows, and needs Node 22.18 or newer. Any TypeScript version in your project is fine.
+
+## Make it part of your checks
+
+Install it in your project:
+
+```sh
+npm install --save-dev unoptional
+```
+
+Add the scripts to your `package.json`:
+
+```json
+{
+	"scripts": {
+		"unoptional": "unoptional",
+		"unoptional:fix": "unoptional --fix"
+	}
+}
+```
+
+Too many findings to start with? See [existing projects](#existing-projects).
+
+### CI
+
+Run it after your dependencies are installed, because it reads their types. It exits with 1 when it finds something, which fails the check. In GitHub Actions:
+
+```yaml
+- run: npm ci
+- run: npm run unoptional
+```
+
+### Before each commit
+
+With [lint-staged](https://github.com/lint-staged/lint-staged), use a function in `lint-staged.config.mjs`:
+
+```js
+export default { '*.{ts,tsx}': () => 'npm run unoptional' }
+```
+
+Without the function, lint-staged passes on only the changed files. unoptional needs the whole project, because a caller can be in any file.
+
+### Coding agents
+
+Add this to your `AGENTS.md` or `CLAUDE.md`:
+
+```md
+- After changing TypeScript, run `npm run unoptional` and fix what it reports.
+- Only make a value optional when a caller really leaves it out.
+- Ask before you add `// unoptional-ignore`.
+```
 
 ## Features
 
@@ -59,11 +113,11 @@ It runs on macOS, Linux and Windows, and needs Node 22.18 or newer. Any TypeScri
 
 ## Existing projects
 
-Too many findings to fix at once? Accept them for now and commit the file this creates. After that, only new ones are reported.
+Too many findings to fix at once?
 
-```sh
-npx unoptional --suppress
-```
+1. Fix what is safe to fix with `npx unoptional --fix`, or skip this step for now.
+2. Accept the rest with `npx unoptional --suppress`, and commit the `unoptional-suppressions.json` that it writes.
+3. Add it to [your checks](#make-it-part-of-your-checks). From now on, only new ones are reported.
 
 To keep a single optional, put `// unoptional-ignore` on the line above it.
 
@@ -89,7 +143,7 @@ Run `npx unoptional --fix` first, then `npx oxlint --fix-suggestions`.
 
 ## Vue
 
-Install `@vue/content-mapper`, add it to your `tsconfig.json`, and run `npx unoptional --runExternalCode`:
+Without this, `.vue` files are not checked. Install `@vue/content-mapper`, add it to your `tsconfig.json`, and add `--runExternalCode` to the command:
 
 ```json
 { "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }] }
@@ -104,8 +158,6 @@ Install `@vue/content-mapper`, add it to your `tsconfig.json`, and run `npx unop
 | `--schemas`         | Also check TypeBox, Zod and Valibot schemas      |
 | `--runExternalCode` | Allow the content mapper that Vue needs          |
 | `--json`            | Print the findings as JSON                       |
-
-It exits with 1 when it finds something, so it works in CI as it is.
 
 Want to know more? Read [how it works](docs/how-it-works.md), including what it does not report.
 
