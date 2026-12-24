@@ -9,12 +9,13 @@ use crate::facts::{Key, Set, relate};
 use crate::lane::{Definition, Lane, Proof};
 use crate::syntax::*;
 
-fn is_part_of_spread(node: N) -> bool {
+fn is_part_of_spread(lane: &mut Lane, node: N) -> bool {
 	let Some(parent) = node.parent() else { return false };
 	match parent.kind() {
 		Kind::SpreadAssignment | Kind::JsxSpreadAttribute => true,
+		Kind::BinaryExpression if lane.is_needless_spare(node, parent) => false,
 		Kind::ParenthesizedExpression | Kind::BinaryExpression | Kind::ConditionalExpression => {
-			is_part_of_spread(parent)
+			is_part_of_spread(lane, parent)
 		}
 		_ => false,
 	}
@@ -43,11 +44,11 @@ fn is_plain_element(literal: N) -> bool {
 	})
 }
 
-fn is_supplier(literal: N, survey: &Survey) -> bool {
+fn is_supplier(lane: &mut Lane, literal: N, survey: &Survey) -> bool {
 	!is_plain_element(literal)
-		&& !is_part_of_spread(literal)
 		&& callee_around(literal) != "withDefaults"
 		&& (is_handwritten(literal, survey.file) || is_markup(literal))
+		&& !is_part_of_spread(lane, literal)
 }
 
 fn is_own_default(literal: N) -> bool {
@@ -119,6 +120,11 @@ fn sources_of_supply(lane: &mut Lane, literal: N, name: &'static str, written: O
 	value.map_or(Vec::new(), |value| lane.declarations_behind(value))
 }
 
+fn changed_by(lane: &mut Lane, literal: N, name: &'static str) -> Vec<Key> {
+	let spreads = literal.properties().iter().filter_map(|&property| spread_in(property));
+	spreads.flat_map(|holder| lane.definitions_held(holder, name)).map(|definition| definition.key).collect()
+}
+
 fn is_present(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>, proof: Proof) -> bool {
 	let properties = literal.properties();
 	let value = written.and_then(|at| value_in(properties[at]));
@@ -141,9 +147,10 @@ pub fn record_supplies(
 	parts: &Parts,
 	ledger: &mut Ledger,
 ) {
-	for &literal in
-		survey.literals.iter().filter(|&&literal| parts.has(literal, survey) && is_supplier(literal, survey))
-	{
+	for &literal in survey.literals.iter().filter(|&&literal| parts.has(literal, survey)) {
+		if !is_supplier(lane, literal, survey) {
+			continue;
+		}
 		let properties = literal.properties();
 		for (name, definitions) in lane.expected_properties(literal, names) {
 			let written = properties.iter().rposition(|&property| name_of(property) == name);
@@ -176,8 +183,12 @@ pub fn record_supplies(
 			let place = written.and_then(|at| value_in(properties[at])).unwrap_or(literal);
 			let site = Key::site(survey.id, original_start(place, survey.file).unwrap_or(u32::MAX));
 			let sources = sources_of_supply(lane, literal, name, written);
+			let changed = changed_by(lane, literal, name);
 			for key in wanted {
 				record_sources(&sources, key, ledger);
+				if changed.contains(&key) {
+					continue;
+				}
 				relate(&mut ledger.suppliers_by_candidate, key, site);
 				if is_markup(literal) {
 					relate(&mut ledger.markup_suppliers_by_candidate, key, site);

@@ -14,6 +14,10 @@ describe('a value copied from the optional itself is no reason to keep it', () =
 			'a destructured variable under another name',
 			`const widen = (box: Box): Box => { const { height: size } = box; return { width: 2, height: size } }\nwiden(good)`,
 		],
+		[
+			'a spread with nothing to add',
+			`const widen = (box: Box, more?: { width: number }): Box => ({ ...box, ...(more ?? {}) })\nwiden(good)`,
+		],
 	])('in %s', (_, copy) => expectMarked(inApp(`${BOX}\n${copy}`)))
 
 	test.each<[string, string]>([
@@ -47,7 +51,17 @@ describe('stays silent when a copy can lose the value', () => {
 		],
 		['another optional', `const turn = (box: Box): Box => ({ height: box.depth, depth: box.height })\nturn(good)`],
 		['a source without it', `const copy = (box: Box): Box => ({ ...box })\ncopy({})`],
+		['a spare that lacks it', `const copy = (box: Box): Box => ({ ...(box ?? {}) })\ncopy(good)`],
+		['a spare for an object without a type', `const copy = (box: Box) => ({ ...(box || {}), id: 1 })\ncopy(good)`],
 	])('through %s', (_, copy) => expectSilencedBy(box('', ' // ← depth, height'), box(copy)))
+
+	test('because the only code that sets it changes a value that comes from elsewhere', () => {
+		const source = (rest: string, mark = '') =>
+			inApp(
+				`type Box = { width: number; height?: number }${mark}\ndeclare const use: (run: (box: { width: number; height: number }) => unknown) => void\nconst widen = (box: Box): Box => ({ ...box, height: 2 })\nuse(widen)\n${rest}`,
+			)
+		return expectSilencedBy(source(`widen({ width: 1, height: 1 })`, ' // ← height'), source(''))
+	})
 
 	test('because nothing else supplies it', () =>
 		expectMarked(

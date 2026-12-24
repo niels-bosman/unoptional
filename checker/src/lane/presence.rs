@@ -1,4 +1,4 @@
-use tsrs_ast::SymbolFlags;
+use tsrs_ast::{Kind, SymbolFlags};
 use tsrs_checker::TypeFlags;
 
 use super::loopholes::is_of_a_form;
@@ -40,6 +40,13 @@ impl Lane {
 	pub(super) fn is_present_at(&mut self, value: N) -> bool {
 		let t = self.type_at(value);
 		self.is_present(t)
+	}
+
+	pub fn is_needless_spare(&mut self, spare: N, choice: N) -> bool {
+		let choice = choice.as_binary_expression();
+		matches!(choice.operator_token.kind(), Kind::QuestionQuestionToken | Kind::BarBarToken)
+			&& choice.right.get() == spare
+			&& self.is_present_at(choice.left)
 	}
 
 	pub fn may_hold(&mut self, holder: N, name: &str) -> bool {
