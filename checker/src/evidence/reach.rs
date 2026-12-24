@@ -1,11 +1,9 @@
-use std::sync::{Arc, OnceLock};
-
 use rustc_hash::FxHashMap;
 
 use super::names::{EVERYTHING, Name, WHOLE_FILE};
 use super::outline::FileOutline;
 use super::survey::Survey;
-use crate::facts::{FileId, Key, Set, UNKNOWN_FILE};
+use crate::facts::{FileId, Key, Set};
 use crate::syntax::{N, offset};
 use crate::workspace::{Files, is_java_script};
 
@@ -16,19 +14,12 @@ pub struct Reach {
 	scripts: Vec<FileId>,
 	importers: FxHashMap<FileId, FxHashMap<Name, Vec<Spot>>>,
 	users: FxHashMap<&'static str, Vec<(FileId, bool)>>,
-	by_anything: OnceLock<Arc<Found>>,
-}
-
-#[derive(Default)]
-struct Found {
-	names: FxHashMap<FileId, Set<Name>>,
-	whole: Set<FileId>,
 }
 
 #[derive(Default)]
 pub struct Reached {
-	by_anything: Arc<Found>,
-	by_these: Found,
+	names: FxHashMap<FileId, Set<Name>>,
+	whole: Set<FileId>,
 }
 
 pub enum Parts {
@@ -37,27 +28,23 @@ pub enum Parts {
 }
 
 impl Reached {
-	fn both(&self) -> [&Found; 2] {
-		[&self.by_anything, &self.by_these]
-	}
-
-	fn has_whole(&self, file: FileId) -> bool {
-		self.both().iter().any(|found| found.whole.contains(&file))
-	}
-
 	pub fn has(&self, file: FileId) -> bool {
-		self.has_whole(file) || self.both().iter().any(|found| found.names.contains_key(&file))
+		self.whole.contains(&file) || self.names.contains_key(&file)
+	}
+
+	pub fn files(&self) -> Set<FileId> {
+		self.whole.iter().chain(self.names.keys()).copied().collect()
 	}
 
 	pub fn parts_of(&self, survey: &Survey) -> Parts {
-		if self.has_whole(survey.id) {
+		if self.whole.contains(&survey.id) {
 			return Parts::Whole;
 		}
 		let mut statements = Vec::new();
-		for name in self.both().iter().filter_map(|found| found.names.get(&survey.id)).flatten() {
+		for name in self.names.get(&survey.id).into_iter().flatten() {
 			match name {
 				&WHOLE_FILE => return Parts::Whole,
-				Name::Text(text) => {
+				Name::Text(text) | Name::Signature(text) => {
 					let uses = survey.names.get(text).into_iter().flatten();
 					statements.extend(uses.map(|&node| survey.statement_at(offset(node.pos()))));
 				}
@@ -79,6 +66,15 @@ impl Reached {
 }
 
 impl Parts {
+	pub fn shared_with(self, other: Parts) -> Parts {
+		match (self, other) {
+			(Parts::Whole, parts) | (parts, Parts::Whole) => parts,
+			(Parts::Statements(own), Parts::Statements(others)) => {
+				Parts::Statements(own.into_iter().filter(|at| others.binary_search(at).is_ok()).collect())
+			}
+		}
+	}
+
 	pub fn has(&self, node: N, survey: &Survey) -> bool {
 		match self {
 			Parts::Whole => true,
@@ -93,15 +89,11 @@ struct Walk<'a> {
 	queue: Vec<Spot>,
 }
 
-impl<'a> Walk<'a> {
-	fn new(graph: &'a Reach, by_anything: Arc<Found>) -> Walk<'a> {
-		Walk { graph, found: Reached { by_anything, by_these: Found::default() }, queue: Vec::new() }
-	}
-
+impl Walk<'_> {
 	fn reach(&mut self, file: FileId, name: Name) {
-		let Reached { by_anything, by_these } = &mut self.found;
-		let is_known = by_anything.names.get(&file).is_some_and(|names| names.contains(&name));
-		if !is_known && by_these.names.entry(file).or_default().insert(name) {
+		let names = self.found.names.entry(file).or_default();
+		let is_included = matches!(name, Name::Signature(text) if names.contains(&Name::Text(text)));
+		if !is_included && names.insert(name) {
 			self.queue.push((file, name));
 		}
 	}
@@ -109,16 +101,25 @@ impl<'a> Walk<'a> {
 	fn reach_importers(&mut self, target: FileId, name: Name) {
 		let graph = self.graph;
 		let Some(importers) = graph.importers.get(&target) else { return };
-		let mut follow = |spots: &Vec<Spot>| {
-			for &(file, local) in spots {
-				let is_export_of_all = matches!(local, Name::Export("*", _));
-				self.reach(file, if is_export_of_all { name } else { local });
-			}
-		};
 		if name == EVERYTHING {
-			importers.values().for_each(follow);
-		} else {
-			importers.get(&name).into_iter().chain(importers.get(&EVERYTHING)).for_each(&mut follow);
+			for &(file, local) in importers.values().flatten() {
+				self.reach(file, if matches!(local, Name::Export("*", _)) { name } else { local });
+			}
+			return;
+		}
+		let imported = name.text().map_or(name, Name::Text);
+		let exported = graph.outlines.get(&target).and_then(|outline| outline.exported.as_ref());
+		if exported.is_none_or(|exported| exported.contains(&imported)) {
+			for &(file, local) in importers.get(&EVERYTHING).into_iter().flatten() {
+				self.reach(file, if matches!(local, Name::Export("*", _)) { name } else { local });
+			}
+		}
+		for &(file, local) in importers.get(&imported).into_iter().flatten() {
+			let signature = match local {
+				Name::Text(text) | Name::Export(text, _) if imported != name => Name::Signature(text),
+				_ => local,
+			};
+			self.reach(file, signature);
 		}
 	}
 
@@ -126,8 +127,7 @@ impl<'a> Walk<'a> {
 		let graph = self.graph;
 		for &(file, is_member) in graph.users.get(global).into_iter().flatten() {
 			self.reach(file, Name::Text(global));
-			if is_member && !self.found.has_whole(file) {
-				self.found.by_these.whole.insert(file);
+			if is_member && self.found.whole.insert(file) {
 				for &name in graph.outlines.get(&file).into_iter().flat_map(|outline| &outline.names) {
 					self.reach(file, name);
 				}
@@ -138,10 +138,14 @@ impl<'a> Walk<'a> {
 	fn visit(&mut self, (file, name): Spot) {
 		let graph = self.graph;
 		if let Some(outline) = graph.outlines.get(&file) {
-			for &dependent in outline.dependents.get(&name).into_iter().flatten() {
+			let signature = match name {
+				Name::Text(text) => outline.dependents.get(&Name::Signature(text)),
+				_ => None,
+			};
+			for &dependent in outline.dependents.get(&name).into_iter().chain(signature).flatten() {
 				self.reach(file, dependent);
 			}
-			if let Name::Text(text) = name
+			if let Some(text) = name.text()
 				&& outline.globals.contains(text)
 			{
 				self.reach_users(text);
@@ -173,16 +177,7 @@ impl Reach {
 			}
 		}
 		let scripts = outlines.keys().copied().filter(|&file| is_java_script(files.name(file))).collect();
-		Reach { outlines, scripts, importers, users, by_anything: OnceLock::new() }
-	}
-
-	fn reached_by_anything(&self) -> Arc<Found> {
-		let walk = || {
-			let mut walk = Walk::new(self, Arc::default());
-			walk.reach_importers(UNKNOWN_FILE, EVERYTHING);
-			Arc::new(walk.follow().by_these)
-		};
-		Arc::clone(self.by_anything.get_or_init(walk))
+		Reach { outlines, scripts, importers, users }
 	}
 
 	pub fn files_affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
@@ -190,10 +185,10 @@ impl Reach {
 	}
 
 	pub fn files_naming(&self, spots: impl Iterator<Item = Spot>) -> Reached {
-		let mut walk = Walk::new(self, self.reached_by_anything());
+		let mut walk = Walk { graph: self, found: Reached::default(), queue: Vec::new() };
 		spots.for_each(|(file, name)| walk.reach(file, name));
 		let mut reached = walk.follow();
-		reached.by_these.whole.extend(&self.scripts);
+		reached.whole.extend(&self.scripts);
 		reached
 	}
 }

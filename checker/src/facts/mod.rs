@@ -15,8 +15,6 @@ impl FileId {
 	}
 }
 
-pub const UNKNOWN_FILE: FileId = FileId(0);
-
 const COMPONENT: u16 = u16::MAX;
 
 const FILE: u16 = u16::MAX - 1;

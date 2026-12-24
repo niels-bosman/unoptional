@@ -19,8 +19,8 @@ impl Confirm {
 			Some(statements) => errors_in_statements(checker, source, statements),
 			None => errors_in(self.program(job.member), checker, source),
 		};
+		let errors = self.only_new(job.member, *file, errors);
 		if !errors.is_empty() {
-			self.learn_errors_before(job.member, *file);
 			job.errors.lock().unwrap().push((*file, errors));
 		}
 	}
@@ -49,15 +49,12 @@ impl Confirm {
 		let job = round.lock().unwrap().jobs[queue].clone();
 		let mut errors = std::mem::take(&mut *job.errors.lock().unwrap());
 		errors.sort_by_key(|(file, _)| *file);
-		let errors = self.baselines[job.member].only_new(errors);
 		let has_to_search = {
 			let mut round = round.lock().unwrap();
 			let has_to_search = queue < round.jobs_that_search;
 			let progress = &mut round.progress[job.member];
 			progress.is_busy = false;
 			if !has_to_search {
-				let checked: Set<FileId> = job.items.iter().map(|item| item.file).collect();
-				progress.failing.retain(|file| !checked.contains(file));
 				progress.failing.extend(errors.iter().map(|(file, _)| *file));
 			}
 			has_to_search

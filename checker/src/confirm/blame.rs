@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use super::problems::Problem;
 use super::{Candidates, Confirm};
 use crate::evidence::Candidate;
-use crate::facts::{FileId, Set};
+use crate::facts::{FileId, Key, Set};
+use crate::threads::{parallel, threads};
 
 fn is_at_place(problem: &Problem, candidate: &Candidate) -> bool {
 	problem.places.iter().any(|place| {
@@ -13,10 +16,13 @@ fn is_at_place(problem: &Problem, candidate: &Candidate) -> bool {
 
 impl Confirm {
 	fn can_reach(&self, candidate: &Candidate, file: FileId) -> bool {
-		let mut reached = self.reached.lock().unwrap();
-		let affected =
-			reached.entry(candidate.key).or_insert_with(|| self.verdict.affected_by(std::iter::once(candidate.key)));
-		affected.has(file)
+		let reached = Arc::clone(self.reached.lock().unwrap().entry(candidate.key).or_default());
+		reached.get_or_init(|| self.verdict.affected_by(std::iter::once(candidate.key)).files()).contains(&file)
+	}
+
+	pub(super) fn reaching(&self, file: FileId, candidates: &Candidates) -> Set<Key> {
+		let found = parallel(candidates, threads(), |candidate| self.can_reach(candidate, file));
+		candidates.iter().zip(found).filter(|(_, reaches)| *reaches).map(|(candidate, _)| candidate.key).collect()
 	}
 
 	fn blame(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {

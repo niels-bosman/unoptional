@@ -38,12 +38,15 @@ impl Confirm {
 		600 + self.crew.longest_visit(file) + bytes as u64 / 50
 	}
 
-	fn items_for(&self, member: usize, candidates: &Candidates, reached: &Reached) -> Vec<FileCheck> {
+	fn items_for(&self, member: usize, candidates: &Candidates, changed: &Candidates) -> Vec<FileCheck> {
+		let affected_by =
+			|changed: &Candidates| self.verdict.affected_by(changed.iter().map(|candidate| candidate.key));
+		let reached = [affected_by(changed), affected_by(candidates)];
 		let shortened = self.files_that_may_get_unused_names(member, candidates);
 		let mut items: Vec<FileCheck> = Vec::new();
 		let mut slowness = 0;
 		for &file in &self.crew.members[member].claimed {
-			if let Some(mut item) = self.item_for(member, file, reached, &shortened) {
+			if let Some(mut item) = self.item_for(member, file, &reached, &shortened) {
 				item.micros += std::mem::take(&mut slowness);
 				items.push(item);
 			} else {
@@ -64,21 +67,24 @@ impl Confirm {
 		candidates.iter().filter(removes_more_than_a_mark).map(|candidate| candidate.key.file).collect()
 	}
 
+	pub(super) fn can_be_split(&self, member: usize, source: P<SourceFile>) -> bool {
+		matches!(source.get().script_kind.get(), ScriptKind::TS | ScriptKind::TSX)
+			&& source.get().span_map().is_none()
+			&& source.get().comment_directives.get().is_empty()
+			&& !self.program(member).skip_type_checking(source, false)
+	}
+
 	fn item_for(
 		&self,
 		member: usize,
 		source: P<SourceFile>,
-		reached: &Reached,
+		[changed, rest]: &[Reached; 2],
 		shortened: &Set<FileId>,
 	) -> Option<FileCheck> {
 		let file = self.crew.world.files.id(source);
 		let whole = FileCheck { file, statements: None, micros: self.micros_for(file, source.get().text().len()) };
-		let can_be_split = !shortened.contains(&file)
-			&& matches!(source.get().script_kind.get(), ScriptKind::TS | ScriptKind::TSX)
-			&& source.get().span_map().is_none()
-			&& source.get().comment_directives.get().is_empty()
-			&& !self.program(member).skip_type_checking(source, false);
-		match self.verdict.affected_parts(reached, file) {
+		let can_be_split = !shortened.contains(&file) && self.can_be_split(member, source);
+		match self.verdict.affected_by_both(changed, rest, file) {
 			Parts::Statements(statements) if statements.is_empty() => None,
 			Parts::Statements(statements) if can_be_split => {
 				let nodes = source.get().statements().nodes();
@@ -93,8 +99,7 @@ impl Confirm {
 		if candidates.is_empty() || changed.is_empty() {
 			return None;
 		}
-		let affected = self.verdict.affected_by(changed.iter().map(|candidate| candidate.key));
-		let items = self.items_for(member, &candidates, &affected);
+		let items = self.items_for(member, &candidates, changed);
 		(!items.is_empty()).then(|| self.job_for(member, candidates, items))
 	}
 

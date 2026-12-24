@@ -13,7 +13,7 @@ const TRIED_AT_ONCE: usize = 16;
 struct Hunt {
 	file: FileId,
 	ordered: Candidates,
-	likely: usize,
+	reaching: usize,
 	range: Range<usize>,
 }
 
@@ -30,11 +30,10 @@ pub fn files_to_search(errors: &Errors, job: &Job) -> Vec<FileId> {
 
 impl Hunt {
 	fn ends(&self) -> Vec<usize> {
-		if self.range.start < self.likely && self.likely < self.range.end {
-			return vec![self.likely];
-		}
-		let step = self.range.len().div_ceil(TRIED_AT_ONCE);
-		self.range.clone().skip(step).step_by(step).collect()
+		let tries_all_reaching = self.range.start < self.reaching && self.reaching < self.range.end;
+		let range = self.range.start..if tries_all_reaching { self.reaching } else { self.range.end };
+		let step = range.len().div_ceil(TRIED_AT_ONCE);
+		range.clone().skip(step).step_by(step).chain(tries_all_reaching.then_some(range.end)).collect()
 	}
 
 	fn narrow_to(&mut self, ends: &[usize], first_broken: Option<usize>) {
@@ -61,6 +60,7 @@ impl Confirm {
 			left = without(&left, &keys_of(&found));
 			breaking.extend(found);
 			files = broken.into_iter().map(|(file, _)| file).collect();
+			files.retain(|&file| !self.reaching(file, &left).is_empty());
 		}
 		breaking
 	}
@@ -75,10 +75,14 @@ impl Confirm {
 			}
 			found.extend(blamed);
 		}
-		while !hunts.is_empty() {
-			hunts = self.narrow(member, hunts, &mut found);
+		loop {
+			let (caught, hunted): (Vec<Hunt>, Vec<Hunt>) = hunts.into_iter().partition(|hunt| hunt.range.len() == 1);
+			found.extend(caught.iter().flat_map(Hunt::suspects));
+			if hunted.is_empty() {
+				return found;
+			}
+			hunts = self.narrow(member, hunted, &mut found);
 		}
-		found
 	}
 
 	fn narrow(&self, member: usize, hunts: Vec<Hunt>, found: &mut Candidates) -> Vec<Hunt> {
@@ -94,13 +98,10 @@ impl Confirm {
 			let first_broken = tried.iter().position(|problems| !problems.is_empty());
 			hunt.narrow_to(&ends, first_broken);
 			let blamed = first_broken.map(|at| self.blamed_for(&tried[at], hunt.suspects())).unwrap_or_default();
-			if !blamed.is_empty() {
-				found.extend(blamed);
-			} else if hunt.range.len() == 1 {
-				found.extend(hunt.suspects());
-			} else {
+			if blamed.is_empty() {
 				left.push(hunt);
 			}
+			found.extend(blamed);
 		}
 		left
 	}
@@ -111,7 +112,9 @@ impl Confirm {
 		let is_likely = |candidate: &&'static Candidate| {
 			candidate.key.file == file || named.contains(candidate.name) || words.contains(candidate.name)
 		};
-		let (likely, unlikely): (Candidates, Candidates) = suspects.iter().copied().partition(is_likely);
-		Hunt { file, likely: likely.len(), ordered: [likely, unlikely].concat(), range: 0..suspects.len() }
+		let reaching = self.reaching(file, suspects);
+		let mut ordered = suspects.clone();
+		ordered.sort_by_key(|candidate| (!reaching.contains(&candidate.key), !is_likely(candidate)));
+		Hunt { file, reaching: reaching.len(), range: 0..if reaching.len() == 1 { 1 } else { ordered.len() }, ordered }
 	}
 }

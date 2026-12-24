@@ -1,5 +1,6 @@
-import { describe, test } from 'bun:test'
-import { expectMarked, expectSilencedBy } from './support/workspace.ts'
+import { describe, expect, test } from 'bun:test'
+import { findingsIn } from './support/cli.ts'
+import { expectMarked, expectSilencedBy, track, withFolder } from './support/workspace.ts'
 
 const CHIP = {
 	'src/chip.tsx': `export type ChipProps = { id: string; label?: string } // ← label\nexport const Chip = ({ id, label }: ChipProps) => <i id={id}>{label}</i>\nexport const app = <Chip id="a" label="a" />`,
@@ -52,6 +53,17 @@ describe('reads the tests that no tsconfig covers', () => {
 
 	test('and stays silent when one leaves it out', () =>
 		expectSilencedBy(project, { 'test/load.test.ts': `import { load } from '../src/load'\nload('a')` }))
+
+	test('and stays silent when git does not track the one that leaves it out', () => {
+		const untracked = {
+			'.gitignore': 'node_modules',
+			'test/load.test.ts': `import { load } from '../src/load'\nload('a')`,
+		}
+		return withFolder({ ...project, ...untracked }, async root => {
+			track(root, ['package.json', 'tsconfig.json', 'src'])
+			expect(await findingsIn(root)).toEqual([])
+		})
+	})
 
 	test('and still reports it when they all pass it', () =>
 		expectMarked({ ...project, 'test/load.test.ts': `import { load } from '../src/load'\nload('a', 3)` }))

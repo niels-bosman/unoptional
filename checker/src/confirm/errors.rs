@@ -7,10 +7,11 @@ use tsrs_compiler::{Context, Program};
 use tsrs_core::P;
 
 use super::Confirm;
+use super::baseline::Piece;
 use super::edited::Edited;
-use super::problems::{Problem, problem_of};
+use super::problems::{Problem, identity_of, problem_of};
 use crate::evidence::{Candidate, Edit};
-use crate::facts::FileId;
+use crate::facts::{FileId, Set};
 use crate::lane::Lane;
 use crate::threads::parallel;
 
@@ -58,10 +59,31 @@ impl Confirm {
 		Edited::new(self.program(member), &copies.collect())
 	}
 
-	pub(super) fn learn_errors_before(&self, member: usize, file: FileId) {
+	fn learn_errors_near(&self, member: usize, file: FileId, errors: &[P<Diagnostic>]) {
 		let Some(source) = self.file_in(member, file) else { return };
+		let positions = errors.iter().map(|&error| identity_of(error).0);
+		let statements: Set<usize> = self.verdict.statements_at(file, positions);
+		self.crew.with_lane(member, file, |lane| {
+			for at in statements {
+				let find = || errors_in_statements(lane.checker(), source, std::slice::from_ref(&(at..at + 1)));
+				self.baselines[member].learn(file, Piece::Statement(at), find);
+			}
+		});
+	}
+
+	pub(super) fn only_new(&self, member: usize, file: FileId, errors: Vec<P<Diagnostic>>) -> Vec<P<Diagnostic>> {
+		let Some(source) = self.file_in(member, file).filter(|_| !errors.is_empty()) else { return errors };
+		let before = &self.baselines[member];
+		if self.can_be_split(member, source) {
+			self.learn_errors_near(member, file, &errors);
+		}
+		let unexplained = before.only_new(file, errors);
+		if unexplained.is_empty() {
+			return unexplained;
+		}
 		let find = |lane: &mut Lane| errors_in(self.program(member), lane.checker(), source);
-		self.baselines[member].learn(file, || self.crew.with_lane(member, file, find));
+		before.learn(file, Piece::Whole, || self.crew.with_lane(member, file, find));
+		before.only_new(file, unexplained)
 	}
 
 	fn errors_alone(&self, member: usize, edited: &'static Edited, file: FileId) -> Vec<P<Diagnostic>> {
@@ -72,13 +94,20 @@ impl Confirm {
 
 	pub(super) fn problems_alone(&self, member: usize, tries: &[(&'static Edited, FileId)]) -> Vec<Vec<Problem>> {
 		let before = &self.baselines_alone[member];
-		parallel(tries, self.crew.checkers_that_fit(), |&(edited, file)| {
-			let errors = self.errors_alone(member, edited, file);
-			if !errors.is_empty() {
-				before.learn(file, || self.errors_alone(member, self.edited(member, &[]), file));
+		let unedited = self.edited(member, &[]);
+		let files: Set<FileId> = tries.iter().map(|(_, file)| *file).collect();
+		let baselines = files.into_iter().map(|file| (None, file));
+		let work: Vec<_> = tries.iter().map(|&(edited, file)| (Some(edited), file)).chain(baselines).collect();
+		let found = parallel(&work, self.crew.checkers_that_fit(), |&(edited, file)| match edited {
+			Some(edited) => self.errors_alone(member, edited, file),
+			None => {
+				before.learn(file, Piece::Whole, || self.errors_alone(member, unedited, file));
+				Vec::new()
 			}
-			let errors = before.only_new(vec![(file, errors)]).into_iter().flat_map(|(_, own)| own);
-			errors.map(|error| problem_of(error, |name| self.crew.world.files.named(name))).collect()
-		})
+		});
+		let named = |name: &str| self.crew.world.files.named(name);
+		let only_new = |(&(_, file), errors)| before.only_new(file, errors);
+		let new = tries.iter().zip(found).map(only_new);
+		new.map(|errors| errors.into_iter().map(|error| problem_of(error, named)).collect()).collect()
 	}
 }

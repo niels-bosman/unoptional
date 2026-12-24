@@ -171,7 +171,7 @@ impl Survey {
 		};
 		walk(file.get().as_node(), &mut |node| match node.kind() {
 			Kind::Identifier | Kind::PrivateIdentifier => survey.names.entry(node.text()).or_default().push(node),
-			Kind::StringLiteral => {
+			Kind::StringLiteral | Kind::NoSubstitutionTemplateLiteral => {
 				survey.texts.insert(node.text());
 				survey.reflected.extend(names_a_member(node).then_some(node.text()));
 				if is_module_specifier(node) {

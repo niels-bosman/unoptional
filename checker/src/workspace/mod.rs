@@ -6,37 +6,41 @@ use rustc_hash::FxHashMap;
 use tsrs_ast::SourceFile;
 use tsrs_core::P;
 
-use crate::facts::Set;
+use crate::facts::{FileId, Set};
 use crate::threads::parallel;
 
 pub use files::Files;
-use listing::{list_files, read_manifest};
+use listing::read_manifest;
+pub use listing::{Listing, configs_among, tests_among};
 pub use paths::*;
 
 pub struct World {
 	pub workspace: Workspace,
 	pub files: &'static Files,
-	ambient_modules: Set<&'static str>,
+	declared_modules: Vec<(&'static str, FileId)>,
 }
 
 impl World {
 	pub fn new(workspace: Workspace, loaded: impl Iterator<Item = P<SourceFile>> + Clone) -> World {
-		let ambient_modules = loaded.clone().flat_map(|file| file.get().ambient_module_names()).copied().collect();
-		let files = Box::leak(Box::new(Files::new(&workspace, loaded)));
-		World { workspace, files, ambient_modules }
+		let files: &'static Files = Box::leak(Box::new(Files::new(&workspace, loaded.clone())));
+		let own: Set<P<SourceFile>> = loaded.filter(|file| !is_outside(file.get().file_name())).collect();
+		let modules_in = |file: P<SourceFile>| file.get().ambient_module_names().iter().map(move |name| (*name, file));
+		let declared_modules =
+			own.into_iter().flat_map(modules_in).map(|(name, file)| (name, files.id(file))).collect();
+		World { workspace, files, declared_modules }
 	}
 
-	pub fn is_ambient_module(&self, specifier: &str) -> bool {
-		self.ambient_modules.iter().any(|name| match name.split_once('*') {
+	pub fn files_declaring(&self, specifier: &str) -> Vec<FileId> {
+		let is_named = |name: &str| match name.split_once('*') {
 			Some((start, end)) => specifier.strip_prefix(start).is_some_and(|rest| rest.ends_with(end)),
-			None => *name == specifier,
-		})
+			None => name == specifier,
+		};
+		self.declared_modules.iter().filter(|(name, _)| is_named(name)).map(|(_, file)| *file).collect()
 	}
 }
 
 pub struct Workspace {
 	pub root: String,
-	pub configs: Vec<String>,
 	pub sources: Vec<&'static str>,
 	pub listed: Set<&'static str>,
 	package_names: Vec<String>,
@@ -45,16 +49,11 @@ pub struct Workspace {
 }
 
 impl Workspace {
-	pub fn open(folder: &str) -> Workspace {
-		let root = std::fs::canonicalize(folder).map_or_else(|_| folder.to_owned(), |path| with_slashes(&path));
-		let relative = list_files(&root);
-		let chunks: Vec<&[String]> = relative.chunks(1024).collect();
+	pub fn new(root: String, listed: Vec<String>) -> Workspace {
+		let listed: &'static [String] = listed.leak();
+		let chunks: Vec<&[String]> = listed.chunks(1024).collect();
 		let files: Vec<&'static str> = parallel(&chunks, 8, |chunk| {
-			let paths = chunk.iter().map(|file| format!("{root}/{file}"));
-			paths
-				.filter(|file| std::fs::metadata(file).is_ok_and(|found| found.is_file()))
-				.map(|file| &*file.leak())
-				.collect::<Vec<_>>()
+			chunk.iter().filter(|file| is_file(file)).map(String::as_str).collect::<Vec<_>>()
 		})
 		.concat();
 		let mut manifests = FxHashMap::default();
@@ -64,15 +63,12 @@ impl Workspace {
 			manifests.insert(folder_of(file).to_owned(), is_private);
 			package_names.extend(name);
 		}
-		let mut configs: Vec<String> =
-			files.iter().filter(|file| base_name(file) == "tsconfig.json").map(|&file| file.to_owned()).collect();
-		configs.sort_by(|a, b| b.split('/').count().cmp(&a.split('/').count()).then_with(|| a.cmp(b)));
 		let sources: Vec<&'static str> = files.iter().copied().filter(|file| is_source(file)).collect();
 		let mut modules: FxHashMap<&'static str, Vec<&'static str>> = FxHashMap::default();
 		for module in sources.iter().map(|file| module_of(file)) {
 			modules.entry(base_name(module)).or_default().push(module);
 		}
-		Workspace { root, configs, sources, listed: files.into_iter().collect(), package_names, manifests, modules }
+		Workspace { root, sources, listed: files.into_iter().collect(), package_names, manifests, modules }
 	}
 
 	pub fn relative<'a>(&self, file: &'a str) -> &'a str {

@@ -29,6 +29,14 @@ pub fn with_large_stack<R: Send>(work: impl FnOnce() -> R + Send) -> R {
 	scope(|scope| on_large_stack(scope, work).join().expect("a panic ends the program"))
 }
 
+pub fn both<A: Send, B: Send>(first: impl FnOnce() -> A + Send, second: impl FnOnce() -> B + Send) -> (A, B) {
+	scope(|scope| {
+		let first = on_large_stack(scope, first);
+		let second = second();
+		(first.join().expect("a panic ends the program"), second)
+	})
+}
+
 fn on_threads(count: usize, work: impl Fn() + Sync) {
 	scope(|scope| {
 		for _ in 0..count {

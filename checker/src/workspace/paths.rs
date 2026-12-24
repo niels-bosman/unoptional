@@ -14,8 +14,16 @@ pub fn is_java_script(file: &str) -> bool {
 	extension_in(file, &["js", "jsx", "cjs", "cjsx", "mjs", "mjsx"])
 }
 
+pub(super) fn is_type_script(file: &str) -> bool {
+	is_script(file) && !is_java_script(file) && !is_declaration_file(file)
+}
+
 pub fn is_declaration_file(file: &str) -> bool {
 	[".d.ts", ".d.cts", ".d.mts"].iter().any(|ending| file.ends_with(ending))
+}
+
+pub fn is_outside(file: &str) -> bool {
+	file.contains("/node_modules/") || file.starts_with("bundled:")
 }
 
 fn without_extension(path: &str) -> &str {
@@ -40,7 +48,7 @@ const TEST_FOLDERS: [&str; 9] =
 const TEST_PARTS: [&str; 11] =
 	["test", "spec", "test-d", "stories", "story", "cy", "e2e", "mock", "mocks", "fixture", "fixtures"];
 
-pub fn is_sample(path: &str) -> bool {
+pub(super) fn is_sample(path: &str) -> bool {
 	folder_of(path).split('/').any(|folder| matches!(folder, "__fixtures__" | "fixtures"))
 }
 
@@ -92,4 +100,8 @@ pub fn resolve(folder: &str, path: &str) -> String {
 pub fn read(file: &str) -> Option<String> {
 	let text = String::from_utf8_lossy(&std::fs::read(file).ok()?).into_owned();
 	Some(text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text))
+}
+
+pub fn is_file(path: &str) -> bool {
+	std::fs::metadata(path).is_ok_and(|found| found.is_file())
 }

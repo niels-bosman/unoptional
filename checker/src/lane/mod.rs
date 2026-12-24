@@ -18,12 +18,12 @@ use tsrs_core::arena::{Region, RegionScope, ScratchScope, enter_thread_arena};
 
 use crate::facts::Key;
 use crate::syntax::*;
-use crate::workspace::Files;
+use crate::workspace::{Files, is_outside};
 pub use doubt::Proof;
 
 const SEARCH_DEPTH: usize = 4;
-pub const MICROS_BEFORE_NAMES: u64 = 20_000;
-pub const MICROS_BEFORE_TYPES: u64 = 300_000;
+pub const MICROS_BEFORE_NAMES: u64 = 5_000;
+pub const MICROS_BEFORE_TYPES: u64 = 40_000;
 
 const FIRST_CHUNK: usize = 1 << 20;
 
@@ -116,9 +116,7 @@ impl Lane {
 		}
 		let declared = symbol.declarations().iter().filter_map(|&node| {
 			let file = get_source_file_of_node(node)?;
-			let name = file.get().file_name();
-			let is_outside = name.contains("/node_modules/") || name.starts_with("bundled:");
-			(!is_outside).then(|| Definition { key: key_in(self.files.id(file), node), node })
+			(!is_outside(file.get().file_name())).then(|| Definition { key: key_in(self.files.id(file), node), node })
 		});
 		let found: &'static [Definition] = declared.collect::<Vec<_>>().leak();
 		self.definitions.insert(symbol, found);
