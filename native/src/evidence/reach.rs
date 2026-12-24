@@ -1,3 +1,5 @@
+use std::sync::{Arc, OnceLock};
+
 use rustc_hash::FxHashMap;
 
 use super::names::{EVERYTHING, Name, WHOLE_FILE};
@@ -14,12 +16,19 @@ pub struct Reach {
 	scripts: Vec<FileId>,
 	importers: FxHashMap<FileId, FxHashMap<Name, Vec<Spot>>>,
 	users: FxHashMap<&'static str, Vec<(FileId, bool)>>,
+	by_anything: OnceLock<Arc<Found>>,
+}
+
+#[derive(Default)]
+struct Found {
+	names: FxHashMap<FileId, Set<Name>>,
+	whole: Set<FileId>,
 }
 
 #[derive(Default)]
 pub struct Reached {
-	names: FxHashMap<FileId, Set<Name>>,
-	whole: Set<FileId>,
+	by_anything: Arc<Found>,
+	by_these: Found,
 }
 
 pub enum Parts {
@@ -28,16 +37,24 @@ pub enum Parts {
 }
 
 impl Reached {
+	fn both(&self) -> [&Found; 2] {
+		[&self.by_anything, &self.by_these]
+	}
+
+	fn has_whole(&self, file: FileId) -> bool {
+		self.both().iter().any(|found| found.whole.contains(&file))
+	}
+
 	pub fn has(&self, file: FileId) -> bool {
-		self.names.contains_key(&file) || self.whole.contains(&file)
+		self.has_whole(file) || self.both().iter().any(|found| found.names.contains_key(&file))
 	}
 
 	pub fn parts_of(&self, survey: &Survey) -> Parts {
-		let Some(names) = self.names.get(&survey.id).filter(|_| !self.whole.contains(&survey.id)) else {
-			return if self.whole.contains(&survey.id) { Parts::Whole } else { Parts::Statements(Vec::new()) };
-		};
+		if self.has_whole(survey.id) {
+			return Parts::Whole;
+		}
 		let mut statements = Vec::new();
-		for name in names {
+		for name in self.both().iter().filter_map(|found| found.names.get(&survey.id)).flatten() {
 			match name {
 				&WHOLE_FILE => return Parts::Whole,
 				Name::Text(text) => {
@@ -76,9 +93,15 @@ struct Walk<'a> {
 	queue: Vec<Spot>,
 }
 
-impl Walk<'_> {
+impl<'a> Walk<'a> {
+	fn new(graph: &'a Reach, by_anything: Arc<Found>) -> Walk<'a> {
+		Walk { graph, found: Reached { by_anything, by_these: Found::default() }, queue: Vec::new() }
+	}
+
 	fn reach(&mut self, file: FileId, name: Name) {
-		if self.found.names.entry(file).or_default().insert(name) {
+		let Reached { by_anything, by_these } = &mut self.found;
+		let is_known = by_anything.names.get(&file).is_some_and(|names| names.contains(&name));
+		if !is_known && by_these.names.entry(file).or_default().insert(name) {
 			self.queue.push((file, name));
 		}
 	}
@@ -103,7 +126,8 @@ impl Walk<'_> {
 		let graph = self.graph;
 		for &(file, is_member) in graph.users.get(global).into_iter().flatten() {
 			self.reach(file, Name::Text(global));
-			if is_member && self.found.whole.insert(file) {
+			if is_member && !self.found.has_whole(file) {
+				self.found.by_these.whole.insert(file);
 				for &name in graph.outlines.get(&file).into_iter().flat_map(|outline| &outline.names) {
 					self.reach(file, name);
 				}
@@ -125,6 +149,13 @@ impl Walk<'_> {
 		}
 		self.reach_importers(file, name);
 	}
+
+	fn follow(mut self) -> Reached {
+		while let Some(spot) = self.queue.pop() {
+			self.visit(spot);
+		}
+		self.found
+	}
 }
 
 impl Reach {
@@ -142,19 +173,25 @@ impl Reach {
 			}
 		}
 		let scripts = outlines.keys().copied().filter(|&file| is_java_script(files.name(file))).collect();
-		Reach { outlines, scripts, importers, users }
+		Reach { outlines, scripts, importers, users, by_anything: OnceLock::new() }
+	}
+
+	fn reached_by_anything(&self) -> Arc<Found> {
+		let walk = || {
+			let mut walk = Walk::new(self, Arc::default());
+			walk.reach_importers(UNKNOWN_FILE, EVERYTHING);
+			Arc::new(walk.follow().by_these)
+		};
+		Arc::clone(self.by_anything.get_or_init(walk))
 	}
 
 	pub fn files_affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
-		let mut walk = Walk { graph: self, found: Reached::default(), queue: Vec::new() };
-		walk.reach_importers(UNKNOWN_FILE, EVERYTHING);
+		let mut walk = Walk::new(self, self.reached_by_anything());
 		for key in keys {
 			walk.reach(key.file, Name::Candidate(key));
 		}
-		while let Some(spot) = walk.queue.pop() {
-			walk.visit(spot);
-		}
-		walk.found.whole.extend(&self.scripts);
-		walk.found
+		let mut reached = walk.follow();
+		reached.by_these.whole.extend(&self.scripts);
+		reached
 	}
 }

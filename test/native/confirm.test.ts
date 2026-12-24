@@ -30,3 +30,22 @@ describeNative('drops only the optional that TypeScript rejects', () => {
 			'src/pad.ts': `const pad = (size?: number) => [size]\npad(1)\nexport const pads: Array<() => unknown> = [() => pad(...([] as [number?]))]`,
 		}))
 })
+
+const LONG = (length: number) => `[${Array(length).fill('unknown').join()}]`
+
+describeNative('does not hold an error against a field that only has the name', () => {
+	test('when a change to another field causes it', () =>
+		expectMarked({
+			'src/box.ts': BOX,
+			'src/crate.ts': `type Crate = { lid?: string }\nexport const crate: Crate = { lid: '' }\nexport const label: undefined extends Crate['lid'] ? object : { size: number } = {}`,
+		}))
+
+	test('when TypeScript gives it or not, depending on what it checked before', () =>
+		expectMarked({
+			'src/box.ts': BOX,
+			'src/count.ts': `import type { Box } from './box'
+type Count<T extends unknown[]> = T extends [unknown, ...infer Rest] ? [...Count<Rest>, unknown] : []
+export const half: Count<${LONG(35)}>['length'] = 35
+export const sizes = (value: Count<${LONG(70)}>['length'] extends 70 ? { size: number } : object) => [value.size, { size: 2 } satisfies Box]`,
+		}))
+})

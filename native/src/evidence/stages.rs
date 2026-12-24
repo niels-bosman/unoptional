@@ -13,7 +13,7 @@ use super::survey::Survey;
 use super::trust::{record_mentions, record_unchecked_flows};
 use crate::crew::Crew;
 use crate::facts::{FileId, Relation, Set, follow_all, relate, related, words_in, words_outside_inline_code};
-use crate::lane::Lane;
+use crate::lane::{Lane, MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
 use crate::threads::{parallel, threads};
 
 pub struct Case<'a> {
@@ -90,7 +90,7 @@ impl Case<'_> {
 
 	fn visit(
 		&self,
-		micros_per_kb: u64,
+		(micros_to_warm_up, micros_per_kb): (u64, u64),
 		is_relevant: impl Fn(usize, &Survey) -> bool + Sync,
 		record: impl Fn(&mut Lane, usize, &Survey, &mut Ledger) + Sync,
 	) -> Vec<Ledger> {
@@ -98,7 +98,7 @@ impl Case<'_> {
 		self.crew.visit(
 			&chosen,
 			|survey| survey.id,
-			|survey| micros_for(survey, micros_per_kb),
+			(micros_to_warm_up, |survey| micros_for(survey, micros_per_kb)),
 			|lane, member, survey, ledger| record(lane, member, survey, ledger),
 		)
 	}
@@ -106,7 +106,7 @@ impl Case<'_> {
 	pub fn link(&mut self) {
 		let (crew, index) = (self.crew, &self.index);
 		let found = self.visit(
-			MICROS_PER_KB_LINKED,
+			(MICROS_BEFORE_NAMES, MICROS_PER_KB_LINKED),
 			|_, _| true,
 			|lane, member, survey, ledger| {
 				record_mentions(lane, survey, index, crew.world.files, ledger);
@@ -130,7 +130,7 @@ impl Case<'_> {
 		let names: Set<&'static str> = others().map(|candidate| candidate.name).collect();
 		let may_supply = |survey: &Survey| files.has(survey.id) && !survey.literals.is_empty();
 		let found = self.visit(
-			MICROS_PER_KB_SCREENED,
+			(MICROS_BEFORE_TYPES, MICROS_PER_KB_SCREENED),
 			|member, survey| callers.may_be_in(member, survey) || may_supply(survey),
 			|lane, member, survey, ledger| {
 				callers.record(lane, member, survey, ledger);
@@ -158,7 +158,7 @@ impl Case<'_> {
 		let files = self.crew.world.files;
 		let may_fill = |survey: &Survey| !survey.is_test && reached.has(survey.id);
 		let found = self.visit(
-			MICROS_PER_KB_TRUSTED,
+			(MICROS_BEFORE_TYPES, MICROS_PER_KB_TRUSTED),
 			|member, survey| callers.may_be_in(member, survey) || may_fill(survey),
 			|lane, member, survey, ledger| {
 				callers.record(lane, member, survey, ledger);

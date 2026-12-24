@@ -1,5 +1,5 @@
 import { describe, test } from 'bun:test'
-import { expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
+import { config, expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
 
 const box: Files = {
 	'src/box.ts': `export type Box = { height?: number } // ← height\nexport const box: Box = { height: 1 }`,
@@ -100,6 +100,27 @@ describe('notices what TypeScript rejects in a file that gets the type', () => {
 				`Registry['crate']`,
 				`import type { Registry } from './registry'`,
 			),
+		],
+		[
+			'through a declared module',
+			through(
+				{
+					'tsconfig.json': config({ paths: { '@/*': ['./src/*'] } }),
+					'src/shim.d.ts': `declare module '@/crates' { export type { Box as Crate } from '@/box' }`,
+				},
+				'Crate',
+				`import type { Crate } from '@/crates'`,
+			),
+		],
+		[
+			'through a file that only another project can follow',
+			{
+				'tsconfig.json': config({ paths: { '@/*': ['./src/*'] } }),
+				'src/tsconfig.json': config(),
+				'src/crate.ts': `export type { Box as Crate } from './box'`,
+				'src/all.ts': `export * from '@/crate'`,
+				'use.ts': acceptsNothing('Crate', `import type { Crate } from './src/all'`),
+			},
 		],
 		['in a script without imports', { 'src/use.ts': `const one: {} extends import('./box').Box ? 1 : 2 = 1` }],
 	])('%s', (_, twist) => expectSilencedBy(box, twist))

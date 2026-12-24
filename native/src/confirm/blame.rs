@@ -29,15 +29,12 @@ impl Confirm {
 		if named.len() == 1 { named } else { Candidates::new() }
 	}
 
-	pub(super) fn named_in(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {
-		let is_named = |candidate: &&&'static Candidate| problem.names.iter().any(|name| name == candidate.name);
-		let named: Candidates = candidates.iter().filter(is_named).copied().collect();
-		match problem.spot.file {
-			Some(file) if named.len() > 1 => {
-				named.into_iter().filter(|candidate| self.can_reach(candidate, file)).collect()
-			}
-			_ => named,
-		}
+	fn named_in(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {
+		let is_named = |candidate: &&&'static Candidate| {
+			problem.names.iter().any(|name| name == candidate.name)
+				&& problem.spot.file.is_none_or(|file| self.can_reach(candidate, file))
+		};
+		candidates.iter().filter(is_named).copied().collect()
 	}
 
 	pub(super) fn blamed_for(&self, problems: &[Problem], suspects: &[&'static Candidate]) -> Candidates {

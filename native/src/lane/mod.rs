@@ -4,16 +4,23 @@ mod inferred;
 mod members;
 mod presence;
 
+use std::mem::ManuallyDrop;
+
 use rustc_hash::FxHashMap;
 use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node};
 use tsrs_checker::{Checker, ContextFlags, Program, Type, TypeFlags, new_checker};
 use tsrs_core::P;
+use tsrs_core::arena::{Region, RegionScope, ScratchScope, enter_thread_arena};
 
 use crate::facts::Key;
 use crate::syntax::*;
 use crate::workspace::Files;
 
 const SEARCH_DEPTH: usize = 4;
+pub const MICROS_BEFORE_NAMES: u64 = 20_000;
+pub const MICROS_BEFORE_TYPES: u64 = 300_000;
+
+const FIRST_CHUNK: usize = 1 << 20;
 
 #[derive(Clone, Copy)]
 pub struct Definition {
@@ -33,7 +40,8 @@ impl Definition {
 type T = P<Type>;
 
 pub struct Lane {
-	checker: Box<Checker>,
+	checker: ManuallyDrop<Box<Checker>>,
+	memory: Region,
 	files: &'static Files,
 	definitions: FxHashMap<P<Symbol>, &'static [Definition]>,
 	present: FxHashMap<T, bool>,
@@ -43,6 +51,18 @@ pub struct Lane {
 }
 
 unsafe impl Send for Lane {}
+
+fn enter(memory: &Region) -> (ScratchScope, RegionScope) {
+	let outside_other_lanes = enter_thread_arena();
+	(memory.enter_scratch(), outside_other_lanes)
+}
+
+impl Drop for Lane {
+	fn drop(&mut self) {
+		let _scope = enter(&self.memory);
+		unsafe { ManuallyDrop::drop(&mut self.checker) };
+	}
+}
 
 fn is_any(t: T) -> bool {
 	t.flags().intersects(TypeFlags::Any)
@@ -54,8 +74,13 @@ fn parts_of(t: T) -> &'static [T] {
 
 impl Lane {
 	pub fn new(program: &'static dyn Program, files: &'static Files) -> Lane {
+		let memory = Region::new_scratch(FIRST_CHUNK);
+		let scope = enter(&memory);
+		let checker = ManuallyDrop::new(new_checker(program));
+		drop(scope);
 		Lane {
-			checker: new_checker(program),
+			checker,
+			memory,
 			files,
 			definitions: FxHashMap::default(),
 			present: FxHashMap::default(),
@@ -63,6 +88,11 @@ impl Lane {
 			workspace_types: FxHashMap::default(),
 			types_at: FxHashMap::default(),
 		}
+	}
+
+	pub fn run<R>(&mut self, work: impl FnOnce(&mut Lane) -> R) -> R {
+		let _scope = enter(&self.memory);
+		work(self)
 	}
 
 	pub fn checker(&mut self) -> &mut Checker {

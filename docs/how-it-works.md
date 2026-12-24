@@ -61,20 +61,19 @@ A small app takes less than a second. A large monorepo takes longer, because eve
 
 A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 
-| Codebase   | Native | In Node |
-| ---------- | ------ | ------- |
-| Excalidraw | 0.96 s | 2.16 s  |
-| Cal.com    | 1.30 s | 7.87 s  |
-| Supabase   | 2.51 s | 14.74 s |
-| Grafana    | 5.62 s | 21.65 s |
-| Sentry     | 2.15 s | 42.13 s |
-| VS Code    | 6.72 s | 43.51 s |
-| n8n        | 5.48 s | 22.72 s |
-| Twenty     | 3.95 s | 18.94 s |
+| Codebase | Time   | Memory |
+| -------- | ------ | ------ |
+| Cal.com  | 1.51 s | 1.7 GB |
+| Sentry   | 2.00 s | 3.8 GB |
+| Supabase | 2.86 s | 4.8 GB |
+| Twenty   | 3.14 s | 5.0 GB |
+| n8n      | 4.33 s | 7.1 GB |
+| VS Code  | 6.81 s | 7.4 GB |
 
 - On macOS and Linux, a native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
-- On other systems, the same check runs in Node, with up to 16 workers. It takes longer, and its rules are older: it finds less, and it misses some of the reasons to stay silent. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
-- All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does. For a codebase as large as VS Code, that takes 13 GB.
+- On other systems, the same check runs in Node, with a few workers. It takes about ten times longer, and its rules are older: it finds less, and it misses some of the reasons to stay silent. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
+- All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.
+- It plans with half of the memory that is free, and never with more than 8 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
 
 ## From code
 

@@ -4,10 +4,11 @@ use tsrs_checker::Checker;
 
 use super::errors::{Errors, errors_in, errors_in_statements};
 use super::jobs::{FileCheck, Job, Outdated, Round};
-use super::{Candidates, Confirm, keys_of, without};
+use super::search::files_to_search;
+use super::{Candidates, Confirm, keys_of};
 use crate::facts::{FileId, Key, Set};
-use crate::lane::Lane;
-use crate::threads::{Block, Lanes, spread};
+use crate::lane::{Lane, MICROS_BEFORE_TYPES};
+use crate::threads::{Block, spread};
 
 impl Confirm {
 	fn check(&self, job: &Job, at: usize, checker: &mut Checker) {
@@ -38,17 +39,10 @@ impl Confirm {
 		}
 	}
 
-	fn search_in(&self, job: &Job, errors: Errors, round: &Mutex<Round>, add: &dyn Fn(Vec<Block>)) {
-		let problems = self.problems_in(errors);
-		let files = self.files_to_search(&problems, &job.candidates, &job.items);
-		let blamed = self.blamed_for(&problems, &job.candidates);
-		let left = without(&job.candidates, &keys_of(&blamed));
-		let tell = |breaking: &Candidates| {
-			round.lock().unwrap().breaking.extend(breaking.iter().map(|candidate| candidate.key));
-			self.check_again(round, add);
-		};
-		tell(&blamed);
-		tell(&self.search(job, self.problems_with(job.member, &left, &files), left));
+	fn search_in(&self, job: &Job, errors: &Errors, round: &Mutex<Round>, add: &dyn Fn(Vec<Block>)) {
+		let breaking = self.search(job.member, files_to_search(errors, job), &job.candidates);
+		round.lock().unwrap().breaking.extend(keys_of(&breaking));
+		self.check_again(round, add);
 	}
 
 	fn finish(&self, queue: usize, round: &Mutex<Round>, add: &dyn Fn(Vec<Block>)) {
@@ -69,7 +63,7 @@ impl Confirm {
 			has_to_search
 		};
 		if has_to_search {
-			self.search_in(&job, errors, round, add);
+			self.search_in(&job, &errors, round, add);
 		} else {
 			self.check_again(round, add);
 		}
@@ -79,14 +73,18 @@ impl Confirm {
 		let blocks = round.jobs.iter().enumerate().map(|(queue, job)| job.block(queue)).collect();
 		let round = Mutex::new(round);
 		let job = |queue: usize| round.lock().unwrap().jobs[queue].clone();
-		let checkers = Lanes::new(|queue| Lane::new(job(queue).edited, self.crew.world.files));
+		let checkers = self.crew.new_lanes(|queue| Lane::new(job(queue).edited, self.crew.world.files));
 		spread(
 			blocks,
 			&checkers,
-			|place, lane, (): &mut ()| self.check(&job(place.queue), place.at, lane.checker()),
-			|queue, add| self.finish(queue, &round, add),
+			MICROS_BEFORE_TYPES,
+			|place, lane, (): &mut ()| lane.run(|lane| self.check(&job(place.queue), place.at, lane.checker())),
+			|queue, add| {
+				checkers.close(queue);
+				self.finish(queue, &round, add);
+			},
 		);
-		std::mem::forget(checkers);
+		drop(checkers);
 		round.into_inner().unwrap()
 	}
 

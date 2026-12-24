@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { UsageError } from './errors.ts'
 import type { Finding } from './finding.ts'
 import { isRecord, parseJson } from './json.ts'
+import { memoryToUse } from './memory.ts'
 import type { Settings } from './settings.ts'
 
 const PROGRAM = fileURLToPath(new URL(`../native/bin/${process.platform}-${process.arch}`, import.meta.url))
@@ -23,7 +24,7 @@ const ask = async (settings: Settings) => {
 
 	child.on('error', giveUp).on('close', giveUp)
 	child.stderr.pipe(process.stderr)
-	child.stdin.on('error', giveUp).write(`${JSON.stringify(settings)}\n`)
+	child.stdin.on('error', giveUp).write(`${JSON.stringify({ ...settings, memory: memoryToUse() })}\n`)
 	child.stdout.setEncoding('utf8').on('data', (part: string) => {
 		output += part
 

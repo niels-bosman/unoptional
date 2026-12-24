@@ -38,6 +38,15 @@ pub struct Project {
 	_mappers: Option<Mappers>,
 }
 
+impl Project {
+	pub fn targets_of(&self, specifier: &str, from: &str) -> impl Iterator<Item = &'static str> {
+		let from = self.program.get_source_file(from);
+		let modules = from.and_then(|from| self.program.get_resolved_modules().get(from.get().path()));
+		let named = modules.into_iter().flatten().filter(move |(key, _)| key.name() == specifier);
+		named.map(|(_, module)| module.get().resolved_file_name)
+	}
+}
+
 struct Loader {
 	root: String,
 	runs_external_code: bool,

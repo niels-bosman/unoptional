@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::board::{Block, Board, Found};
 use super::lanes::Lanes;
-use super::{on_threads, threads};
+use super::on_threads;
 
 const PATIENCE: Duration = Duration::from_millis(10);
 
@@ -31,10 +31,11 @@ fn wait_for_block(
 pub fn spread<L: Send, O: Default + Send>(
 	blocks: Vec<Block>,
 	lanes: &Lanes<L>,
+	micros_to_warm_up: u64,
 	work: impl Fn(&Place, &mut L, &mut O) + Sync,
 	finished: impl Fn(usize, &dyn Fn(Vec<Block>)) + Sync,
 ) -> Vec<O> {
-	let mut board = Board::default();
+	let mut board = Board::new(micros_to_warm_up);
 	board.add(blocks);
 	let (board, changed) = (Mutex::new(board), Condvar::new());
 	let outputs = Mutex::new(Vec::new());
@@ -48,7 +49,7 @@ pub fn spread<L: Send, O: Default + Send>(
 		changed.notify_all();
 	};
 
-	on_threads(threads(), || {
+	on_threads(lanes.threads, || {
 		let mut output = O::default();
 		while let Some((block, queue, wanted)) = wait_for_block(&board, &changed, |queue| lanes.has_idle(queue)) {
 			let was_last = lanes.with(queue, wanted, |number, lane| {

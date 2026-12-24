@@ -4,7 +4,6 @@ use std::time::Instant;
 use rustc_hash::FxHashMap;
 
 const MICROS_WORTH_SHARING: u64 = 2_000;
-const MICROS_TO_WARM_UP_A_LANE: u64 = 300_000;
 
 pub struct Item {
 	pub at: usize,
@@ -40,8 +39,8 @@ pub enum Found {
 	Nothing,
 }
 
-#[derive(Default)]
 pub struct Board {
+	micros_to_warm_up: u64,
 	blocks: Vec<Shared>,
 	open: FxHashMap<usize, usize>,
 }
@@ -65,13 +64,13 @@ impl Shared {
 		if all > half { (all, Share::All) } else { (half, Share::Half) }
 	}
 
-	fn gain(&self, cost: u64) -> u64 {
+	fn gain(&self, cost: u64, micros_to_warm_up: u64) -> u64 {
 		if self.block.items.is_empty() {
 			0
 		} else if self.is_taken {
 			self.gain_of_sharing(cost).0.saturating_sub(MICROS_WORTH_SHARING)
 		} else {
-			self.left + MICROS_TO_WARM_UP_A_LANE + 1
+			self.left + micros_to_warm_up + 1
 		}
 	}
 
@@ -91,6 +90,10 @@ impl Shared {
 }
 
 impl Board {
+	pub fn new(micros_to_warm_up: u64) -> Board {
+		Board { micros_to_warm_up, blocks: Vec::new(), open: FxHashMap::default() }
+	}
+
 	pub fn add(&mut self, blocks: Vec<Block>) {
 		for block in blocks.into_iter().filter(|block| !block.items.is_empty()) {
 			*self.open.entry(block.queue).or_default() += block.items.len();
@@ -99,8 +102,10 @@ impl Board {
 	}
 
 	pub fn find(&mut self, has_idle_lane: impl Fn(usize) -> bool) -> Found {
-		let cost_of = |queue: usize| if has_idle_lane(queue) { 0 } else { MICROS_TO_WARM_UP_A_LANE };
-		let gains = self.blocks.iter().enumerate().map(|(at, shared)| (shared.gain(cost_of(shared.block.queue)), at));
+		let micros_to_warm_up = self.micros_to_warm_up;
+		let cost_of = |queue: usize| if has_idle_lane(queue) { 0 } else { micros_to_warm_up };
+		let gain_of = |shared: &Shared| shared.gain(cost_of(shared.block.queue), micros_to_warm_up);
+		let gains = self.blocks.iter().enumerate().map(|(at, shared)| (gain_of(shared), at));
 		let Some((_, at)) = gains.max().filter(|(gain, _)| *gain > 0) else {
 			return if self.open.is_empty() { Found::Nothing } else { Found::NothingYet };
 		};

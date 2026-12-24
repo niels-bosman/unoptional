@@ -11,6 +11,7 @@ use super::outline::{FileOutline, Outline};
 use super::survey::Survey;
 use crate::crew::Crew;
 use crate::facts::{FileId, Set};
+use crate::lane::MICROS_BEFORE_NAMES;
 use crate::threads::{parallel, threads};
 
 struct Described {
@@ -92,13 +93,13 @@ pub fn overview(crew: &Crew) -> (Vec<Vec<Survey>>, Overview) {
 	let found = crew.visit(
 		&items,
 		|(described, _)| described.survey.id,
-		|(described, _)| micros_for(&described.survey, MICROS_PER_KB_OUTLINED),
+		(MICROS_BEFORE_NAMES, |(described, _)| micros_for(&described.survey, MICROS_PER_KB_OUTLINED)),
 		|lane, member, &(Described { survey, outline }, is_declaration), found: &mut Overview| {
 			let globals = &globals[member];
 			found.outlines.push((
 				survey.id,
 				FileOutline {
-					imports: crew.world.imports_of(lane, survey, outline),
+					imports: crew.imports_of(lane, survey, outline),
 					names: outline.names.iter().copied().collect(),
 					dependents: outline.dependents(&globals.names),
 					globals: outline.globals.clone(),
