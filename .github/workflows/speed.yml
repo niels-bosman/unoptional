@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
         working-directory: ${{ runner.temp }}/base
       - run: npm run build:native
-      - run: cp -R native/target "$RUNNER_TEMP/base/native/target"
+      - run: ln -s "$PWD/native/target" "$RUNNER_TEMP/base/native/target"
       - run: npm run build:native
         working-directory: ${{ runner.temp }}/base
       - run: npm run test:open-source -- --test-name-pattern bulletproof-react
