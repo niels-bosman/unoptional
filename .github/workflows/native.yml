@@ -14,14 +14,12 @@ jobs:
     strategy:
       matrix:
         include:
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-          - target: x86_64-apple-darwin
-            runner: macos-latest
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
+          - runner: macos-latest
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - runner: ubuntu-latest
+            targets: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            targets: aarch64-unknown-linux-musl
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -35,14 +33,14 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: rustup target add ${{ matrix.target }}
+      - run: rustup target add ${{ matrix.targets }}
         working-directory: native
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --yes musl-tools
-      - run: node scripts/build-native.ts ${{ matrix.target }}
+      - run: for target in ${{ matrix.targets }}; do node scripts/build-native.ts "$target" || exit 1; done
       - name: Keep the program (upload-artifact v7)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: native-${{ matrix.target }}
+          name: native-${{ matrix.runner }}
           path: native/bin
           if-no-files-found: error
