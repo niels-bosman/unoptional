@@ -95,6 +95,7 @@ describe('asks for more proof before it takes a default away, because that chang
 		['data that our own function parses', `${read}\nconst { id } = read()\npick(id)`],
 		['a variable that is only said to have a value', `let id!: string\npick(id)`],
 		['a field that is only said to have a value', `class Shop { id!: string }\npick(new Shop().id)`],
+		['a field that is only declared', `class Shop { declare id: string }\npick(new Shop().id)`],
 	]
 
 	test.each(claimed)('and keeps it for %s', (_, code) => expectSilencedBy(DEFAULT, app(code)))

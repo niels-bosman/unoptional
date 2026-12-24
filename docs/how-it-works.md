@@ -15,7 +15,7 @@ Removing a `?` never changes what your code does, but removing a default can. So
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
 
-- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it. The types of a TanStack query or mutation do count, because its own function is checked against them.
+- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it. One untyped part is enough, such as a function in an object that returns `any`. The types of a TanStack query or mutation do count, because its own function is checked against them.
 - **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, or that a form of React Hook Form holds. The code then knows something that the type does not say.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
 - **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.

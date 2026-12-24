@@ -38,7 +38,7 @@ impl Lane {
 		)
 	}
 
-	fn without_null_or_promise(&mut self, t: T) -> T {
+	pub(super) fn without_null_or_promise(&mut self, t: T) -> T {
 		let value = if t.is_union() { self.checker.get_non_nullable_type(t) } else { t };
 		let mut parts =
 			parts_of(value).iter().filter(|part| part.symbol().is_none_or(|symbol| symbol.name() != "PromiseLike"));

@@ -30,6 +30,9 @@ impl Trail {
 }
 
 fn is_only_claimed(declaration: N) -> bool {
+	if is(declaration, Kind::PropertyDeclaration) && has_modifier(declaration, Kind::DeclareKeyword) {
+		return true;
+	}
 	let mark = match declaration.kind() {
 		Kind::VariableDeclaration => declaration.as_variable_declaration().exclamation_token(),
 		Kind::PropertyDeclaration => declaration.postfix_token(),

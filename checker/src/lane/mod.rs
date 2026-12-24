@@ -1,3 +1,4 @@
+mod apart;
 mod contents;
 mod copies;
 mod doubt;

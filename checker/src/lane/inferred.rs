@@ -1,6 +1,4 @@
 use tsrs_ast::Kind;
-use tsrs_checker::Signature;
-use tsrs_core::P;
 
 use super::{Lane, T};
 use crate::facts::{Key, Set};
@@ -37,86 +35,6 @@ impl Lane {
 		if declaration.is_some_and(invents_its_result) { self.types_named_at(base) } else { &[] }
 	}
 
-	fn types_taken_by(&mut self, function: T, is_open: &[bool], has_open_rest: bool) -> Vec<T> {
-		let mut signatures = Vec::new();
-		self.signatures_in(function, &mut signatures);
-		let mut taken = Vec::new();
-		for signature in signatures {
-			for at in 0..signature.parameters().len() {
-				if is_open.get(at).copied().unwrap_or(has_open_rest) {
-					taken.push(self.checker.get_type_at_position_exported(signature, at));
-				}
-			}
-		}
-		taken
-	}
-
-	fn types_used_unchecked(&mut self, actual: T, callers: &[P<Signature>], found: &mut Vec<Key>) {
-		for caller in callers {
-			let mut is_open = Vec::new();
-			for at in 0..caller.parameters().len() {
-				let t = self.checker.get_type_at_position_exported(*caller, at);
-				is_open.push(self.is_unchecked(t));
-			}
-			if !is_open.contains(&true) {
-				continue;
-			}
-			let has_open_rest = caller.has_rest_parameter() && is_open.last() == Some(&true);
-			for t in self.types_taken_by(actual, &is_open, has_open_rest) {
-				found.extend(self.workspace_types_in(t));
-			}
-		}
-	}
-
-	fn types_returned_unchecked(&mut self, actual: T, callers: &[P<Signature>], found: &mut Vec<Key>) {
-		let mut signatures = Vec::new();
-		self.signatures_in(actual, &mut signatures);
-		for signature in signatures {
-			let given = self.checker.get_return_type_of_signature(signature);
-			if !self.is_unchecked(given) {
-				continue;
-			}
-			for caller in callers {
-				let wanted = self.checker.get_return_type_of_signature(*caller);
-				if wanted != given {
-					found.extend(self.workspace_types_in(wanted));
-				}
-			}
-		}
-	}
-
-	fn types_between(&mut self, actual: T, expected: T, found: &mut Vec<Key>) {
-		let mut callers = Vec::new();
-		self.signatures_in(expected, &mut callers);
-		self.types_used_unchecked(actual, &callers, found);
-		self.types_returned_unchecked(actual, &callers, found);
-		let mut taken = Vec::new();
-		self.signatures_in(actual, &mut taken);
-		found.extend(self.types_loosened(&taken, &callers));
-	}
-
-	pub fn types_given_unchecked(&mut self, value: N) -> Vec<Key> {
-		let mut found = Vec::new();
-		if let Some(expected) = self.expected_at(value) {
-			let actual = self.type_at(value);
-			self.types_between(actual, expected, &mut found);
-			if actual != expected && self.is_unchecked(expected) {
-				self.types_within(actual, expected, &mut found);
-			}
-		}
-		found
-	}
-
-	fn types_within(&mut self, actual: T, expected: T, found: &mut Vec<Key>) {
-		for &wanted in self.checker.get_properties_of_type(expected) {
-			let own = self.checker.get_property_of_type(actual, wanted.name());
-			if let Some(own) = own.filter(|_| !self.definitions_of_symbol(wanted).is_empty()) {
-				let (own, wanted) = (self.checker.get_type_of_symbol(own), self.checker.get_type_of_symbol(wanted));
-				self.types_between(own, wanted, found);
-			}
-		}
-	}
-
 	pub fn types_of_methods(&mut self, literal: N) -> Vec<Key> {
 		let mut found = Vec::new();
 		let methods = literal.properties().iter().filter(|&&member| is(member, Kind::MethodDeclaration));
@@ -144,6 +62,22 @@ impl Lane {
 			let Some(wanted) = self.checker.get_property_of_type(expected, name_of(member)) else { continue };
 			let (actual, wanted) = (self.checker.get_type_of_symbol(actual), self.checker.get_type_of_symbol(wanted));
 			self.types_between(actual, wanted, &mut found);
+		}
+		found
+	}
+
+	pub fn types_spread_unchecked(&mut self, value: N) -> Vec<Key> {
+		let mut found = Vec::new();
+		let call = value.parent().filter(|&call| is(value, Kind::SpreadElement) && is_call_or_new(call));
+		let Some((call, spread)) = call.and_then(|call| Some((call, value.expression()?))) else { return found };
+		let given = self.type_at(spread);
+		if self.is_unchecked(given) {
+			let signature = self.checker.get_resolved_signature_exported(call);
+			let first = call.arguments().iter().position(|&argument| argument == value).unwrap_or(0);
+			for at in first..signature.parameters().len() {
+				let taken = self.checker.get_type_at_position_exported(signature, at);
+				found.extend(self.workspace_types_in(taken));
+			}
 		}
 		found
 	}

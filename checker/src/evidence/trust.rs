@@ -149,8 +149,9 @@ pub fn record_unchecked_flows(
 		if !is_any_layer_handwritten(value, survey.file) {
 			continue;
 		}
-		ledger.distrusted_types.extend(lane.types_given_unchecked(value));
+		ledger.distrusted_types.extend(lane.types_given_unchecked(value, value));
 		ledger.distrusted_types.extend(lane.types_let_go(value));
+		ledger.distrusted_types.extend(lane.types_spread_unchecked(value));
 		ledger.distrusted_types.extend(lane.types_forgotten(value, suspects));
 		ledger.distrusted_types.extend(lane.types_changed_by_callee(value));
 		for call in untyped_calls_in(value) {
@@ -170,6 +171,7 @@ pub fn record_unchecked_flows(
 		for spread in literal.properties().iter().filter_map(|&property| spread_in(property)) {
 			if is_any_layer_handwritten(spread, survey.file) {
 				ledger.distrusted_types.extend(lane.types_filled_unchecked(spread, literal, suspects));
+				ledger.distrusted_types.extend(lane.types_given_unchecked(spread, literal));
 				for call in untyped_calls_in(spread) {
 					ledger.distrusted_types.extend(lane.types_invented_by(call, literal, suspects));
 				}
