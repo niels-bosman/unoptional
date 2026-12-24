@@ -189,6 +189,34 @@ describe.each(mappers)('with %s', (_, mapper) => {
 			flags,
 		))
 
+	describe('stays silent when a template in another file may leave it out', () => {
+		const page = (template: string, script: string) => `${template}\n<script setup lang="ts">\n${script}\n</script>\n`
+		const calls = `const pad = (text: string, size = 2) => text.padEnd(size) // ← size\npad('a', 1)`
+
+		test.each<[string, Files, Files]>([
+			[
+				'of a function',
+				{ 'src/App.vue': page('<template><i /></template>', calls) },
+				{ 'src/App.vue': page('<template src="./app.html"></template>', calls) },
+			],
+			[
+				'of a function, without a closing tag',
+				{ 'src/App.vue': page('<template><i /></template>', calls) },
+				{ 'src/App.vue': page(`<template lang="html" src='./app.html' />`, calls) },
+			],
+			[
+				'of a component',
+				{
+					'src/Chip.vue': chip(`defineProps<{ label?: string }>() // ← label`),
+					'src/App.vue': app(`<Chip label="a" />`),
+				},
+				{
+					'src/Page.vue': page('<template src="./page.html"></template>', `import Chip from './Chip.vue'`),
+				},
+			],
+		])('%s', (_, files, twist) => expectSilencedBy({ ...base, ...files }, twist, flags))
+	})
+
 	test('stays silent about a function that a template passes to an event', () =>
 		expectSilencedBy(
 			{

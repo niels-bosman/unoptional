@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
+import { globSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { memoize } from './collections.ts'
 import { isDeclarationFile } from './file-names.ts'
@@ -48,7 +48,7 @@ const readManifest = (file: string) => {
 	return { names: typeof manifest.name === 'string' ? [manifest.name] : [], isPrivate: manifest.private === true }
 }
 
-const deepestFirst = (a: string, b: string) => b.split('/').length - a.split('/').length || a.localeCompare(b)
+const deepestFirst = (a: string, b: string) => b.split('/').length - a.split('/').length || (a < b ? -1 : 1)
 
 export const describeWorkspace = (root: string, files: string[]): Workspace => {
 	const manifests = new Map(
@@ -87,6 +87,6 @@ export const openWorkspace = (folder: string) => {
 		root,
 		listFiles(root)
 			.map(file => join(root, file))
-			.filter(file => existsSync(file)),
+			.filter(file => statSync(file, { throwIfNoEntry: false })?.isFile()),
 	)
 }

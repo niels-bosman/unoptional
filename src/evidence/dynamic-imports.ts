@@ -59,15 +59,15 @@ const loadedIn = (survey: Survey): Loaded[] =>
 			})),
 		)
 
-const withoutHiddenFolders = (path: string) => path.replaceAll('/.', '/_.')
+const comparable = (path: string) => path.replaceAll('/.', '/_.').toLowerCase()
 
 const matchingFiles = (path: string, { sources }: Workspace) => {
 	const relativePath = path.replace(/^(?:[@~]?\/|\.{1,2}\/)+/, '')
 	const [folders = ''] = /^(?:[\w-]+\/)*/.exec(relativePath) ?? []
-	const patterns = ['', '.*', '/**'].map(ending => withoutHiddenFolders(`**/${relativePath}${ending}`))
+	const patterns = ['', '.*', '/**'].map(ending => comparable(`**/${relativePath}${ending}`))
 
 	return [...sources].filter(
-		file => file.includes(`/${folders}`) && patterns.some(pattern => matchesGlob(withoutHiddenFolders(file), pattern)),
+		file => file.includes(`/${folders}`) && patterns.some(pattern => matchesGlob(comparable(file), pattern)),
 	)
 }
 

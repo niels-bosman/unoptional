@@ -17,7 +17,18 @@ describe('stays silent when a module is reached as a whole', () => {
 					'export const load = (name: string) => import(`./${name}`)\nexport const names = ["open"]\nexport type Box = {}',
 			},
 		],
-		['through import.meta.glob', { 'src/more.ts': `export const pages = import.meta.glob('./pag*.ts')` }],
+		...[
+			'./pag*.ts',
+			'./@(page|other).ts',
+			'./!(main).ts',
+			'./+([a-p]).ts',
+			'./p{a..c}ge.ts',
+			'./[[:alpha:]]age.ts',
+			'./PA*.ts',
+		].map((glob): [string, Files] => [
+			`through import.meta.glob of ${glob}`,
+			{ 'src/more.ts': `export const pages = import.meta.glob('${glob}')` },
+		]),
 		[
 			'through a namespace that is passed on',
 			{ 'src/more.ts': `import * as page from './page'\nexport const pages = { page }` },
