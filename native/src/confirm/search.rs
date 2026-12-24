@@ -6,7 +6,7 @@ use crate::evidence::Candidate;
 use crate::facts::{FileId, Set, words_in};
 use crate::threads::parallel;
 
-const TRIED_AT_ONCE: usize = 8;
+const TRIED_AT_ONCE: usize = 16;
 
 pub(super) fn blamed_for(problems: &[Problem], suspects: &Candidates) -> Candidates {
 	let mut seen = Set::default();

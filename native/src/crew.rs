@@ -94,7 +94,7 @@ impl Crew {
 		&self,
 		items: &[Vec<T>],
 		file_of: impl Fn(&T) -> FileId + Sync,
-		micros: impl Fn(&T) -> u64,
+		(micros_to_warm_up, micros): (u64, impl Fn(&T) -> u64),
 		work: impl Fn(&mut Lane, usize, &T, &mut O) + Sync,
 	) -> Vec<O> {
 		let blocks = items
@@ -110,6 +110,6 @@ impl Crew {
 			self.homes[file].store(place.lane, Ordering::Relaxed);
 			self.longest[file].fetch_max(start.elapsed().as_micros() as u32, Ordering::Relaxed);
 		};
-		spread(blocks.collect(), &self.lanes, visit, |_, _| {})
+		spread(blocks.collect(), &self.lanes, micros_to_warm_up, visit, |_, _| {})
 	}
 }

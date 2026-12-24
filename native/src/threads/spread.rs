@@ -31,10 +31,11 @@ fn wait_for_block(
 pub fn spread<L: Send, O: Default + Send>(
 	blocks: Vec<Block>,
 	lanes: &Lanes<L>,
+	micros_to_warm_up: u64,
 	work: impl Fn(&Place, &mut L, &mut O) + Sync,
 	finished: impl Fn(usize, &dyn Fn(Vec<Block>)) + Sync,
 ) -> Vec<O> {
-	let mut board = Board::default();
+	let mut board = Board::new(micros_to_warm_up);
 	board.add(blocks);
 	let (board, changed) = (Mutex::new(board), Condvar::new());
 	let outputs = Mutex::new(Vec::new());

@@ -7,7 +7,7 @@ use super::jobs::{FileCheck, Job, Outdated, Round};
 use super::search::blamed_for;
 use super::{Candidates, Confirm, keys_of, without};
 use crate::facts::{FileId, Key, Set};
-use crate::lane::Lane;
+use crate::lane::{Lane, MICROS_BEFORE_TYPES};
 use crate::threads::{Block, Lanes, spread};
 
 impl Confirm {
@@ -84,6 +84,7 @@ impl Confirm {
 		spread(
 			blocks,
 			&checkers,
+			MICROS_BEFORE_TYPES,
 			|place, lane, (): &mut ()| lane.run(|lane| self.check(&job(place.queue), place.at, lane.checker())),
 			|queue, add| {
 				checkers.close(queue);

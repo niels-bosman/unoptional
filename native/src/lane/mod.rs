@@ -15,6 +15,9 @@ use crate::syntax::*;
 use crate::workspace::Files;
 
 const SEARCH_DEPTH: usize = 4;
+pub const MICROS_BEFORE_NAMES: u64 = 20_000;
+pub const MICROS_BEFORE_TYPES: u64 = 300_000;
+
 const FIRST_CHUNK: usize = 1 << 20;
 
 #[derive(Clone, Copy)]
