@@ -60,7 +60,9 @@ const ask = async (settings: Settings) => {
 
 	child.on('error', giveUp).on('close', giveUp)
 	child.stderr.pipe(process.stderr)
-	child.stdin.on('error', giveUp).write(`${JSON.stringify({ ...settings, root: resolve(settings.root), memory: memoryToUse() })}\n`)
+	child.stdin
+		.on('error', giveUp)
+		.write(`${JSON.stringify({ ...settings, root: resolve(settings.root), memory: memoryToUse() })}\n`)
 	child.stdout.setEncoding('utf8').on('data', (part: string) => {
 		output += part
 
