@@ -66,6 +66,29 @@ fn value_in(property: N) -> Option<N> {
 	}
 }
 
+fn is_blank(child: N) -> bool {
+	match child.kind() {
+		Kind::JsxText => child.as_jsx_text().contains_only_trivia_white_spaces,
+		Kind::JsxExpression => child.expression().is_none(),
+		_ => false,
+	}
+}
+
+fn children_in(literal: N) -> Vec<N> {
+	let element = literal.parent().filter(|&tag| is(tag, Kind::JsxOpeningElement)).and_then(|tag| tag.parent());
+	let children = element.map_or(&[][..], |element| element.as_jsx_element().children.nodes());
+	children.iter().copied().filter(|&child| !is_blank(child)).collect()
+}
+
+fn are_present(lane: &mut Lane, children: &[N]) -> bool {
+	match children {
+		[only] if is(*only, Kind::JsxExpression) => {
+			only.expression().is_some_and(|value| !lane.is_possibly_absent(value))
+		}
+		_ => true,
+	}
+}
+
 fn is_present(lane: &mut Lane, literal: N, name: &'static str, written: Option<usize>) -> bool {
 	let properties = literal.properties();
 	let value = written.and_then(|at| value_in(properties[at]));
@@ -105,7 +128,10 @@ pub fn record_supplies(
 			if wanted.is_empty() {
 				continue;
 			}
-			if !is_present(lane, literal, name, written) {
+			let nested = if name == "children" { children_in(literal) } else { Vec::new() };
+			let is_supplied =
+				if nested.is_empty() { is_present(lane, literal, name, written) } else { are_present(lane, &nested) };
+			if !is_supplied {
 				ledger.omitted_candidates.extend(wanted);
 				continue;
 			}

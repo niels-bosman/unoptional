@@ -43,6 +43,14 @@ pub fn is_component_wrapper(callee: N) -> bool {
 	matches!(callee_name(callee), "memo" | "forwardRef" | "defineAsyncComponent")
 }
 
+pub fn returns_what_it_wraps(callee: N) -> bool {
+	is_component_wrapper(callee) || returns_its_function(callee)
+}
+
+pub fn returns_its_function(callee: N) -> bool {
+	matches!(callee_name(callee), "useCallback" | "useEffectEvent")
+}
+
 pub fn is_jsx_file(name: &str) -> bool {
 	name.ends_with(".tsx") || name.ends_with(".jsx")
 }

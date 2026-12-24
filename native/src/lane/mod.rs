@@ -1,5 +1,7 @@
 mod contents;
 mod expected;
+mod inferred;
+mod members;
 mod presence;
 
 use std::mem::ManuallyDrop;
@@ -114,6 +116,10 @@ impl Lane {
 		let found: &'static [Definition] = declared.collect::<Vec<_>>().leak();
 		self.definitions.insert(symbol, found);
 		found
+	}
+
+	pub fn is_known(&mut self, name: N) -> bool {
+		self.checker.get_symbol_at_location_exported(name).is_some()
 	}
 
 	pub fn definitions_at(&mut self, node: N) -> &'static [Definition] {

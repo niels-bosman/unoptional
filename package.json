@@ -55,7 +55,7 @@
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
 		"lint:native": "node scripts/lint-native.ts",
-		"test": "bun test --concurrent --timeout 60000 --max-concurrency ${JOBS:-8}",
+		"test": "bun test --concurrent --timeout 60000 --max-concurrency 3 --parallel=${JOBS:-6}",
 		"self-check": "node src/cli.ts tsconfig.json",
 		"test:open-source": "bun test ./test/open-source/apps.check.ts",
 		"format": "prettier --write ."

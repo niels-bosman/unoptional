@@ -18,6 +18,18 @@ pub fn is_declaration_file(file: &str) -> bool {
 	[".d.ts", ".d.cts", ".d.mts"].iter().any(|ending| file.ends_with(ending))
 }
 
+fn without_extension(path: &str) -> &str {
+	match path.rsplit_once('.') {
+		Some((stem, _)) if is_source(path) => stem,
+		_ => path,
+	}
+}
+
+pub(super) fn module_of(file: &str) -> &str {
+	let stem = without_extension(file);
+	stem.strip_suffix("/index").unwrap_or(stem)
+}
+
 pub(super) fn is_source(file: &str) -> bool {
 	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "mdx"])) && !is_declaration_file(file)
 }

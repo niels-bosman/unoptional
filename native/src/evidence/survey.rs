@@ -1,8 +1,9 @@
 use rustc_hash::FxHashMap;
-use tsrs_ast::{self as ast, Kind, SourceFile, SymbolFlags};
+use tsrs_ast::{Kind, SourceFile, SymbolFlags};
 use tsrs_core::P;
 
 use super::candidates::Candidate;
+use super::flows::values_flowing_at;
 use super::receivers::{DeclaredReceiver, can_be_evidence, receiver_of};
 use super::scene::Scene;
 use crate::facts::{FileId, Key, Set};
@@ -26,6 +27,7 @@ pub struct Survey {
 	pub type_names: Vec<&'static str>,
 	pub typed_values: Vec<&'static str>,
 	pub type_literals: Vec<N>,
+	pub type_queries: Vec<N>,
 	pub reexported: Vec<&'static str>,
 	pub renames: Vec<N>,
 	pub specifiers: Vec<N>,
@@ -37,43 +39,6 @@ fn is_module_specifier(node: N) -> bool {
 		matches!(parent.kind(), Kind::ImportDeclaration | Kind::JSImportDeclaration | Kind::ExportDeclaration)
 			&& parent.module_specifier() == Some(node)
 	})
-}
-
-fn is_literal_value(node: N) -> bool {
-	is_function(node)
-		|| matches!(
-			node.kind(),
-			Kind::ObjectLiteralExpression
-				| Kind::ArrayLiteralExpression
-				| Kind::StringLiteral
-				| Kind::NumericLiteral
-				| Kind::TemplateExpression
-				| Kind::NoSubstitutionTemplateLiteral
-				| Kind::TrueKeyword
-				| Kind::FalseKeyword
-				| Kind::NullKeyword
-		)
-}
-
-fn values_flowing_at(node: N) -> Vec<N> {
-	match node.kind() {
-		Kind::VariableDeclaration if node.type_node().is_none() => Vec::new(),
-		Kind::VariableDeclaration | Kind::Parameter | Kind::PropertyAssignment => {
-			node.initializer().into_iter().collect()
-		}
-		Kind::ShorthandPropertyAssignment => {
-			node.name().into_iter().filter(|&name| is(name, Kind::Identifier)).collect()
-		}
-		Kind::CallExpression | Kind::NewExpression => node.arguments().to_vec(),
-		Kind::ReturnStatement | Kind::JsxExpression => node.expression().into_iter().collect(),
-		Kind::ArrowFunction => node.body().into_iter().filter(|&body| ast::is_expression(body)).collect(),
-		Kind::ArrayLiteralExpression => node.elements().to_vec(),
-		Kind::BinaryExpression => {
-			let binary = node.as_binary_expression();
-			if is(binary.operator_token, Kind::EqualsToken) { vec![binary.right.get()] } else { Vec::new() }
-		}
-		_ => Vec::new(),
-	}
 }
 
 fn is_glob(callee: N) -> bool {
@@ -131,9 +96,7 @@ impl Survey {
 				}
 			}
 		}
-		let flowing = values_flowing_at(node).into_iter();
-		self.flows
-			.extend(flowing.filter(|&value| !is_literal_value(value) && is_any_layer_handwritten(value, self.file)));
+		self.flows.extend(values_flowing_at(node).filter(|&value| is_any_layer_handwritten(value, self.file)));
 		self.loads.extend(loaded_specifier(node));
 		if is_type_declaration(node) {
 			self.type_names.push(name_of(node));
@@ -142,6 +105,8 @@ impl Survey {
 			}
 		} else if is(node, Kind::TypeLiteral) && !is_in_named_type(node) {
 			self.type_literals.push(node);
+		} else if is(node, Kind::TypeQuery) {
+			self.type_queries.push(node);
 		}
 		self.collect_rename(node);
 		if matches!(node.kind(), Kind::ObjectLiteralExpression | Kind::JsxAttributes) {
@@ -171,6 +136,7 @@ impl Survey {
 			type_names: Vec::new(),
 			typed_values: Vec::new(),
 			type_literals: Vec::new(),
+			type_queries: Vec::new(),
 			reexported: Vec::new(),
 			renames: Vec::new(),
 			specifiers: Vec::new(),

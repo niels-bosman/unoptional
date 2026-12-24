@@ -67,6 +67,17 @@ export const check = (files: Files, options: string[] = []) =>
 		}
 	})
 
+const checked = new Map<string, ReturnType<typeof check>>()
+
+const checkOnce = (files: Files, options: string[]) => {
+	const key = JSON.stringify([files, options])
+	const result = checked.get(key) ?? check(files, options)
+
+	checked.set(key, result)
+
+	return result
+}
+
 export const expectMarked = async (files: Files, options: string[] = []) => {
 	const { found, marked } = await check(files, options)
 
@@ -74,7 +85,7 @@ export const expectMarked = async (files: Files, options: string[] = []) => {
 }
 
 export const expectSilencedBy = async (files: Files, twist: Files, options: string[] = []) => {
-	const [before, after] = await Promise.all([check(files, options), check({ ...files, ...twist }, options)])
+	const [before, after] = await Promise.all([checkOnce(files, options), check({ ...files, ...twist }, options)])
 
 	expect(before.found, 'without the twist').not.toEqual([])
 	expect(before.found, 'without the twist').toEqual(before.marked)

@@ -12,7 +12,7 @@ use super::supplies::record_supplies;
 use super::survey::Survey;
 use super::trust::{record_mentions, record_unchecked_flows};
 use crate::crew::Crew;
-use crate::facts::{FileId, Relation, Set, follow_all, relate, related, words_in};
+use crate::facts::{FileId, Relation, Set, follow_all, relate, related, words_in, words_outside_inline_code};
 use crate::lane::{Lane, MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
 use crate::threads::{parallel, threads};
 
@@ -80,7 +80,11 @@ impl Case<'_> {
 		let is_loaded = |file| self.crew.members.iter().any(|member| member.loaded.contains(&file));
 		let outside: Vec<FileId> =
 			files.ids().filter(|&file| files.is_source(file) && !files.is_test(file) && !is_loaded(file)).collect();
-		let words = parallel(&outside, threads(), |&file| words_in(files.text(file)).collect::<Set<_>>());
+		let words = parallel(&outside, threads(), |&file| {
+			let text = files.text(file);
+			let is_prose = files.name(file).ends_with(".mdx");
+			if is_prose { words_outside_inline_code(text).collect() } else { words_in(text).collect::<Set<_>>() }
+		});
 		self.ledger.names_used_outside.extend(words.into_iter().flatten());
 	}
 

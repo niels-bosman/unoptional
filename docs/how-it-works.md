@@ -15,7 +15,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 
 - **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
-- **Other people's code:** exports of a package without `"private": true`, and names used in files that no tsconfig covers.
+- **Other people's code:** exports of a package without `"private": true`, what those exports return or pass on, and names used in files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
 - **Overloads and function types.**
 
@@ -71,7 +71,7 @@ A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 | VS Code  | 5.92 s | 7.3 GB |
 
 - On macOS and Linux, a native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
-- On other systems, the same check runs in Node, with a few workers. It gives the same findings, but takes about ten times longer. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
+- On other systems, the same check runs in Node, with a few workers. It takes about ten times longer, and its rules are older: it finds less, and it misses some of the reasons to stay silent. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
 - All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.
 - It plans with half of the memory that is free, and never with more than 8 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
 

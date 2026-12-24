@@ -1,5 +1,6 @@
 use tsrs_ast::{self as ast, Kind};
 
+use super::escapes::is_public_variable;
 use super::index::Index;
 use super::templates::{Tag, Template};
 use crate::syntax::*;
@@ -8,6 +9,7 @@ use crate::syntax::*;
 pub enum Use {
 	Mention,
 	Export,
+	ExportedWrapper,
 	Markup,
 	Call(N),
 	Value(N),
@@ -31,12 +33,30 @@ fn outermost_of(node: N) -> N {
 	if is_wrapped { outermost_of(parent) } else { node }
 }
 
+fn is_only_compared(list: N) -> bool {
+	const HOOKS: [&str; 6] =
+		["useEffect", "useLayoutEffect", "useInsertionEffect", "useCallback", "useMemo", "useImperativeHandle"];
+	list.parent().is_some_and(|call| {
+		is_call(call)
+			&& HOOKS.contains(&callee_name(callee_of(call)))
+			&& call.arguments().iter().skip(1).any(|&argument| argument == list)
+	})
+}
+
+fn is_exported_wrapper(call: N) -> bool {
+	call.parent().is_some_and(|around| match around.kind() {
+		Kind::CallExpression => is_exported_wrapper(around),
+		Kind::ExportAssignment => true,
+		Kind::VariableDeclaration => is_public_variable(around),
+		_ => false,
+	})
+}
+
 fn use_of_expression(name: N) -> Use {
 	let node = outermost_of(name);
 	let Some(parent) = node.parent() else { return Use::Mention };
-	let is_marked_as_used = is(parent, Kind::ArrayLiteralExpression)
-		&& parent.parent().is_some_and(|parent| is(parent, Kind::ExpressionStatement));
-	if is_marked_as_used {
+	let is_marked_as_used = parent.parent().is_some_and(|parent| is(parent, Kind::ExpressionStatement));
+	if is(parent, Kind::ArrayLiteralExpression) && (is_marked_as_used || is_only_compared(parent)) {
 		return Use::Mention;
 	}
 	if is_call_or_new(parent) && callee_of(parent) == node {
@@ -46,7 +66,7 @@ fn use_of_expression(name: N) -> Use {
 		return if matches!(callee_name(parent), "apply" | "bind" | "call") { value_use(node) } else { Use::Mention };
 	}
 	if is_first_argument(node, |callee| matches!(callee, "memo" | "forwardRef")) {
-		return Use::Mention;
+		return if is_exported_wrapper(parent) { Use::ExportedWrapper } else { Use::Mention };
 	}
 	value_use(node)
 }

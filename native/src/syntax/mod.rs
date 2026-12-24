@@ -81,6 +81,27 @@ pub fn layers_of(node: N) -> impl Iterator<Item = N> {
 	})
 }
 
+pub fn sources_of(value: N) -> Vec<N> {
+	match value.kind() {
+		Kind::ConditionalExpression => {
+			let conditional = value.as_conditional_expression();
+			[conditional.when_true, conditional.when_false].into_iter().flat_map(sources_of).collect()
+		}
+		Kind::BinaryExpression => {
+			let binary = value.as_binary_expression();
+			if matches!(binary.operator_token.kind(), Kind::QuestionQuestionToken | Kind::BarBarToken) {
+				[binary.left, binary.right.get()].into_iter().flat_map(sources_of).collect()
+			} else {
+				vec![value]
+			}
+		}
+		Kind::AwaitExpression | Kind::ParenthesizedExpression | Kind::NonNullExpression => {
+			value.expression().map_or_else(Vec::new, sources_of)
+		}
+		_ => vec![value],
+	}
+}
+
 pub fn is_property_access(node: N) -> bool {
 	is(node, Kind::PropertyAccessExpression)
 }
@@ -99,7 +120,7 @@ pub fn callee_of(call: N) -> N {
 
 pub fn variable_holding(node: N) -> Option<N> {
 	let parent = node.parent()?;
-	if is_call(parent) && parent.arguments().first() == Some(&node) && is_component_wrapper(callee_of(parent)) {
+	if is_call(parent) && parent.arguments().first() == Some(&node) && returns_what_it_wraps(callee_of(parent)) {
 		return variable_holding(parent);
 	}
 	let holds = is(parent, Kind::VariableDeclaration)
