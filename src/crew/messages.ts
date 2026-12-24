@@ -1,4 +1,5 @@
-import type { CompilerName, Equipment } from '../compiler/index.ts'
+import type { Equipment } from '../compiler/index.ts'
+import type { CompilerName } from '../compilers.ts'
 import type { Candidate, Focus } from '../evidence/index.ts'
 import type { Share } from './share.ts'
 

@@ -1,0 +1,70 @@
+mod calls;
+mod candidates;
+mod dynamic_imports;
+mod glob;
+mod index;
+mod judge;
+mod ledger;
+mod links;
+mod modules;
+mod names;
+mod namespaces;
+mod outline;
+mod overview;
+mod places;
+mod reach;
+mod receivers;
+mod scene;
+mod stages;
+mod supplies;
+mod survey;
+mod targets;
+mod templates;
+mod trust;
+mod uses;
+
+use rustc_hash::FxHashMap;
+
+use crate::crew::Crew;
+use crate::facts::{FileId, Key};
+
+pub use candidates::{Candidate, Edit, Rewrite, Role};
+pub use judge::Judgement;
+use judge::Known;
+use overview::{Overview, overview};
+use reach::Reach;
+pub use reach::{Parts, Reached};
+use stages::Case;
+use survey::Survey;
+
+pub struct Verdict {
+	pub judgements: Vec<Judgement>,
+	surveys: FxHashMap<FileId, Survey>,
+	reach: Reach,
+}
+
+impl Verdict {
+	pub fn affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
+		self.reach.files_affected_by(keys)
+	}
+
+	pub fn affected_parts(&self, reached: &Reached, file: FileId) -> Parts {
+		reached.parts_of(&self.surveys[&file])
+	}
+}
+
+pub fn investigate(crew: &Crew, schemas: bool) -> Verdict {
+	let (surveys, Overview { mut index, ledger, outlines }) = overview(crew);
+	index.follow_links();
+	let files = crew.world.files;
+	let mut asked: Vec<&'static Candidate> = index.candidates.values().copied().collect();
+	asked.sort_by_key(|candidate| (files.name(candidate.key.file), candidate.start));
+	let reach = Reach::new(outlines.into_iter().collect(), files);
+	let mut case = Case { crew, surveys, index, ledger, reach, asked, schemas };
+	case.link();
+	case.screen();
+	case.trust();
+	let judgements = case.judge(Known::Everything);
+	let surveys = case.surveys.into_iter().flatten().map(|survey| (survey.id, survey)).collect();
+	Verdict { judgements, surveys, reach: case.reach }
+}

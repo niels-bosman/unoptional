@@ -59,9 +59,22 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 A small app takes less than a second. A large monorepo takes longer, because every project is type-checked twice: before and after the change.
 
-- The compiler is [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers. `--compiler typescript` uses Microsoft's own, which also runs on less common systems such as FreeBSD.
-- Projects are opened once and stay open. A change is tried by updating them in memory, as an editor does.
-- Up to 16 workers share the projects, one for each processor core. A worker closes its projects when they fill its part of half the memory, so a small computer is slower but does not run out.
+A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
+
+| Codebase   | Native | In Node |
+| ---------- | ------ | ------- |
+| Excalidraw | 0.96 s | 2.16 s  |
+| Cal.com    | 1.30 s | 7.87 s  |
+| Supabase   | 2.51 s | 14.74 s |
+| Grafana    | 5.62 s | 21.65 s |
+| Sentry     | 2.15 s | 42.13 s |
+| VS Code    | 6.72 s | 43.51 s |
+| n8n        | 5.48 s | 22.72 s |
+| Twenty     | 3.95 s | 18.94 s |
+
+- On macOS and Linux, a native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
+- On other systems, the same check runs in Node, with up to 16 workers. It gives the same findings, but takes longer. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
+- All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does. For a codebase as large as VS Code, that takes 13 GB.
 
 ## From code
 

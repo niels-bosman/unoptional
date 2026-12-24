@@ -1,0 +1,113 @@
+mod contents;
+mod expected;
+mod presence;
+
+use rustc_hash::FxHashMap;
+use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node};
+use tsrs_checker::{Checker, ContextFlags, Program, Type, TypeFlags, new_checker};
+use tsrs_core::P;
+
+use crate::facts::Key;
+use crate::syntax::*;
+use crate::workspace::Files;
+
+const SEARCH_DEPTH: usize = 4;
+
+#[derive(Clone, Copy)]
+pub struct Definition {
+	pub key: Key,
+	pub node: N,
+}
+
+impl Definition {
+	pub fn component(&self) -> Option<Key> {
+		matches!(self.node.kind(), Kind::ExportAssignment | Kind::SourceFile).then(|| Key::component(self.key.file))
+	}
+	pub fn is_file(&self) -> bool {
+		is(self.node, Kind::SourceFile)
+	}
+}
+
+type T = P<Type>;
+
+pub struct Lane {
+	checker: Box<Checker>,
+	files: &'static Files,
+	definitions: FxHashMap<P<Symbol>, &'static [Definition]>,
+	present: FxHashMap<T, bool>,
+	unchecked: Vec<FxHashMap<T, bool>>,
+	workspace_types: FxHashMap<T, &'static [Key]>,
+	types_at: FxHashMap<N, T>,
+}
+
+unsafe impl Send for Lane {}
+
+fn is_any(t: T) -> bool {
+	t.flags().intersects(TypeFlags::Any)
+}
+
+fn parts_of(t: T) -> &'static [T] {
+	if t.flags().intersects(TypeFlags::UnionOrIntersection) { t.types() } else { &[] }
+}
+
+impl Lane {
+	pub fn new(program: &'static dyn Program, files: &'static Files) -> Lane {
+		Lane {
+			checker: new_checker(program),
+			files,
+			definitions: FxHashMap::default(),
+			present: FxHashMap::default(),
+			unchecked: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
+			workspace_types: FxHashMap::default(),
+			types_at: FxHashMap::default(),
+		}
+	}
+
+	pub fn checker(&mut self) -> &mut Checker {
+		&mut self.checker
+	}
+
+	pub fn forget_nodes(&mut self) {
+		self.types_at.clear();
+	}
+
+	fn definitions_of_symbol(&mut self, symbol: P<Symbol>) -> &'static [Definition] {
+		if let Some(known) = self.definitions.get(&symbol) {
+			return known;
+		}
+		let declared = symbol.declarations().iter().filter_map(|&node| {
+			let file = get_source_file_of_node(node)?;
+			let name = file.get().file_name();
+			let is_outside = name.contains("/node_modules/") || name.starts_with("bundled:");
+			(!is_outside).then(|| Definition { key: key_in(self.files.id(file), node), node })
+		});
+		let found: &'static [Definition] = declared.collect::<Vec<_>>().leak();
+		self.definitions.insert(symbol, found);
+		found
+	}
+
+	pub fn definitions_at(&mut self, node: N) -> &'static [Definition] {
+		let shorthand = node.parent().filter(|&parent| is(parent, Kind::ShorthandPropertyAssignment));
+		let symbol = match shorthand {
+			Some(parent) => self.checker.get_shorthand_assignment_value_symbol(Some(parent)),
+			None => self.checker.get_symbol_at_location_exported(node),
+		};
+		let Some(symbol) = symbol else { return &[] };
+		let is_alias = symbol.flags().intersects(SymbolFlags::Alias);
+		let symbol = if is_alias { self.checker.get_aliased_symbol(symbol) } else { symbol };
+		self.definitions_of_symbol(symbol)
+	}
+
+	fn type_at(&mut self, node: N) -> T {
+		if let Some(&known) = self.types_at.get(&node) {
+			return known;
+		}
+		let found = self.checker.get_type_at_location(node);
+		self.types_at.insert(node, found);
+		found
+	}
+
+	fn expected_at(&mut self, node: N) -> Option<T> {
+		self.checker.get_contextual_type_exported(node, ContextFlags::None)
+	}
+}

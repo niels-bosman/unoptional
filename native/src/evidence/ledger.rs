@@ -1,0 +1,40 @@
+use crate::facts::{Key, Relation, Set, merge};
+
+#[derive(Default)]
+pub struct Ledger {
+	pub receivers_by_arriving_type: Relation<Key, Key>,
+	pub uses_by_receiver: Relation<Key, Key>,
+	pub suppliers_by_candidate: Relation<Key, Key>,
+	pub markup_suppliers_by_candidate: Relation<Key, Key>,
+	pub mentions_by_type: Relation<Key, Key>,
+	pub names_by_exported_type: Relation<Key, &'static str>,
+	pub reexports_by_file: Relation<Key, Key>,
+	pub omitted_candidates: Set<Key>,
+	pub exported_receivers: Set<Key>,
+	pub passed_around_receivers: Set<Key>,
+	pub leaked_receivers: Set<Key>,
+	pub distrusted_types: Set<Key>,
+	pub open_modules: Set<Key>,
+	pub accessed_names: Set<&'static str>,
+	pub names_used_outside: Set<&'static str>,
+}
+
+impl Ledger {
+	pub fn absorb(&mut self, other: Ledger) {
+		merge(&mut self.receivers_by_arriving_type, other.receivers_by_arriving_type);
+		merge(&mut self.uses_by_receiver, other.uses_by_receiver);
+		merge(&mut self.suppliers_by_candidate, other.suppliers_by_candidate);
+		merge(&mut self.markup_suppliers_by_candidate, other.markup_suppliers_by_candidate);
+		merge(&mut self.mentions_by_type, other.mentions_by_type);
+		merge(&mut self.names_by_exported_type, other.names_by_exported_type);
+		merge(&mut self.reexports_by_file, other.reexports_by_file);
+		self.omitted_candidates.extend(other.omitted_candidates);
+		self.exported_receivers.extend(other.exported_receivers);
+		self.passed_around_receivers.extend(other.passed_around_receivers);
+		self.leaked_receivers.extend(other.leaked_receivers);
+		self.distrusted_types.extend(other.distrusted_types);
+		self.open_modules.extend(other.open_modules);
+		self.accessed_names.extend(other.accessed_names);
+		self.names_used_outside.extend(other.names_used_outside);
+	}
+}

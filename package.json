@@ -35,7 +35,8 @@
 		}
 	},
 	"files": [
-		"dist"
+		"dist",
+		"native/bin"
 	],
 	"publishConfig": {
 		"access": "public"
@@ -45,6 +46,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
+		"build:native": "node scripts/build-native.ts",
 		"benchmark": "node scripts/benchmark.ts",
 		"prepack": "npm run build",
 		"prepare": "git config core.hooksPath .githooks || true",
@@ -52,6 +54,7 @@
 		"why": "node scripts/why.ts",
 		"check": "tsc",
 		"lint": "oxlint --deny-warnings && prettier --check .",
+		"lint:native": "node scripts/lint-native.ts",
 		"test": "bun test --concurrent --timeout 60000 --max-concurrency ${JOBS:-8}",
 		"self-check": "node src/cli.ts tsconfig.json",
 		"test:open-source": "bun test ./test/open-source/apps.check.ts",

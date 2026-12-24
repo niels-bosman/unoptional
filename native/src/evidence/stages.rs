@@ -1,0 +1,168 @@
+use std::hash::Hash;
+
+use super::calls::Callers;
+use super::candidates::{Candidate, Role};
+use super::index::Index;
+use super::judge::{Judgement, Known, judge};
+use super::ledger::Ledger;
+use super::namespaces::record_namespaces;
+use super::overview::micros_for;
+use super::reach::{Reach, Reached};
+use super::supplies::record_supplies;
+use super::survey::Survey;
+use super::trust::{record_mentions, record_unchecked_flows};
+use crate::crew::Crew;
+use crate::facts::{FileId, Relation, Set, follow_all, relate, related, words_in};
+use crate::lane::Lane;
+use crate::threads::{parallel, threads};
+
+pub struct Case<'a> {
+	pub crew: &'a Crew,
+	pub surveys: Vec<Vec<Survey>>,
+	pub index: Index,
+	pub ledger: Ledger,
+	pub reach: Reach,
+	pub asked: Vec<&'static Candidate>,
+	pub schemas: bool,
+}
+
+const MICROS_PER_KB_LINKED: u64 = 3;
+
+const MICROS_PER_KB_SCREENED: u64 = 160;
+
+const MICROS_PER_KB_TRUSTED: u64 = 14;
+
+fn relevant(surveys: &[Vec<Survey>], is_relevant: impl Fn(usize, &Survey) -> bool + Sync) -> Vec<Vec<&Survey>> {
+	let chunks: Vec<(usize, &[Survey])> =
+		surveys.iter().enumerate().flat_map(|(member, own)| own.chunks(64).map(move |chunk| (member, chunk))).collect();
+	let found = parallel(&chunks, threads(), |(member, chunk)| {
+		(*member, chunk.iter().filter(|survey| is_relevant(*member, survey)).collect::<Vec<_>>())
+	});
+	let mut chosen: Vec<Vec<&Survey>> = surveys.iter().map(|_| Vec::new()).collect();
+	for (member, own) in found {
+		chosen[member].extend(own);
+	}
+	chosen
+}
+
+fn reversed<A: Copy + Eq + Hash, B: Copy + Eq + Hash>(relation: &Relation<A, B>) -> Relation<B, A> {
+	let mut result = Relation::default();
+	for (&from, targets) in relation {
+		for &to in targets {
+			relate(&mut result, to, from);
+		}
+	}
+	result
+}
+
+impl Case<'_> {
+	pub fn judge(&self, known: Known) -> Vec<Judgement> {
+		judge(&self.asked, &self.index, &self.ledger, &self.crew.world, known, self.schemas)
+	}
+
+	fn open_candidates(&self, known: Known) -> Vec<&'static Candidate> {
+		self.judge(known).into_iter().map(|judgement| judgement.candidate).collect()
+	}
+
+	fn files_reached_by<'b>(&self, candidates: impl Iterator<Item = &'b Candidate>) -> Reached {
+		let mut keys = candidates.map(|candidate| candidate.key).peekable();
+		if keys.peek().is_none() { Reached::default() } else { self.reach.files_affected_by(keys) }
+	}
+
+	fn absorb(&mut self, found: Vec<Ledger>) {
+		for part in found {
+			self.ledger.absorb(part);
+		}
+	}
+
+	fn record_names_outside_projects(&mut self) {
+		let files = self.crew.world.files;
+		let is_loaded = |file| self.crew.members.iter().any(|member| member.loaded.contains(&file));
+		let outside: Vec<FileId> =
+			files.ids().filter(|&file| files.is_source(file) && !files.is_test(file) && !is_loaded(file)).collect();
+		let words = parallel(&outside, threads(), |&file| words_in(files.text(file)).collect::<Set<_>>());
+		self.ledger.names_used_outside.extend(words.into_iter().flatten());
+	}
+
+	fn visit(
+		&self,
+		micros_per_kb: u64,
+		is_relevant: impl Fn(usize, &Survey) -> bool + Sync,
+		record: impl Fn(&mut Lane, usize, &Survey, &mut Ledger) + Sync,
+	) -> Vec<Ledger> {
+		let chosen = relevant(&self.surveys, is_relevant);
+		self.crew.visit(
+			&chosen,
+			|survey| survey.id,
+			|survey| micros_for(survey, micros_per_kb),
+			|lane, member, survey, ledger| record(lane, member, survey, ledger),
+		)
+	}
+
+	pub fn link(&mut self) {
+		let (crew, index) = (self.crew, &self.index);
+		let found = self.visit(
+			MICROS_PER_KB_LINKED,
+			|_, _| true,
+			|lane, member, survey, ledger| {
+				record_mentions(lane, survey, index, crew.world.files, ledger);
+				record_namespaces(lane, survey, index, &crew.members[member].loaded, ledger);
+			},
+		);
+		self.absorb(found);
+	}
+
+	pub fn screen(&mut self) {
+		self.record_names_outside_projects();
+		let candidates = self.open_candidates(Known::Names);
+		let receivers = candidates.iter().filter_map(|candidate| match candidate.role {
+			Role::Parameter { receiver, .. } => Some(receiver),
+			_ => None,
+		});
+		let index = self.index.narrow(&candidates, &receivers.collect());
+		let callers = Callers::of(&index, self.crew);
+		let others = || candidates.iter().copied().filter(|candidate| !candidate.is_parameter());
+		let files = self.files_reached_by(others());
+		let names: Set<&'static str> = others().map(|candidate| candidate.name).collect();
+		let may_supply = |survey: &Survey| files.has(survey.id) && !survey.literals.is_empty();
+		let found = self.visit(
+			MICROS_PER_KB_SCREENED,
+			|member, survey| callers.may_be_in(member, survey) || may_supply(survey),
+			|lane, member, survey, ledger| {
+				callers.record(lane, member, survey, ledger);
+				if may_supply(survey) {
+					record_supplies(lane, survey, &index, &names, &files.parts_of(survey), ledger);
+				}
+			},
+		);
+		self.absorb(found);
+	}
+
+	pub fn trust(&mut self) {
+		let candidates = self.open_candidates(Known::Supplies);
+		let properties: Vec<&Candidate> = candidates.into_iter().filter(|candidate| candidate.is_property()).collect();
+		let owners = properties.iter().flat_map(|candidate| match &candidate.role {
+			Role::Property { owners } => owners.clone(),
+			_ => Vec::new(),
+		});
+		let types = follow_all(owners, &reversed(&self.ledger.mentions_by_type));
+		let receivers =
+			types.iter().flat_map(|key| related(&self.ledger.receivers_by_arriving_type, key)).copied().collect();
+		let index = self.index.narrow(&[], &receivers);
+		let callers = Callers::of(&index, self.crew);
+		let reached = self.files_reached_by(properties.iter().copied());
+		let files = self.crew.world.files;
+		let may_fill = |survey: &Survey| !survey.is_test && reached.has(survey.id);
+		let found = self.visit(
+			MICROS_PER_KB_TRUSTED,
+			|member, survey| callers.may_be_in(member, survey) || may_fill(survey),
+			|lane, member, survey, ledger| {
+				callers.record(lane, member, survey, ledger);
+				if may_fill(survey) {
+					record_unchecked_flows(lane, survey, files, &types, &reached.parts_of(survey), ledger);
+				}
+			},
+		);
+		self.absorb(found);
+	}
+}

@@ -1,0 +1,171 @@
+use rustc_hash::FxHashMap;
+use tsrs_ast::{self as ast, Kind};
+
+use super::candidates::{Candidate, Role};
+use super::index::Index;
+use super::ledger::Ledger;
+use super::receivers::Receiver;
+use super::survey::Survey;
+use super::templates::Template;
+use super::uses::{Use, can_name_receiver, use_of};
+use crate::crew::Crew;
+use crate::facts::{Key, Set, relate};
+use crate::lane::Lane;
+use crate::syntax::*;
+use crate::threads::{parallel, threads};
+
+type Parameters = FxHashMap<Key, Vec<&'static Candidate>>;
+
+pub struct Callers<'a> {
+	index: &'a Index,
+	parameters: Parameters,
+	names_by_member: Vec<Set<&'static str>>,
+}
+
+struct Recorder<'a> {
+	lane: &'a mut Lane,
+	survey: &'a Survey,
+	parameters: &'a Parameters,
+	ledger: &'a mut Ledger,
+	values: Vec<(Receiver, N)>,
+}
+
+impl Recorder<'_> {
+	fn call(&mut self, receiver: &Receiver, call: N, start: u32) {
+		let site = Key::site(self.survey.id, start);
+		let is_recursive = ancestors(call).any(|parent| self.survey.key(parent) == receiver.key);
+		let is_evidence = !self.survey.is_test && !is_recursive;
+		if is_evidence {
+			relate(&mut self.ledger.uses_by_receiver, receiver.key, site);
+		}
+		let passed = call.arguments();
+		let spread = passed.iter().position(|&argument| is(argument, Kind::SpreadElement)).unwrap_or(usize::MAX);
+		for &candidate in self.parameters.get(&receiver.key).into_iter().flatten() {
+			let Role::Parameter { index, .. } = candidate.role else { continue };
+			let value = passed.get(index).filter(|_| index < spread);
+			if value.is_none_or(|&value| self.lane.is_possibly_absent(value)) {
+				self.ledger.omitted_candidates.insert(candidate.key);
+			} else if is_evidence {
+				relate(&mut self.ledger.suppliers_by_candidate, candidate.key, site);
+			}
+		}
+	}
+
+	fn value(&mut self, receiver: Receiver, node: N) {
+		let crashes_the_compiler = node.parent().is_some_and(|parent| is(parent, Kind::Decorator));
+		self.ledger.passed_around_receivers.insert(receiver.key);
+		if receiver.is_component || crashes_the_compiler {
+			self.ledger.leaked_receivers.insert(receiver.key);
+		}
+		if !crashes_the_compiler {
+			self.values.push((receiver, node));
+		}
+	}
+
+	fn found(&mut self, receiver: Receiver, found: Use, start: u32) {
+		match found {
+			Use::Export => {
+				self.ledger.exported_receivers.insert(receiver.key);
+			}
+			Use::Call(call) => self.call(&receiver, call, start),
+			Use::Markup if !self.survey.is_test => {
+				relate(&mut self.ledger.uses_by_receiver, receiver.key, Key::site(self.survey.id, start));
+				if receiver.key != Key::component(receiver.key.file) {
+					self.ledger.passed_around_receivers.insert(receiver.key);
+				}
+			}
+			Use::Value(node) if !self.survey.is_test => self.value(receiver, node),
+			_ => {}
+		}
+	}
+
+	fn callbacks(&mut self, index: &Index) {
+		for (node, declared) in &self.survey.callbacks {
+			let receiver = &declared.receiver;
+			if self.survey.is_test
+				|| !index.receivers.contains_key(&receiver.key)
+				|| !is_handwritten(*node, self.survey.file)
+			{
+				continue;
+			}
+			if receiver.name.is_empty() {
+				relate(&mut self.ledger.uses_by_receiver, receiver.key, self.survey.key(*node));
+			}
+			if ast::is_expression(*node) {
+				self.values.push((receiver.clone(), *node));
+			}
+		}
+	}
+
+	fn expectations(&mut self) {
+		for (receiver, node) in std::mem::take(&mut self.values) {
+			let Some(is_unchecked) = self.lane.is_called_unchecked(node) else { continue };
+			relate(&mut self.ledger.uses_by_receiver, receiver.key, self.survey.key(node));
+			if is_unchecked {
+				self.ledger.leaked_receivers.insert(receiver.key);
+			}
+		}
+	}
+}
+
+type Mentions = FxHashMap<Key, (Set<u32>, Set<&'static str>)>;
+
+fn record_hidden_uses(mentions: Mentions, template: &Template, ledger: &mut Ledger) {
+	for (receiver, (starts, names)) in mentions {
+		if !names.iter().all(|name| template.counts_every_mention(name, &starts)) {
+			ledger.passed_around_receivers.insert(receiver);
+		}
+	}
+}
+
+impl<'a> Callers<'a> {
+	pub fn of(index: &'a Index, crew: &Crew) -> Callers<'a> {
+		let mut parameters = Parameters::default();
+		for &candidate in index.candidates.values() {
+			if let Role::Parameter { receiver, .. } = candidate.role {
+				parameters.entry(receiver).or_default().push(candidate);
+			}
+		}
+		let names_by_member = parallel(&crew.members, threads(), |member| index.names_among(&member.loaded));
+		Callers { index, parameters, names_by_member }
+	}
+
+	pub fn may_be_in(&self, member: usize, survey: &Survey) -> bool {
+		survey.names.keys().any(|name| self.names_by_member[member].contains(name)) || !survey.callbacks.is_empty()
+	}
+
+	pub fn record(&self, lane: &mut Lane, member: usize, survey: &Survey, ledger: &mut Ledger) {
+		let index = self.index;
+		let receiver_names = &self.names_by_member[member];
+		let template = Template::of(survey.file);
+		let mut mentions = Mentions::default();
+		let mut recorder = Recorder { lane, survey, parameters: &self.parameters, ledger, values: Vec::new() };
+		for (_, names) in survey.names.iter().filter(|(text, _)| receiver_names.contains(*text)) {
+			for &name in names.iter().filter(|&&name| can_name_receiver(name, index)) {
+				let Some(start) = original_start(name, survey.file) else { continue };
+				let found = use_of(name, start, &template);
+				if matches!(found, Use::Mention) && !template.exists() {
+					continue;
+				}
+				let receivers = index.receivers_of(recorder.lane.definitions_at(name));
+				if template.exists() {
+					for receiver in receivers.iter().filter(|receiver| !receiver.is_component) {
+						let (starts, spelled) = mentions.entry(receiver.key).or_default();
+						starts.insert(start);
+						spelled.insert(name.text());
+					}
+				}
+				for receiver in receivers {
+					if template.is_in_other_file {
+						recorder.ledger.passed_around_receivers.insert(receiver.key);
+						recorder.ledger.leaked_receivers.insert(receiver.key);
+					}
+					recorder.found(receiver, found, start);
+				}
+			}
+		}
+		recorder.callbacks(index);
+		recorder.expectations();
+		record_hidden_uses(mentions, &template, recorder.ledger);
+	}
+}

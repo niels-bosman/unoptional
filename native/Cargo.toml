@@ -1,0 +1,37 @@
+[package]
+name = "unoptional"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+mimalloc-safe = { version = "0.2.0", features = ["v3", "no_thp"] }
+rustc-hash = "2"
+tsrs_ast = "=7.1.0"
+tsrs_binder = "=7.1.0"
+tsrs_checker = "=7.1.0"
+tsrs_compiler = "=7.1.0"
+tsrs_contentmapper = "=7.1.0"
+tsrs_core = "=7.1.0"
+tsrs_diagnostics = "=7.1.0"
+tsrs_module = "=7.1.0"
+tsrs_modulespecifiers = "=7.1.0"
+tsrs_parser = "=7.1.0"
+tsrs_scanner = "=7.1.0"
+tsrs_spanmap = "=7.1.0"
+tsrs_tsoptions = "=7.1.0"
+tsrs_vfs = "=7.1.0"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+strip = true
+
+[lints.rust]
+warnings = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+too_many_lines = "deny"

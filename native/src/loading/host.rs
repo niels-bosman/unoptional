@@ -1,0 +1,175 @@
+use std::sync::{Arc, OnceLock};
+
+use rustc_hash::FxHashMap;
+use tsrs_ast::{SourceFile, SourceFileParseOptions};
+use tsrs_compiler::{CompilerHost, Context, Program, ProgramOptions};
+use tsrs_contentmapper as contentmapper;
+use tsrs_core::collections::SyncMap;
+use tsrs_core::{CompilerOptions, P, Tristate, tspath};
+use tsrs_module::packagejson::InfoCache;
+use tsrs_tsoptions::{ExtendedConfigCache, ExtendedConfigCacheEntry, ParseConfigHost, ParsedCommandLine};
+use tsrs_vfs::{FS, bundled, cachedvfs, osvfs, wrapvfs};
+
+use super::mappers::Mappers;
+
+pub type Texts = Arc<FxHashMap<String, String>>;
+
+#[derive(Default)]
+pub struct Shared {
+	references: SyncMap<String, Option<P<ParsedCommandLine>>>,
+	files: SyncMap<SourceFileParseOptions, Arc<OnceLock<Option<P<SourceFile>>>>>,
+	extended: SyncMap<tspath::Path, P<ExtendedConfigCacheEntry>>,
+	package_json: OnceLock<P<InfoCache>>,
+}
+
+impl Shared {
+	fn package_json_cache(&self, cwd: &str, fs: &dyn FS) -> P<InfoCache> {
+		*self
+			.package_json
+			.get_or_init(|| P::new(tsrs_module::packagejson::new_info_cache(cwd, fs.use_case_sensitive_file_names())))
+	}
+}
+
+impl ExtendedConfigCache for Shared {
+	fn get_extended_config(
+		&self,
+		file_name: &str,
+		path: &tspath::Path,
+		stack: &[tspath::Path],
+		host: &dyn ParseConfigHost,
+	) -> P<ExtendedConfigCacheEntry> {
+		if let Some(entry) = self.extended.load(path) {
+			return entry;
+		}
+		let entry = tsrs_tsoptions::parse_extended_config(file_name, path.clone(), stack, host, Some(self));
+		self.extended.load_or_store(path.clone(), entry).0
+	}
+}
+
+struct Host {
+	host: Arc<dyn CompilerHost>,
+	shared: Arc<Shared>,
+}
+
+impl CompilerHost for Host {
+	fn fs(&self) -> &dyn FS {
+		self.host.fs()
+	}
+	fn default_library_path(&self) -> &str {
+		self.host.default_library_path()
+	}
+	fn get_current_directory(&self) -> &str {
+		self.host.get_current_directory()
+	}
+	fn trace(&self, msg: &'static tsrs_diagnostics::Message, args: &[&dyn std::fmt::Display]) {
+		self.host.trace(msg, args);
+	}
+	fn get_source_file(&self, opts: SourceFileParseOptions) -> Option<P<SourceFile>> {
+		let files = &self.shared.files;
+		let file = files.load(&opts).unwrap_or_else(|| files.load_or_store(opts.clone(), Arc::default()).0);
+		*file.get_or_init(|| self.host.get_source_file(opts).inspect(|&file| tsrs_binder::bind_source_file(file)))
+	}
+	fn get_content_mapped_source_files(
+		&self,
+		options: SourceFileParseOptions,
+		mapper: &contentmapper::Mapper,
+	) -> Result<contentmapper::SourceFiles, contentmapper::Error> {
+		self.host.get_content_mapped_source_files(options, mapper)
+	}
+	fn content_mapper_project(&self) -> Option<Arc<dyn contentmapper::Project>> {
+		self.host.content_mapper_project()
+	}
+	fn get_resolved_project_reference(&self, file_name: &str, path: tspath::Path) -> Option<P<ParsedCommandLine>> {
+		if let Some(config) = self.shared.references.load(file_name) {
+			return config;
+		}
+		let config = self.host.get_resolved_project_reference(file_name, path);
+		self.shared.references.load_or_store(file_name.into(), config).0
+	}
+}
+
+struct ConfigHost {
+	fs: Arc<dyn FS>,
+	cwd: String,
+}
+
+impl ParseConfigHost for ConfigHost {
+	fn fs(&self) -> &dyn FS {
+		&*self.fs
+	}
+	fn get_current_directory(&self) -> &str {
+		&self.cwd
+	}
+}
+
+pub fn overlay(texts: Texts) -> Arc<dyn FS> {
+	let (a, b, c, d) = (Arc::clone(&texts), Arc::clone(&texts), Arc::clone(&texts), texts);
+	let fs = wrapvfs::wrap(
+		osvfs::fs(),
+		wrapvfs::Replacements {
+			file_exists: Some(Box::new(move |path| a.contains_key(path) || osvfs::fs().file_exists(path))),
+			read_file: Some(Box::new(move |path| b.get(path).cloned().or_else(|| osvfs::fs().read_file(path)))),
+			stat: Some(Box::new(move |path| {
+				c.get(path).map_or_else(
+					|| osvfs::fs().stat(path),
+					|source| {
+						Some(tsrs_vfs::FileInfo {
+							name: path.into(),
+							size: i64::try_from(source.len()).unwrap(),
+							mode: tsrs_vfs::FileMode::None,
+							mod_time: None,
+						})
+					},
+				)
+			})),
+			realpath: Some(Box::new(
+				move |path| if d.contains_key(path) { path.into() } else { osvfs::fs().realpath(path) },
+			)),
+			..Default::default()
+		},
+	);
+	Arc::new(bundled::wrap_fs(cachedvfs::from(Arc::new(fs))))
+}
+
+pub fn parse_config(
+	path: &str,
+	fs: &Arc<dyn FS>,
+	root: &str,
+	shared: &Arc<Shared>,
+	runs_external_code: bool,
+) -> Option<P<ParsedCommandLine>> {
+	let host = ConfigHost { fs: Arc::clone(fs), cwd: root.into() };
+	let run_external_code = if runs_external_code { Tristate::True } else { Tristate::Unknown };
+	let forced = CompilerOptions { run_external_code, checkers: Some(1), ..Default::default() };
+	let (config, _) =
+		tsrs_tsoptions::get_parsed_command_line_of_config_file(path, Some(&forced), None, &host, Some(&**shared));
+	config.map(P::new)
+}
+
+pub fn create_program(
+	config: P<ParsedCommandLine>,
+	fs: &Arc<dyn FS>,
+	root: &str,
+	shared: &Arc<Shared>,
+	mappers: Option<&Mappers>,
+) -> &'static Program {
+	let cwd = tspath::get_directory_path(config.config_name());
+	let package_json = shared.package_json_cache(root, &**fs);
+	let host = tsrs_compiler::new_compiler_host(
+		&cwd,
+		Arc::clone(fs),
+		&bundled::default_lib_path(),
+		Some(Arc::clone(shared) as Arc<dyn ExtendedConfigCache + Send>),
+		None,
+		mappers.and_then(|m| m.project.clone()),
+	);
+	config.file_names_by_path();
+	let host = Arc::new(Host { host, shared: Arc::clone(shared) });
+	let mut options = ProgramOptions::new(config, host);
+	options.use_source_of_project_reference = true;
+	options.create_module_resolver = Some(Arc::new(move |mut resolver| {
+		resolver.package_json_cache = Some(package_json);
+		Box::new(tsrs_module::new_resolver(resolver))
+	}));
+	tsrs_compiler::new_program(&Context::default(), options).expect("program")
+}
