@@ -12,7 +12,7 @@ use tsrs_vfs::{FS, bundled, cachedvfs, osvfs, wrapvfs};
 
 use super::mappers::Mappers;
 
-pub type Texts = Arc<FxHashMap<String, String>>;
+pub type Texts = Arc<OnceLock<FxHashMap<String, String>>>;
 
 #[derive(Default)]
 pub struct Shared {
@@ -103,14 +103,15 @@ impl ParseConfigHost for ConfigHost {
 }
 
 pub fn overlay(texts: Texts) -> Arc<dyn FS> {
-	let (a, b, c, d) = (Arc::clone(&texts), Arc::clone(&texts), Arc::clone(&texts), texts);
+	let made_up = move |path: &str| texts.get().and_then(|texts| texts.get(path)).cloned();
+	let (a, b, c, d) = (made_up.clone(), made_up.clone(), made_up.clone(), made_up);
 	let fs = wrapvfs::wrap(
 		osvfs::fs(),
 		wrapvfs::Replacements {
-			file_exists: Some(Box::new(move |path| a.contains_key(path) || osvfs::fs().file_exists(path))),
-			read_file: Some(Box::new(move |path| b.get(path).cloned().or_else(|| osvfs::fs().read_file(path)))),
+			file_exists: Some(Box::new(move |path| a(path).is_some() || osvfs::fs().file_exists(path))),
+			read_file: Some(Box::new(move |path| b(path).or_else(|| osvfs::fs().read_file(path)))),
 			stat: Some(Box::new(move |path| {
-				c.get(path).map_or_else(
+				c(path).map_or_else(
 					|| osvfs::fs().stat(path),
 					|source| {
 						Some(tsrs_vfs::FileInfo {
@@ -123,7 +124,7 @@ pub fn overlay(texts: Texts) -> Arc<dyn FS> {
 				)
 			})),
 			realpath: Some(Box::new(
-				move |path| if d.contains_key(path) { path.into() } else { osvfs::fs().realpath(path) },
+				move |path| if d(path).is_some() { path.into() } else { osvfs::fs().realpath(path) },
 			)),
 			..Default::default()
 		},

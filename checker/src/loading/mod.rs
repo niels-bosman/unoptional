@@ -20,11 +20,11 @@ use crate::threads::{parallel, threads};
 use crate::workspace::*;
 
 use configs::{references_of, visit};
-use host::{Shared, create_program, overlay, parse_config};
+use host::{Shared, Texts, create_program, overlay, parse_config};
 use mappers::{Mappers, open_mappers};
 use merge::merge_programs;
 
-struct Planned {
+pub struct Planned {
 	config: String,
 	files: Vec<String>,
 	is_merged: bool,
@@ -47,10 +47,12 @@ impl Project {
 	}
 }
 
-struct Loader {
+pub struct Loader {
 	root: String,
 	runs_external_code: bool,
 	shared: Arc<Shared>,
+	texts: Texts,
+	fs: Arc<dyn FS>,
 }
 
 fn strict_version_of(config: &str) -> String {
@@ -71,16 +73,21 @@ fn strict_text(listed: &Planned) -> String {
 }
 
 impl Loader {
-	fn parse(&self, config: &str, fs: &Arc<dyn FS>) -> Option<P<ParsedCommandLine>> {
-		parse_config(config, fs, &self.root, &self.shared, self.runs_external_code)
+	pub fn new(root: &str, runs_external_code: bool) -> Loader {
+		let texts = Texts::default();
+		let fs = overlay(Arc::clone(&texts));
+		Loader { root: root.into(), runs_external_code, shared: Arc::default(), texts, fs }
 	}
 
-	fn list(&self, configs: &[String]) -> Vec<Planned> {
-		let fs = overlay(Arc::default());
+	fn parse(&self, config: &str) -> Option<P<ParsedCommandLine>> {
+		parse_config(config, &self.fs, &self.root, &self.shared, self.runs_external_code)
+	}
+
+	pub fn list(&self, configs: &[String]) -> Vec<Planned> {
 		let mut known: FxHashMap<String, Option<P<ParsedCommandLine>>> = FxHashMap::default();
 		let mut unknown: Vec<String> = configs.to_vec();
 		while !unknown.is_empty() {
-			let parsed = parallel(&unknown, threads(), |config| (config.clone(), self.parse(config, &fs)));
+			let parsed = parallel(&unknown, threads(), |config| (config.clone(), self.parse(config)));
 			known.extend(parsed);
 			let found = known.values().flatten().flat_map(|parsed| references_of(*parsed));
 			unknown = found.filter(|config| !known.contains_key(config)).collect::<Set<String>>().into_iter().collect();
@@ -93,23 +100,25 @@ impl Loader {
 		merge_programs(ordered)
 	}
 
-	fn load(&self, listed: Vec<Planned>) -> Result<Vec<Project>, String> {
-		let texts = listed.iter().map(|listed| (strict_version_of(&listed.config), strict_text(listed))).collect();
-		let fs = overlay(Arc::new(texts));
+	pub fn load(&self, listed: &[Planned]) -> Result<Vec<Project>, String> {
+		if listed.is_empty() {
+			return Err(format!("No tsconfig.json with files found in {}.", self.root));
+		}
+		let texts = listed.iter().map(|listed| (strict_version_of(&listed.config), strict_text(listed)));
+		self.texts.get_or_init(|| texts.collect());
 		let mut order: Vec<usize> = (0..listed.len()).collect();
 		order.sort_by_key(|&at| Reverse(listed[at].files.len()));
-		let mut loaded = parallel(&order, listed.len(), |&at| (at, self.open(&listed[at], &fs)));
+		let mut loaded = parallel(&order, listed.len(), |&at| (at, self.open(&listed[at])));
 		loaded.sort_by_key(|(at, _)| *at);
 		loaded.into_iter().map(|(_, loaded)| loaded).collect()
 	}
 
-	fn open(&self, listed: &Planned, fs: &Arc<dyn FS>) -> Result<Project, String> {
+	fn open(&self, listed: &Planned) -> Result<Project, String> {
 		let name = listed.config.strip_prefix(&format!("{}/", self.root)).unwrap_or(&listed.config);
-		let config = self
-			.parse(&strict_version_of(&listed.config), fs)
-			.ok_or_else(|| format!("TypeScript cannot open {name}."))?;
-		let mappers = if self.runs_external_code { open_mappers(config, fs) } else { None };
-		let program = create_program(config, fs, &self.root, &self.shared, mappers.as_ref());
+		let config =
+			self.parse(&strict_version_of(&listed.config)).ok_or_else(|| format!("TypeScript cannot open {name}."))?;
+		let mappers = if self.runs_external_code { open_mappers(config, &self.fs) } else { None };
+		let program = create_program(config, &self.fs, &self.root, &self.shared, mappers.as_ref());
 		program.bind_source_files();
 		let is_own = |file: &P<SourceFile>| {
 			let name = file.get().file_name();
@@ -139,31 +148,4 @@ impl Loader {
 		}
 		Ok(Project { program, own, declarations, listed: listed.files.clone(), _mappers: mappers })
 	}
-}
-
-fn configs_to_check(workspace: &Workspace, given: &[String]) -> Result<Vec<String>, String> {
-	if given.is_empty() {
-		return Ok(workspace.configs.clone());
-	}
-	let configs: Vec<String> = given.iter().map(|config| resolve(&workspace.root, config)).collect();
-	let missing: Vec<&str> = configs
-		.iter()
-		.filter(|config| std::fs::metadata(config).is_err())
-		.map(|config| workspace.relative(config))
-		.collect();
-	if missing.is_empty() { Ok(configs) } else { Err(format!("{} does not exist.", missing.join(", "))) }
-}
-
-pub fn open_projects(
-	workspace: &Workspace,
-	given: &[String],
-	runs_external_code: bool,
-) -> Result<Vec<Project>, String> {
-	let configs = configs_to_check(workspace, given)?;
-	let loader = Loader { root: workspace.root.clone(), runs_external_code, shared: Arc::default() };
-	let listed = loader.list(&configs);
-	if listed.is_empty() {
-		return Err(format!("No tsconfig.json with files found in {}.", workspace.root));
-	}
-	loader.load(listed)
 }

@@ -9,13 +9,13 @@ mod problems;
 mod rounds;
 mod search;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rustc_hash::FxHashMap;
 
 use crate::crew::Crew;
-use crate::evidence::{Candidate, Judgement, Reached, Role, Verdict};
-use crate::facts::{Key, Set};
+use crate::evidence::{Candidate, Judgement, Role, Verdict};
+use crate::facts::{FileId, Key, Set};
 use baseline::Baseline;
 use draft::Drafts;
 
@@ -27,7 +27,7 @@ pub struct Confirm {
 	drafts: Drafts,
 	baselines: Vec<Baseline>,
 	baselines_alone: Vec<Baseline>,
-	reached: Mutex<FxHashMap<Key, Reached>>,
+	reached: Mutex<FxHashMap<Key, Arc<OnceLock<Set<FileId>>>>>,
 }
 
 fn keys_of(candidates: &Candidates) -> Set<Key> {

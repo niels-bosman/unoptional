@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { runCli } from './support/cli.ts'
-import { check, config, expectMarked, expectSilencedBy, withFolder, type Files } from './support/workspace.ts'
+import { findingsIn, namesOf, runCli } from './support/cli.ts'
+import { check, config, expectMarked, expectSilencedBy, markedIn, withFolder, type Files } from './support/workspace.ts'
 
 const library = {
 	'packages/boxes/package.json': `{ "name": "@shop/boxes", "private": true }`,
@@ -22,6 +22,18 @@ const monorepo: Files = {
 
 describe('counts every use in a monorepo', () => {
 	test('reports what every package supplies', () => expectMarked(monorepo))
+
+	test('reports what a package supplies that git does not track yet', () =>
+		withFolder(monorepo, async root => {
+			for (const args of [
+				['init', '--quiet'],
+				['add', 'package.json', 'tsconfig.json', 'packages/boxes'],
+			]) {
+				expect(Bun.spawnSync(['git', ...args], { cwd: root }).success).toBe(true)
+			}
+
+			expect(namesOf(await findingsIn(root))).toEqual(markedIn(monorepo))
+		}))
 
 	test.each<[string, Files]>([
 		[

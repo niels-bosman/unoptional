@@ -28,7 +28,7 @@ mod uses;
 use rustc_hash::FxHashMap;
 
 use crate::crew::Crew;
-use crate::facts::{FileId, Key};
+use crate::facts::{FileId, Key, Set};
 
 pub use candidates::{Candidate, Edit, Rewrite, Role};
 pub use judge::Judgement;
@@ -50,8 +50,15 @@ impl Verdict {
 		self.reach.files_affected_by(keys)
 	}
 
-	pub fn affected_parts(&self, reached: &Reached, file: FileId) -> Parts {
-		reached.parts_of(&self.surveys[&file])
+	pub fn statements_at(&self, file: FileId, positions: impl Iterator<Item = u32>) -> Set<usize> {
+		let survey = &self.surveys[&file];
+		let count = survey.file.get().statements().nodes().len();
+		positions.map(|position| survey.statement_at(position)).filter(|&at| at < count).collect()
+	}
+
+	pub fn affected_by_both(&self, changed: &Reached, rest: &Reached, file: FileId) -> Parts {
+		let survey = &self.surveys[&file];
+		changed.parts_of(survey).shared_with(rest.parts_of(survey))
 	}
 }
 

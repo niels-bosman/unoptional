@@ -4,13 +4,39 @@ use crate::evidence::{Judgement, Verdict, investigate};
 use crate::facts::{Key, Set};
 use crate::finding::{Finding, Status, suppress};
 use crate::fix::apply_fixes;
-use crate::loading::open_projects;
+use crate::loading::Loader;
 use crate::protocol::Settings;
-use crate::workspace::{Workspace, World};
+use crate::threads::both;
+use crate::workspace::{Listing, Workspace, World, configs_among, resolve};
+
+fn given_configs(root: &str, given: &[String]) -> Result<Vec<String>, String> {
+	let configs: Vec<String> = given.iter().map(|config| resolve(root, config)).collect();
+	let missing: Vec<&str> = configs
+		.iter()
+		.filter(|config| std::fs::metadata(config).is_err())
+		.map(|config| config.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(config))
+		.collect();
+	if missing.is_empty() { Ok(configs) } else { Err(format!("{} does not exist.", missing.join(", "))) }
+}
 
 fn open_crew(settings: &Settings) -> Result<Crew, String> {
-	let workspace = Workspace::open(&settings.root);
-	let projects = open_projects(&workspace, &settings.configs, settings.runs_external_code)?;
+	let listing = Listing::start(&settings.root);
+	let root = listing.root.clone();
+	let given = given_configs(&root, &settings.configs)?;
+	let tracked = if given.is_empty() { configs_among(listing.tracked()) } else { given };
+	let load = |configs: &[String]| {
+		let loader = Loader::new(&root, settings.runs_external_code);
+		loader.load(&loader.list(configs))
+	};
+	let look_around = || {
+		let files = listing.finish();
+		(configs_among(&files), Workspace::new(root.clone(), files))
+	};
+	let ((all, workspace), mut projects) = both(look_around, || load(&tracked));
+	if settings.configs.is_empty() && all != tracked {
+		projects = load(&all);
+	}
+	let projects = projects?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());
 	Ok(Crew::new(World::new(workspace, loaded), projects, settings.memory))
 }

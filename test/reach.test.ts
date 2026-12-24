@@ -1,14 +1,6 @@
 import { describe, test } from 'bun:test'
+import { acceptsNothing, box, through } from './support/reach.ts'
 import { config, expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
-
-const box: Files = {
-	'src/box.ts': `export type Box = { height?: number } // ← height\nexport const box: Box = { height: 1 }`,
-}
-
-const acceptsNothing = (type: string, imports = '') =>
-	`${imports}\nexport const one: {} extends ${type} ? 1 : 2 = 1\nexport {}`
-
-const through = (link: Files, type: string, imports = '') => ({ ...link, 'src/use.ts': acceptsNothing(type, imports) })
 
 describe('notices what TypeScript rejects in a file that gets the type', () => {
 	test.each<[string, Files]>([
@@ -91,6 +83,45 @@ describe('notices what TypeScript rejects in a file that gets the type', () => {
 			),
 		],
 		[
+			'through a namespace that only one file declares',
+			through(
+				{
+					'src/shop.d.ts': `declare namespace Shop { interface Crate { box: import('./box').Box } }`,
+					'src/crate.ts': `export declare const crate: Shop.Crate`,
+				},
+				`(typeof crate)['box']`,
+				`import { crate } from './crate'`,
+			),
+		],
+		[
+			'through a namespace that a library declares',
+			through(
+				{
+					'src/global.d.ts': `declare namespace Intl { interface NumberFormatOptions { crate: import('./box').Box } }`,
+				},
+				`NonNullable<Parameters<number['toLocaleString']>[1]>['crate']`,
+			),
+		],
+		[
+			'through the namespace of JSX',
+			{
+				'tsconfig.json': config({ jsx: 'preserve' }),
+				'src/global.d.ts': `declare namespace JSX { interface IntrinsicElements { crate: import('./box').Box } }`,
+				'src/use.tsx': `export const crate = <crate />`,
+			},
+		],
+		[
+			'through a namespace that a declared module exports',
+			through(
+				{
+					'src/shop.d.ts': `declare namespace Shop { type Crate = import('./box').Box }`,
+					'src/shim.d.ts': `declare module 'crates' { export = Shop }`,
+				},
+				'Crate',
+				`import type { Crate } from 'crates'`,
+			),
+		],
+		[
 			'through an extended module',
 			through(
 				{
@@ -111,6 +142,27 @@ describe('notices what TypeScript rejects in a file that gets the type', () => {
 				'Crate',
 				`import type { Crate } from '@/crates'`,
 			),
+		],
+		[
+			'through a pattern of declared modules',
+			through(
+				{
+					'src/shim.d.ts': `declare module '*.crate' {\n\timport type { Box } from '@/box'\n\tconst box: Box\n\texport default box\n}`,
+					'tsconfig.json': config({ paths: { '@/*': ['./src/*'] } }),
+				},
+				'typeof crate',
+				`import crate from './wooden.crate'`,
+			),
+		],
+		[
+			'through a module that only another project declares',
+			{
+				'tsconfig.json': config({}, { include: ['src'] }),
+				'other/tsconfig.json': config({ paths: { '@/*': ['../src/*'] } }, { include: ['.', '../src/crate.ts'] }),
+				'other/shim.d.ts': `declare module 'crates' { export type { Box as Crate } from '@/box' }`,
+				'src/crate.ts': `export type { Crate } from 'crates'`,
+				'other/use.ts': acceptsNothing('Crate', `import type { Crate } from '../src/crate'`),
+			},
 		],
 		[
 			'through a file that only another project can follow',
