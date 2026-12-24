@@ -8,7 +8,7 @@ use super::search::blamed_for;
 use super::{Candidates, Confirm, keys_of, without};
 use crate::facts::{FileId, Key, Set};
 use crate::lane::{Lane, MICROS_BEFORE_TYPES};
-use crate::threads::{Block, Lanes, spread};
+use crate::threads::{Block, spread};
 
 impl Confirm {
 	fn check(&self, job: &Job, at: usize, checker: &mut Checker) {
@@ -80,7 +80,7 @@ impl Confirm {
 		let blocks = round.jobs.iter().enumerate().map(|(queue, job)| job.block(queue)).collect();
 		let round = Mutex::new(round);
 		let job = |queue: usize| round.lock().unwrap().jobs[queue].clone();
-		let checkers = Lanes::new(|queue| Lane::new(job(queue).edited, self.crew.world.files));
+		let checkers = self.crew.new_lanes(|queue| Lane::new(job(queue).edited, self.crew.world.files));
 		spread(
 			blocks,
 			&checkers,

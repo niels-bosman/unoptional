@@ -12,7 +12,7 @@ fn open_crew(settings: &Settings) -> Result<Crew, String> {
 	let workspace = Workspace::open(&settings.root);
 	let projects = open_projects(&workspace, &settings.configs, settings.runs_external_code)?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());
-	Ok(Crew::new(World::new(workspace, loaded), projects))
+	Ok(Crew::new(World::new(workspace, loaded), projects, settings.memory))
 }
 
 fn fix(

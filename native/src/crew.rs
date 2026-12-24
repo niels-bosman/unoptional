@@ -7,7 +7,7 @@ use tsrs_core::P;
 use crate::facts::{FileId, Set};
 use crate::lane::Lane;
 use crate::loading::Project;
-use crate::threads::{Block, Item, Lanes, Place, spread};
+use crate::threads::{Block, Item, Lanes, Place, checkers_that_fit, spread, threads};
 use crate::workspace::World;
 
 const NONE: u32 = u32::MAX;
@@ -21,6 +21,7 @@ pub struct Member {
 pub struct Crew {
 	pub world: World,
 	pub members: Vec<Member>,
+	memory: usize,
 	lanes: Lanes<'static, Lane>,
 	homes: Vec<AtomicU32>,
 	longest: Vec<AtomicU32>,
@@ -46,7 +47,7 @@ fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
 }
 
 impl Crew {
-	pub fn new(world: World, projects: Vec<Project>) -> Crew {
+	pub fn new(world: World, projects: Vec<Project>, memory: usize) -> Crew {
 		let files = world.files;
 		let programs: Vec<_> = projects.iter().map(|project| project.program).collect();
 		let claimed = claim(&projects);
@@ -58,7 +59,8 @@ impl Crew {
 		let for_each_file = |value| files.ids().map(|_| AtomicU32::new(value)).collect();
 		Crew {
 			members: members.collect(),
-			lanes: Lanes::new(move |member| Lane::new(programs[member], files)),
+			memory,
+			lanes: Lanes::new(memory, move |member| Lane::new(programs[member], files)),
 			homes: for_each_file(NONE),
 			longest: for_each_file(0),
 			world,
@@ -71,6 +73,17 @@ impl Crew {
 
 	pub fn with_lane<R>(&self, member: usize, file: FileId, work: impl FnOnce(&mut Lane) -> R) -> R {
 		self.lanes.with(member, self.home_of(file), |_, lane| lane.run(work))
+	}
+
+	pub fn checkers_that_fit(&self) -> usize {
+		checkers_that_fit(self.memory)
+	}
+
+	pub fn new_lanes<'a>(&self, make: impl Fn(usize) -> Lane + Send + Sync + 'a) -> Lanes<'a, Lane> {
+		if self.checkers_that_fit() < threads() {
+			self.lanes.close_all();
+		}
+		Lanes::new(self.memory, make)
 	}
 
 	pub fn longest_visit(&self, file: FileId) -> u64 {

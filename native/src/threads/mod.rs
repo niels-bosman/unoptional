@@ -1,5 +1,6 @@
 mod board;
 mod lanes;
+mod memory;
 mod spread;
 
 use std::sync::Mutex;
@@ -8,6 +9,7 @@ use std::thread::{Builder, Scope, ScopedJoinHandle, available_parallelism, scope
 
 pub use board::{Block, Item};
 pub use lanes::Lanes;
+pub use memory::checkers_that_fit;
 pub use spread::{Place, spread};
 
 const STACK: usize = 512 << 20;

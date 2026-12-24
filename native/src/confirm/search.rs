@@ -52,7 +52,8 @@ impl Confirm {
 		while range.len() > 1 {
 			let size = range.len().div_ceil(TRIED_AT_ONCE);
 			let ends: Vec<usize> = range.clone().skip(size).step_by(size).collect();
-			let tried = parallel(&ends, ends.len(), |&end| (end, self.problems_with(member, &ordered[..end], files)));
+			let at_once = self.crew.checkers_that_fit();
+			let tried = parallel(&ends, at_once, |&end| (end, self.problems_with(member, &ordered[..end], files)));
 			let Some((end, problems)) = tried.into_iter().find(|(_, problems)| !problems.is_empty()) else {
 				range = ends[ends.len() - 1]..range.end;
 				continue;

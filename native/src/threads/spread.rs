@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::board::{Block, Board, Found};
 use super::lanes::Lanes;
-use super::{on_threads, threads};
+use super::on_threads;
 
 const PATIENCE: Duration = Duration::from_millis(10);
 
@@ -49,7 +49,7 @@ pub fn spread<L: Send, O: Default + Send>(
 		changed.notify_all();
 	};
 
-	on_threads(threads(), || {
+	on_threads(lanes.threads, || {
 		let mut output = O::default();
 		while let Some((block, queue, wanted)) = wait_for_block(&board, &changed, |queue| lanes.has_idle(queue)) {
 			let was_last = lanes.with(queue, wanted, |number, lane| {

@@ -61,20 +61,19 @@ A small app takes less than a second. A large monorepo takes longer, because eve
 
 A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 
-| Codebase   | Native | In Node |
-| ---------- | ------ | ------- |
-| Excalidraw | 0.96 s | 2.16 s  |
-| Cal.com    | 1.30 s | 7.87 s  |
-| Supabase   | 2.51 s | 14.74 s |
-| Grafana    | 5.62 s | 21.65 s |
-| Sentry     | 2.15 s | 42.13 s |
-| VS Code    | 6.72 s | 43.51 s |
-| n8n        | 5.48 s | 22.72 s |
-| Twenty     | 3.95 s | 18.94 s |
+| Codebase | Time   | Memory |
+| -------- | ------ | ------ |
+| Cal.com  | 1.26 s | 1.5 GB |
+| Sentry   | 2.01 s | 3.8 GB |
+| Supabase | 2.57 s | 4.6 GB |
+| Twenty   | 2.86 s | 4.2 GB |
+| n8n      | 3.88 s | 6.1 GB |
+| VS Code  | 5.92 s | 7.3 GB |
 
 - On macOS and Linux, a native program does the work. It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
-- On other systems, the same check runs in Node, with up to 16 workers. It gives the same findings, but takes longer. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
-- All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does. For a codebase as large as VS Code, that takes 13 GB.
+- On other systems, the same check runs in Node, with a few workers. It gives the same findings, but takes about ten times longer. `--compiler typescript` runs there too. It uses Microsoft's own compiler, which also supports less common systems such as FreeBSD.
+- All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.
+- It plans with half of the memory that is free, and never with more than 8 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
 
 ## From code
 
