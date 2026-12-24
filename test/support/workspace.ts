@@ -48,7 +48,7 @@ export const withFolder = async <Result>(files: Files, use: (root: string) => Pr
 			mkdirSync(dirname(join(root, file)), { recursive: true })
 			writeFileSync(join(root, file), content)
 		}
-		symlinkSync(resolve(import.meta.dirname, '../../node_modules'), join(root, 'node_modules'))
+		symlinkSync(resolve(import.meta.dirname, '../../node_modules'), join(root, 'node_modules'), 'junction')
 
 		return await use(root)
 	} finally {

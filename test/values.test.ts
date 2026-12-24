@@ -1,10 +1,9 @@
-import { test } from 'bun:test'
-import { describeNative } from '../support/native.ts'
-import { expectMarked, expectSilencedBy } from '../support/workspace.ts'
+import { describe, test } from 'bun:test'
+import { expectMarked, expectSilencedBy } from './support/workspace.ts'
 
 const inApp = (source: string) => ({ 'src/app.tsx': `${source}\nexport {}` })
 
-describeNative('reports the children that every parent passes', () => {
+describe('reports the children that every parent passes', () => {
 	const CARD = `import type { ReactNode } from 'react'\nconst Card = ({ children }: { children?: ReactNode }) => <i>{children}</i> // ← children`
 
 	test.each<[string, string]>([
@@ -31,7 +30,7 @@ describeNative('reports the children that every parent passes', () => {
 	})
 })
 
-describeNative('matches an object with the right member of a union', () => {
+describe('matches an object with the right member of a union', () => {
 	const UNION = `type Row = { kind: 'text'; size?: number } | { kind: 'line'; size?: string }`
 
 	test('and reports a field in one member', () =>
@@ -57,7 +56,7 @@ describeNative('matches an object with the right member of a union', () => {
 		))
 })
 
-describeNative('reports a method that every object has', () => {
+describe('reports a method that every object has', () => {
 	const SHOP = `interface Shop { name: string; close?(): void }`
 
 	test('in an interface', () =>
@@ -70,7 +69,7 @@ describeNative('reports a method that every object has', () => {
 		))
 })
 
-describeNative('follows the members of a class that others cannot call', () => {
+describe('follows the members of a class that others cannot call', () => {
 	test.each<[string, string]>([
 		[
 			'a private method',
@@ -113,7 +112,7 @@ describeNative('follows the members of a class that others cannot call', () => {
 	])('and stays silent when %s', (_, rest) => expectSilencedBy(files, shop(rest)))
 })
 
-describeNative('reads the value of an object', () => {
+describe('reads the value of an object', () => {
 	const BOX = `type Box = { height?: number }`
 	const good = `export const good: Box = { height: 1 }`
 

@@ -20,7 +20,8 @@ jobs:
             { "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl" },
             { "runner": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl" },
             { "runner": "macos-latest", "target": "aarch64-apple-darwin" },
-            { "runner": "macos-latest", "target": "x86_64-apple-darwin" }
+            { "runner": "macos-latest", "target": "x86_64-apple-darwin" },
+            { "runner": "windows-latest", "target": "x86_64-pc-windows-msvc" }
           ]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -45,7 +46,7 @@ jobs:
           path: |
             ~/.cargo/registry
             native/target
-          key: native-${{ matrix.target }}-${{ hashFiles('native/Cargo.*', 'native/rust-toolchain.toml') }}
+          key: native-${{ matrix.target }}-${{ hashFiles('native/Cargo.*', 'native/.cargo/config.toml', 'native/rust-toolchain.toml') }}
       - run: rustup target add ${{ matrix.target }}
         working-directory: native
       - if: runner.os == 'Linux'
@@ -64,9 +65,14 @@ jobs:
       matrix:
         runner: >-
           ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
-          || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-26-intel"]') }}
+          || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-26-intel", "windows-latest"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      npm_config_script_shell: bash
     steps:
       - name: Check out (checkout v7)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -86,9 +92,8 @@ jobs:
           path: native/bin
           merge-multiple: true
       - run: chmod +x native/bin/*-*
-      - run: test -x "native/bin/$(node -p '`${process.platform}-${process.arch}`')"
       - run: npm test
         env:
           JOBS: 3
-      - if: ${{ !inputs.ref }}
+      - if: ${{ !inputs.ref && runner.os != 'Windows' }}
         run: npm run test:open-source

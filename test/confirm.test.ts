@@ -1,11 +1,10 @@
-import { test } from 'bun:test'
-import { describeNative } from '../support/native.ts'
-import { expectMarked } from '../support/workspace.ts'
+import { describe, test } from 'bun:test'
+import { expectMarked } from './support/workspace.ts'
 
 const BOX = `export type Box = { size?: number } // ← size\nexport const box: Box = { size: 1 }`
 const LOOSE = `type Crate = { size?: number }\nexport const crate: Crate = { size: 1 }\nconst loose: { size?: number } = Object.freeze({})\nexport const crates: Crate[] = [loose]`
 
-describeNative('drops only the optional that TypeScript rejects', () => {
+describe('drops only the optional that TypeScript rejects', () => {
 	test('when another type has a field with the same name', () =>
 		expectMarked({ 'src/box.ts': BOX, 'src/crate.ts': LOOSE }))
 
@@ -33,7 +32,7 @@ describeNative('drops only the optional that TypeScript rejects', () => {
 
 const LONG = (length: number) => `[${Array(length).fill('unknown').join()}]`
 
-describeNative('does not hold an error against a field that only has the name', () => {
+describe('does not hold an error against a field that only has the name', () => {
 	test('when a change to another field causes it', () =>
 		expectMarked({
 			'src/box.ts': BOX,

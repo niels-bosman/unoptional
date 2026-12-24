@@ -1,6 +1,5 @@
-import { test } from 'bun:test'
-import { describeNative } from '../support/native.ts'
-import { expectMarked, expectSilencedBy } from '../support/workspace.ts'
+import { describe, test } from 'bun:test'
+import { expectMarked, expectSilencedBy } from './support/workspace.ts'
 
 const BOX = `type Box = { width: number; height?: number }`
 const box = (code: string, mark: string) => ({
@@ -8,7 +7,7 @@ const box = (code: string, mark: string) => ({
 })
 const LOAD = `const load = async <T>(url: string): Promise<T> => (await fetch(url)).json()`
 
-describeNative('stays silent about a type that unchecked data fills', () => {
+describe('stays silent about a type that unchecked data fills', () => {
 	test.each<[string, string]>([
 		['a property of a class', `declare const loose: any\nexport class Shop { box: Box = loose }`],
 		[
@@ -65,7 +64,7 @@ describeNative('stays silent about a type that unchecked data fills', () => {
 	})
 })
 
-describeNative('follows typeof to the type behind a value', () => {
+describe('follows typeof to the type behind a value', () => {
 	const plain = {
 		'src/shop.ts': `const shop: { size?: number } = { size: 1 } // ← size\nexport const size = shop.size`,
 	}
@@ -117,7 +116,7 @@ describeNative('follows typeof to the type behind a value', () => {
 		}))
 })
 
-describeNative('still reports a type', () => {
+describe('still reports a type', () => {
 	test.each<[string, string]>([
 		['when only its keys are asserted', `export const pick = (key: string) => good[key as keyof Box]`],
 		[

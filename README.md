@@ -46,7 +46,7 @@ Let it fix what it finds:
 npx unoptional --fix
 ```
 
-You need Node 22.18 or newer. Any TypeScript version in your project is fine.
+It runs on macOS, Linux and Windows, and needs Node 22.18 or newer. Any TypeScript version in your project is fine.
 
 ## Features
 
@@ -97,14 +97,13 @@ Install `@vue/content-mapper`, add it to your `tsconfig.json`, and run `npx unop
 
 ## Options
 
-| Option                  | What it does                                     |
-| ----------------------- | ------------------------------------------------ |
-| `--fix`                 | Fix what is safe to fix                          |
-| `--suppress`            | Accept current findings and report only new ones |
-| `--schemas`             | Also check TypeBox, Zod and Valibot schemas      |
-| `--runExternalCode`     | Allow the content mapper that Vue needs          |
-| `--compiler typescript` | Use Microsoft's compiler instead of `tsrs`       |
-| `--json`                | Print the findings as JSON                       |
+| Option              | What it does                                     |
+| ------------------- | ------------------------------------------------ |
+| `--fix`             | Fix what is safe to fix                          |
+| `--suppress`        | Accept current findings and report only new ones |
+| `--schemas`         | Also check TypeBox, Zod and Valibot schemas      |
+| `--runExternalCode` | Allow the content mapper that Vue needs          |
+| `--json`            | Print the findings as JSON                       |
 
 It exits with 1 when it finds something, so it works in CI as it is.
 

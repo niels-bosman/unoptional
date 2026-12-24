@@ -46,22 +46,3 @@ export const countSuppressions = (suppressions: Suppressions) =>
 	Object.values(suppressions)
 		.flatMap(names => Object.values(names))
 		.reduce((sum, count) => sum + count, 0)
-
-const placeOf = (file: string, name: string) => JSON.stringify([file, name])
-
-export const suppress = (findings: Finding[], suppressions: Suppressions): Finding[] => {
-	const left = new Map(
-		Object.entries(suppressions).flatMap(([file, names]) =>
-			Object.entries(names).map(([name, count]) => [placeOf(file, name), count] as const),
-		),
-	)
-
-	return findings.map(finding => {
-		const place = placeOf(finding.file, finding.name)
-		const count = left.get(place) ?? 0
-
-		left.set(place, count - 1)
-
-		return count > 0 ? { ...finding, status: 'suppressed' } : finding
-	})
-}

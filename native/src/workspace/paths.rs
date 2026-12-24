@@ -55,6 +55,18 @@ pub fn base_name(file: &str) -> &str {
 	file.rsplit_once('/').map_or(file, |(_, name)| name)
 }
 
+pub fn with_slashes(path: &Path) -> String {
+	let path = path.to_string_lossy();
+	if !cfg!(windows) {
+		return path.into_owned();
+	}
+	let path = path.replace('\\', "/");
+	match path.strip_prefix("//?/UNC/") {
+		Some(share) => format!("//{share}"),
+		None => path.strip_prefix("//?/").unwrap_or(&path).to_owned(),
+	}
+}
+
 pub fn resolve(folder: &str, path: &str) -> String {
 	let mut resolved = PathBuf::new();
 	for part in Path::new(folder).join(path).components() {
@@ -66,7 +78,7 @@ pub fn resolve(folder: &str, path: &str) -> String {
 			other => resolved.push(other),
 		}
 	}
-	resolved.to_string_lossy().into_owned()
+	with_slashes(&resolved)
 }
 
 pub fn read(file: &str) -> Option<String> {

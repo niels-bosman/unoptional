@@ -48,25 +48,11 @@ const noOptional = {
 	},
 }
 
-const onlyCompilerAsks = {
-	create: context => ({
-		ImportDeclaration: node => {
-			if (/^(?:typescript|tsrs)\/sync$/.test(node.source.value)) {
-				context.report({
-					node,
-					message: 'Only src/compiler asks TypeScript questions. Add the question you have to compiler/lookups.ts.',
-				})
-			}
-		},
-	}),
-}
-
 export default {
 	meta: { name: 'house' },
 	rules: {
 		'no-comments': noComments,
 		'no-undefined-type': noUndefinedType,
 		'no-optional': noOptional,
-		'only-compiler-asks': onlyCompilerAsks,
 	},
 }

@@ -1,12 +1,11 @@
-import { test } from 'bun:test'
-import { describeNative } from '../support/native.ts'
-import { expectMarked, expectSilencedBy, type Files } from '../support/workspace.ts'
+import { describe, test } from 'bun:test'
+import { expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
 
 const published = { 'package.json': '{ "name": "shop" }' }
 
 const COMPONENT = `import { memo } from 'react'\ntype Props = { label?: string } // ← label\nconst Base = ({ label }: Props) => <i>{label}</i>`
 
-describeNative('stays silent about what a published package hands to others', () => {
+describe('stays silent about what a published package hands to others', () => {
 	test.each<[string, string]>([
 		[
 			'a component exported through memo',
@@ -43,7 +42,7 @@ describeNative('stays silent about what a published package hands to others', ()
 	])('%s', (_, source) => expectSilencedBy({ 'src/shop.tsx': source }, published))
 })
 
-describeNative('reports what a published package keeps to itself', () => {
+describe('reports what a published package keeps to itself', () => {
 	test.each<[string, string]>([
 		['a function', `const pad = (size?: number) => size // ← size\npad(1)`],
 		[
@@ -71,7 +70,7 @@ describeNative('reports what a published package keeps to itself', () => {
 		}))
 })
 
-describeNative('follows an import that leads nowhere', () => {
+describe('follows an import that leads nowhere', () => {
 	const files: Files = {
 		'src/ui/banner.tsx': `export const Banner = ({ text }: { text?: string }) => <i>{text}</i> // ← text`,
 		'src/ui/chip.tsx': `export const Chip = ({ label }: { label?: string }) => <i>{label}</i> // ← label`,
@@ -107,7 +106,7 @@ describeNative('follows an import that leads nowhere', () => {
 		))
 })
 
-describeNative('reads a page with documentation', () => {
+describe('reads a page with documentation', () => {
 	const files = {
 		'src/chip.tsx': `export const Chip = ({ label }: { label?: string }) => <i>{label}</i> // ← label`,
 		'src/app.tsx': `import { Chip } from './chip'\nexport const App = () => <Chip label="a" />`,

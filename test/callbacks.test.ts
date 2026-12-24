@@ -1,11 +1,10 @@
-import { test } from 'bun:test'
-import { describeNative } from '../support/native.ts'
-import { expectMarked, expectSilencedBy } from '../support/workspace.ts'
+import { describe, test } from 'bun:test'
+import { expectMarked, expectSilencedBy } from './support/workspace.ts'
 
 const inHook = (body: string) =>
 	`import { useCallback, useEffect, useMemo } from 'react'\nexport const useShop = () => {\n${body}\n}`
 
-describeNative('reports what every call of a callback supplies', () => {
+describe('reports what every call of a callback supplies', () => {
 	test.each<[string, string]>([
 		['a parameter', `const load = useCallback((page?: number) => page, []) // ← page\nload(1)`],
 		[
@@ -29,7 +28,7 @@ describeNative('reports what every call of a callback supplies', () => {
 	])('%s', (_, body) => expectMarked({ 'src/shop.ts': inHook(body) }))
 })
 
-describeNative('stays silent about a callback', () => {
+describe('stays silent about a callback', () => {
 	const load = `const load = useCallback((page?: number) => page, [])`
 	const files = { 'src/shop.ts': inHook(`${load} // ← page\nload(1)`) }
 
@@ -43,7 +42,7 @@ describeNative('stays silent about a callback', () => {
 	])('%s', (_, body) => expectSilencedBy(files, { 'src/shop.ts': inHook(`${load}\n${body}`) }))
 })
 
-describeNative('looks for a nested function by the function around it', () => {
+describe('looks for a nested function by the function around it', () => {
 	const files = {
 		'src/list.ts': `export const useList = () => {\nconst open = (row?: number) => row // ← row\nreturn open(1)\n}\nuseList()`,
 	}

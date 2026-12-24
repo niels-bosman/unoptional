@@ -10,7 +10,7 @@ const filesIn = (folder: string): Files =>
 	Object.fromEntries(
 		readdirSync(folder, { recursive: true, encoding: 'utf8' })
 			.filter(file => /\.(?:tsx?|vue|mjs)$/.test(file) && statSync(join(folder, file)).isFile())
-			.map(file => [file, readFileSync(join(folder, file), 'utf8')]),
+			.map(file => [file.replaceAll('\\', '/'), readFileSync(join(folder, file), 'utf8')]),
 	)
 
 describe.each(readdirSync(root))('%s', name => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { runCli } from './support/cli.ts'
-import { check, config, withFolder, type Files } from './support/workspace.ts'
+import { config, withFolder, type Files } from './support/workspace.ts'
 
 const unnecessary: Files = {
 	'src/main.ts': `const pad = (text: string, size = 2) => text.padEnd(size)\npad('a', 1)\npad('b', 2)\nexport {}`,
@@ -65,7 +65,6 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 
 	test.each<[string, Files, string[], string]>([
 		['an unknown option', clean, ['--nope'], '--nope'],
-		['an unknown compiler', clean, ['--compiler', 'babel'], 'Unknown compiler "babel"'],
 		['a folder without a tsconfig', { 'tsconfig.json': config({}, { files: [] }) }, [], 'No tsconfig.json'],
 		['a tsconfig that does not exist', clean, ['nope.json'], 'nope.json'],
 		[
@@ -116,11 +115,4 @@ test('runs no code of a content mapper without permission', async () => {
 
 test('reads a folder that is named like a source file', async () => {
 	expect((await run({ ...unnecessary, 'src/chart.js/data.json': '{}' })).code).toBe(1)
-})
-
-test('finds the same with both compilers', async () => {
-	const [tsrs, typescript] = await Promise.all([check(unnecessary), check(unnecessary, ['--compiler', 'typescript'])])
-
-	expect(typescript).toEqual(tsrs)
-	expect(tsrs.findings).toHaveLength(1)
 })

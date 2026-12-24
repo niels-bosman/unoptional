@@ -54,18 +54,15 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm ci
-      - run: npm run verify
-        env:
-          JOBS: 3
       - name: Get the native programs (download-artifact v8)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: native-*
           path: native/bin
           merge-multiple: true
-      - run: chmod +x darwin-arm64 darwin-x64 linux-arm64 linux-x64
+      - run: chmod +x darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64.exe
         working-directory: native/bin
-      - run: npm test
+      - run: npm run verify
         env:
           JOBS: 3
       - run: npm publish

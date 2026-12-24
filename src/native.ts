@@ -1,15 +1,15 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { UsageError } from './errors.ts'
 import type { Finding } from './finding.ts'
 import { isRecord, parseJson } from './json.ts'
 import { memoryToUse } from './memory.ts'
+import { PROGRAM, SYSTEM } from './program.ts'
 import type { Settings } from './settings.ts'
 
-const PROGRAM = fileURLToPath(new URL(`../native/bin/${process.platform}-${process.arch}`, import.meta.url))
+const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. In a clone of its repository, run \`npm run build:native\` first.`
 const CRASHED =
-	'The native checker stopped unexpectedly, so the slower one takes over. Please report this at https://github.com/niels-bosman/unoptional/issues'
+	'The checker stopped unexpectedly. Please report this at https://github.com/niels-bosman/unoptional/issues'
 
 const isFindings = (value: unknown): value is Finding[] => Array.isArray(value)
 
@@ -41,20 +41,19 @@ const ask = async (settings: Settings) => {
 	return parseJson(await answer)
 }
 
-export const checkNatively = async (settings: Settings): Promise<Finding[] | null> => {
-	if (settings.compiler !== 'tsrs' || !existsSync(PROGRAM)) {
-		return null
+export const checkOnce = async (settings: Settings): Promise<Finding[]> => {
+	if (!existsSync(PROGRAM)) {
+		throw new UsageError(MISSING)
 	}
-	const answer = await ask(settings).catch(() => null)
+	const answer = await ask(settings)
 
 	if (isRecord(answer) && typeof answer.error === 'string') {
 		throw new UsageError(answer.error)
 	}
 
-	if (isRecord(answer) && isFindings(answer.findings)) {
-		return answer.findings
+	if (!isRecord(answer) || !isFindings(answer.findings)) {
+		throw new UsageError(CRASHED)
 	}
-	console.error(CRASHED)
 
-	return null
+	return answer.findings
 }

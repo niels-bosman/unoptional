@@ -46,8 +46,7 @@ pub struct Workspace {
 
 impl Workspace {
 	pub fn open(folder: &str) -> Workspace {
-		let root = std::fs::canonicalize(folder)
-			.map_or_else(|_| folder.to_owned(), |path| path.to_string_lossy().into_owned());
+		let root = std::fs::canonicalize(folder).map_or_else(|_| folder.to_owned(), |path| with_slashes(&path));
 		let relative = list_files(&root);
 		let chunks: Vec<&[String]> = relative.chunks(1024).collect();
 		let files: Vec<&'static str> = parallel(&chunks, 8, |chunk| {

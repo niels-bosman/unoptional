@@ -1,10 +1,9 @@
-import { test } from 'bun:test'
-import { describeNative } from '../support/native.ts'
-import { expectMarked } from '../support/workspace.ts'
+import { describe, test } from 'bun:test'
+import { expectMarked } from './support/workspace.ts'
 
 const inApp = (source: string) => ({ 'src/app.tsx': `${source}\nexport {}` })
 
-describeNative('does not find yet', () => {
+describe('does not find yet', () => {
 	test.failing.each<[string, string]>([
 		['a method of an object', `const shop = { pad: (size?: number) => size } // ← size\nshop.pad(1)`],
 		['a public method', `class Shop { pad(size?: number) { return size } } // ← size\nnew Shop().pad(1)`],
@@ -38,7 +37,7 @@ describeNative('does not find yet', () => {
 	])('%s', (_, source) => expectMarked(inApp(source)))
 })
 
-describeNative('still reports by mistake', () => {
+describe('still reports by mistake', () => {
 	const BOX = `type Box = { height?: number }\nexport const good: Box = { height: 1 }`
 
 	test.failing.each<[string, string]>([

@@ -31,6 +31,7 @@ jobs:
           TO: ${{ github.event.pull_request.head.sha || github.sha }}
 
   test:
+    needs: native
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -44,6 +45,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-x86_64-unknown-linux-musl
+          path: native/bin
+      - run: chmod +x native/bin/linux-x64
       - run: npm run verify
         env:
           JOBS: 3
@@ -61,15 +67,3 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm run lint:native
-
-  open-source:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run test:open-source
