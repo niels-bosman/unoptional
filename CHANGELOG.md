@@ -1,0 +1,32 @@
+# Changelog
+
+## [0.2.0](https://github.com/niels-bosman/unoptional/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* `--compiler` and the option `compiler` are gone. Systems other than macOS, Linux and Windows are no longer supported.
+
+### Features
+
+* check only with the program in Rust, also on Windows ([#11](https://github.com/niels-bosman/unoptional/issues/11)) ([f99740f](https://github.com/niels-bosman/unoptional/commit/f99740fb84c6530c247f50e102074ada657be715))
+* find more optionals in real codebases, with fewer wrong reports ([#12](https://github.com/niels-bosman/unoptional/issues/12)) ([d14b4fb](https://github.com/niels-bosman/unoptional/commit/d14b4fbe7f08871d0cfb69b31de8ae7df7139be9))
+* find more optionals natively, with fewer wrong reports ([#9](https://github.com/niels-bosman/unoptional/issues/9)) ([e0645d9](https://github.com/niels-bosman/unoptional/commit/e0645d9e21d12a1169c78d1934411209d3e76d9c))
+
+
+### Bug Fixes
+
+* check a repository with a folder that is named like a source file ([e19b52a](https://github.com/niels-bosman/unoptional/commit/e19b52aa58eae2e343d83e8d01ab96b96365572a))
+* check projects that import JSON ([e19b52a](https://github.com/niels-bosman/unoptional/commit/e19b52aa58eae2e343d83e8d01ab96b96365572a))
+* see dynamic imports in a checkout below a hidden folder ([e19b52a](https://github.com/niels-bosman/unoptional/commit/e19b52aa58eae2e343d83e8d01ab96b96365572a))
+* stay silent about what a Vue template in another file may use ([e19b52a](https://github.com/niels-bosman/unoptional/commit/e19b52aa58eae2e343d83e8d01ab96b96365572a))
+* write the command path the way npm expects ([3410fb9](https://github.com/niels-bosman/unoptional/commit/3410fb9030587191519a8aa5e4319a76fea8c5bc))
+
+
+### Performance Improvements
+
+* ask TypeScript only about what can still be reported ([#5](https://github.com/niels-bosman/unoptional/issues/5)) ([e172e38](https://github.com/niels-bosman/unoptional/commit/e172e3846fc33532a85234d4029c20a55258baa4))
+* check only what a change can reach ([#4](https://github.com/niels-bosman/unoptional/issues/4)) ([774708f](https://github.com/niels-bosman/unoptional/commit/774708fa99ee2d6046c71f3bfc8621965003a64e))
+* check only what a change can really affect ([#13](https://github.com/niels-bosman/unoptional/issues/13)) ([535a1cc](https://github.com/niels-bosman/unoptional/commit/535a1ccee93300709536ffc1a5078f0ea9f9777b))
+* check with a native program on macOS and Linux ([#7](https://github.com/niels-bosman/unoptional/issues/7)) ([e19b52a](https://github.com/niels-bosman/unoptional/commit/e19b52aa58eae2e343d83e8d01ab96b96365572a))
+* use less memory and check large monorepos faster ([#8](https://github.com/niels-bosman/unoptional/issues/8)) ([0c0303f](https://github.com/niels-bosman/unoptional/commit/0c0303f595e6cb79441cf90fb9dd335442a3eb0d))
