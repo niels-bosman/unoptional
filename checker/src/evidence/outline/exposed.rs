@@ -2,6 +2,7 @@ use tsrs_ast::Kind;
 
 use super::Import;
 use super::builder::Builder;
+use super::signature::has_typed_fields;
 use crate::evidence::names::{EVERYTHING, Name};
 use crate::facts::Set;
 use crate::syntax::*;
@@ -37,9 +38,9 @@ fn returns_only_fixed_types(node: N) -> bool {
 	is_function(node) || !node.for_each_child(&mut |child| !returns_only_fixed_types(child))
 }
 
-fn hides_its_body(function: N) -> bool {
+pub(super) fn hides_its_body(function: N) -> bool {
 	if is(function, Kind::Constructor) {
-		return false;
+		return function.parent().is_some_and(has_typed_fields);
 	}
 	let annotation = function.function_like_data().and_then(|data| data.type_.get());
 	let Some(body) = function.body().filter(|_| annotation.is_none() && !is(function, Kind::SetAccessor)) else {
@@ -48,17 +49,30 @@ fn hides_its_body(function: N) -> bool {
 	if is(body, Kind::Block) { returns_only_fixed_types(body) } else { has_fixed_type(body) }
 }
 
+fn ignores_signature(name: N) -> bool {
+	let mention = access_of(name).unwrap_or(name);
+	mention.parent().is_some_and(|parent| {
+		is(parent, Kind::TypeReference)
+			|| (is_call_or_new(parent) && callee_of(parent) == mention)
+			|| (parent.name() == Some(mention) && !is(parent, Kind::ShorthandPropertyAssignment))
+	})
+}
+
 impl Builder<'_> {
 	fn expose(&mut self, node: N, names: &mut Set<Name>) {
-		if is_jsx(node) {
+		if is_jsx(node) || is(node, Kind::Decorator) || self.apart.contains(&node) {
 			return;
 		}
 		if let Some(&candidate) = self.candidates.get(&node) {
 			names.insert(Name::Candidate(candidate));
 		}
-		if is(node, Kind::Identifier) {
-			if !is_only_a_name(node) {
-				names.insert(Name::Text(node.text()));
+		if matches!(node.kind(), Kind::Identifier | Kind::PrivateIdentifier) {
+			if !is_only_a_name(node) || self.private_names.contains(node.text()) {
+				names.insert(if ignores_signature(node) {
+					Name::Text(node.text())
+				} else {
+					Name::Signature(node.text())
+				});
 			}
 			return;
 		}

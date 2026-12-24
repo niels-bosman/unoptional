@@ -1,10 +1,10 @@
 use rustc_hash::FxHashMap;
 
-use super::names::{EVERYTHING, Name, WHOLE_FILE};
+use super::names::{EVERYTHING, Name};
 use super::outline::Outline;
 use super::survey::Survey;
 use crate::crew::Crew;
-use crate::facts::{FileId, UNKNOWN_FILE};
+use crate::facts::FileId;
 use crate::lane::{Definition, Lane};
 use crate::syntax::*;
 use crate::workspace::{World, folder_of, is_declaration_file, is_script, resolve};
@@ -47,7 +47,7 @@ impl Crew {
 		targets.filter_map(|target| files.named(target)).collect()
 	}
 
-	fn targets_of(&self, lane: &mut Lane, from: FileId, specifier: N) -> Vec<FileId> {
+	fn targets_of(&self, lane: &mut Lane, from: FileId, specifier: N) -> (Vec<FileId>, Vec<FileId>) {
 		let World { workspace, files, .. } = &self.world;
 		let mut targets: Vec<FileId> = files_among(lane.definitions_at(specifier)).collect();
 		let is_found = targets.iter().any(|&file| {
@@ -55,31 +55,32 @@ impl Crew {
 			!is_declaration_file(name) || workspace.listed.contains(name)
 		});
 		let specifier = specifier.text();
-		if is_found || !self.world.should_resolve(specifier) {
-			return targets;
+		if is_found {
+			return (targets, Vec::new());
+		}
+		let declaring = self.world.files_declaring(specifier);
+		if !self.world.should_resolve(specifier) {
+			return (targets, declaring);
 		}
 		let by_path = specifier.starts_with('.').then(|| self.world.target_by_path(from, specifier)).flatten();
 		if let Some(target) = by_path {
 			targets.push(target);
-			return targets;
+		} else {
+			targets.extend(self.targets_in_any_project(from, specifier));
 		}
-		if self.world.is_ambient_module(specifier) {
-			targets.push(UNKNOWN_FILE);
-		}
-		targets.extend(self.targets_in_any_project(from, specifier));
-		targets
+		(targets, declaring)
 	}
 
 	pub fn imports_of(&self, lane: &mut Lane, survey: &Survey, outline: &Outline) -> Vec<(Name, Name, Vec<FileId>)> {
-		let mut known: FxHashMap<N, Vec<FileId>> = FxHashMap::default();
-		let loads = survey.loads.iter().map(|&specifier| (WHOLE_FILE, EVERYTHING, specifier));
+		let mut known: FxHashMap<N, (Vec<FileId>, Vec<FileId>)> = FxHashMap::default();
+		let loads = survey.loads.iter().map(|&specifier| (Name::Import(specifier.text()), EVERYTHING, specifier));
 		let imports = outline.imports.iter().map(|import| (import.local, import.imported, import.specifier));
 		imports
 			.chain(loads)
-			.map(|(local, imported, specifier)| {
-				let targets =
+			.flat_map(|(local, imported, specifier)| {
+				let (targets, declaring) =
 					known.entry(specifier).or_insert_with(|| self.targets_of(lane, survey.id, specifier)).clone();
-				(local, imported, targets)
+				[(local, imported, targets), (local, EVERYTHING, declaring)]
 			})
 			.filter(|(_, _, targets)| !targets.is_empty())
 			.collect()

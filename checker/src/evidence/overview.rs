@@ -1,5 +1,5 @@
 use rustc_hash::FxHashMap;
-use tsrs_ast::SourceFile;
+use tsrs_ast::{NodeFlags, SourceFile};
 use tsrs_core::P;
 
 use super::index::Index;
@@ -13,6 +13,7 @@ use crate::crew::Crew;
 use crate::facts::{FileId, Set};
 use crate::lane::MICROS_BEFORE_NAMES;
 use crate::threads::{parallel, threads};
+use crate::workspace::Files;
 
 struct Described {
 	survey: Survey,
@@ -77,10 +78,54 @@ fn globals_by_member(crew: &Crew, described: &[Vec<Described>], declarations: &[
 		.collect()
 }
 
+fn open_namespaces(files: &Files, described: &mut [&mut Described]) {
+	let mut closed: FxHashMap<&'static str, bool> = FxHashMap::default();
+	for (&name, names) in described.iter().flat_map(|described| &described.outline.namespaces) {
+		let is_first = !closed.contains_key(name);
+		closed.insert(name, is_first && name != "JSX" && !names.contains("JSX"));
+	}
+	closed.retain(|_, is_closed| *is_closed);
+	let own: Set<FileId> = described.iter().map(|described| described.survey.id).collect();
+	let outside: Vec<FileId> = files.loaded_ids().filter(|file| !own.contains(file)).collect();
+	for name in closed.keys().copied().collect::<Vec<_>>() {
+		if parallel(&outside, threads(), |&file| files.text(file).contains(name)).contains(&true) {
+			closed.remove(name);
+		}
+	}
+	for described in described {
+		described.outline.open_up(|name| !closed.contains_key(name));
+	}
+}
+
+fn can_hide_errors(survey: &Survey) -> bool {
+	let file = survey.file.get();
+	!file.comment_directives.get().is_empty()
+		|| file.span_map().is_some()
+		|| file.as_node().flags().intersects(NodeFlags::JavaScriptFile)
+}
+
+fn open_private_members(described: &mut [&mut Described]) {
+	let private: Set<&'static str> =
+		described.iter().flat_map(|described| described.outline.private.iter().map(|(_, member)| *member)).collect();
+	let mut open: Set<&'static str> = Set::default();
+	for Described { survey, .. } in described.iter().map(|described| &**described) {
+		open.extend(survey.texts.iter().filter(|text| private.contains(*text)));
+		if can_hide_errors(survey) {
+			open.extend(survey.names.keys().filter(|name| private.contains(*name)));
+		}
+	}
+	for described in described {
+		described.outline.open_private(|name| open.contains(name));
+	}
+}
+
 pub fn overview(crew: &Crew) -> (Vec<Vec<Survey>>, Overview) {
 	let claimed: Vec<_> = crew.members.iter().map(|member| member.claimed.clone()).collect();
-	let described = describe_all(crew, &claimed, false);
-	let declarations = describe_all(crew, &unclaimed_declarations(crew), true);
+	let mut described = describe_all(crew, &claimed, false);
+	let mut declarations = describe_all(crew, &unclaimed_declarations(crew), true);
+	let mut all: Vec<_> = described.iter_mut().chain(&mut declarations).flatten().collect();
+	open_namespaces(crew.world.files, &mut all);
+	open_private_members(&mut all);
 	let globals = globals_by_member(crew, &described, &declarations);
 	let items: Vec<Vec<(&Described, bool)>> = described
 		.iter()
@@ -103,13 +148,14 @@ pub fn overview(crew: &Crew) -> (Vec<Vec<Survey>>, Overview) {
 					names: outline.names.iter().copied().collect(),
 					dependents: outline.dependents(&globals.names),
 					globals: outline.globals.clone(),
+					exported: outline.exported.clone(),
 					used_globals: globals.used_in(survey),
 				},
 			));
 			if !is_declaration {
 				record_modules(&crew.world, lane, survey, &mut found.ledger);
 				found.index.add(survey, crew.world.files, &mut found.ledger);
-				found.index.typed_values.extend(&outline.globals);
+				found.index.typed_values.extend(outline.globals.iter().chain(outline.namespaces.values().flatten()));
 				found.index.links.extend(links_in(lane, survey));
 			}
 		},

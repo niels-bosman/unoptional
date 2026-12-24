@@ -58,6 +58,9 @@ impl Files {
 	pub fn ids(&self) -> impl Iterator<Item = FileId> {
 		(0..self.names.len()).map(|at| FileId(at as u32))
 	}
+	pub fn loaded_ids(&self) -> impl Iterator<Item = FileId> {
+		self.source_of.keys().copied()
+	}
 	pub fn is_test(&self, id: FileId) -> bool {
 		self.tests[id.index()]
 	}

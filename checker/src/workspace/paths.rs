@@ -18,6 +18,10 @@ pub fn is_declaration_file(file: &str) -> bool {
 	[".d.ts", ".d.cts", ".d.mts"].iter().any(|ending| file.ends_with(ending))
 }
 
+pub fn is_outside(file: &str) -> bool {
+	file.contains("/node_modules/") || file.starts_with("bundled:")
+}
+
 fn without_extension(path: &str) -> &str {
 	match path.rsplit_once('.') {
 		Some((stem, _)) if is_source(path) => stem,
@@ -84,4 +88,8 @@ pub fn resolve(folder: &str, path: &str) -> String {
 pub fn read(file: &str) -> Option<String> {
 	let text = String::from_utf8_lossy(&std::fs::read(file).ok()?).into_owned();
 	Some(text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text))
+}
+
+pub fn is_file(path: &str) -> bool {
+	std::fs::metadata(path).is_ok_and(|found| found.is_file())
 }
