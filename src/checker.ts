@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { UsageError } from './errors.ts'
 import { isRecord, parseJson } from './json.ts'
@@ -49,22 +50,22 @@ const memoryToUse = () => {
 const isFindings = (value: unknown): value is Finding[] => Array.isArray(value)
 
 const ask = async (settings: Settings) => {
-	const { promise: answer, resolve } = Promise.withResolvers<string>()
-	const child = spawn(PROGRAM, { stdio: 'pipe' })
+	const { promise: answer, resolve: finish } = Promise.withResolvers<string>()
+	const child = spawn(PROGRAM, { cwd: dirname(PROGRAM), stdio: 'pipe' })
 	let output = ''
 
 	const giveUp = () => {
-		resolve('')
+		finish('')
 	}
 
 	child.on('error', giveUp).on('close', giveUp)
 	child.stderr.pipe(process.stderr)
-	child.stdin.on('error', giveUp).write(`${JSON.stringify({ ...settings, memory: memoryToUse() })}\n`)
+	child.stdin.on('error', giveUp).write(`${JSON.stringify({ ...settings, root: resolve(settings.root), memory: memoryToUse() })}\n`)
 	child.stdout.setEncoding('utf8').on('data', (part: string) => {
 		output += part
 
 		if (part.endsWith('\n')) {
-			resolve(output)
+			finish(output)
 		}
 	})
 	await answer
@@ -80,7 +81,7 @@ export const check = async (settings: Settings): Promise<Finding[]> => {
 	if (!existsSync(PROGRAM)) {
 		throw new UsageError(MISSING)
 	}
-	const answer = await ask(settings)
+	const answer = await ask(settings).catch(() => null)
 
 	if (isRecord(answer) && typeof answer.error === 'string') {
 		throw new UsageError(answer.error)
