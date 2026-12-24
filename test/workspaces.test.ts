@@ -24,7 +24,7 @@ describe('counts every use in a monorepo', () => {
 	test('reports what every package supplies', () => expectMarked(monorepo))
 
 	test('reports what a package supplies that git does not track yet', () =>
-		withFolder(monorepo, async root => {
+		withFolder({ ...monorepo, '.gitignore': 'node_modules' }, async root => {
 			for (const args of [
 				['init', '--quiet'],
 				['add', 'package.json', 'tsconfig.json', 'packages/boxes'],
