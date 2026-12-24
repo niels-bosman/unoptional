@@ -68,12 +68,12 @@ A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 
 | Codebase | Time   | Memory |
 | -------- | ------ | ------ |
-| Cal.com  | 1.18 s | 2.9 GB |
-| Sentry   | 1.87 s | 4.0 GB |
-| Supabase | 2.60 s | 5.1 GB |
-| Twenty   | 3.01 s | 5.1 GB |
-| VS Code  | 3.25 s | 5.5 GB |
-| n8n      | 3.47 s | 7.8 GB |
+| Cal.com  | 1.21 s | 2.9 GB |
+| Sentry   | 2.69 s | 4.6 GB |
+| n8n      | 3.57 s | 8.0 GB |
+| Twenty   | 3.66 s | 5.3 GB |
+| Supabase | 3.87 s | 5.6 GB |
+| VS Code  | 5.33 s | 7.3 GB |
 
 - The checker is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
 - All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.

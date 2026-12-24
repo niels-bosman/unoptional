@@ -54,7 +54,7 @@ It runs on macOS, Linux and Windows, and needs Node 22.18 or newer. Any TypeScri
 - **Few false alarms.** It stays silent when it cannot see every caller, and tests changes with TypeScript first.
 - **React and Vue props**, functions, constructors, interfaces and type aliases.
 - **Monorepos.** It follows calls between packages.
-- **Fast.** It checks on all your cores, in Rust, with [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler. VS Code takes 3 seconds.
+- **Fast.** It checks on all your cores, in Rust, with [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler. VS Code takes 5 seconds.
 - **Made for people and agents.** Each line says where, what to change and why.
 
 ## Existing projects
