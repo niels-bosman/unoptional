@@ -43,6 +43,14 @@ describe('stays silent about a type that unchecked data fills', () => {
 			`declare const bus: { on: (use: (item: any) => void) => void }\nconst show = (item: Box) => item.height\nbus.on(show)`,
 		],
 		[
+			'a function with a generic that only its callback names',
+			`declare const on: <T>(name: string, use: (item: T) => void) => void\non('box', (item: Box) => item.height)`,
+		],
+		[
+			'a function with a generic that only its callback names, given a function by name',
+			`declare const on: <T>(use: (item: T) => void) => Promise<void>\nconst show = (item: Box) => item.height\nvoid on(show)`,
+		],
+		[
 			'a function that returns any, given to one that uses it',
 			`const parse = (text: string) => JSON.parse(text)\nconst show = (read: (text: string) => Box) => read('').height\nshow(parse)`,
 		],
@@ -167,6 +175,14 @@ describe('still reports a type', () => {
 			`export class Shop { private boxes: Map<string, Box> = new Map(); add() { this.boxes.set('a', good) } }`,
 		],
 		['when an empty map starts a variable', `const boxes: Map<string, Box> = new Map()\nboxes.set('a', good)`],
+		[
+			'when a list next to the callback has the same generic',
+			`declare const each: <T>(items: T[], use: (item: T) => void) => void\neach([good], (item: Box) => item.height)`,
+		],
+		[
+			'when the result takes what the callback takes',
+			`declare const later: <T>(use: (item: T) => void) => (item: T) => void\nconst show = later((item: Box) => item.height)\nshow(good)`,
+		],
 		['when an empty set starts a variable', `const boxes: Set<Box> = new Set()\nboxes.add(good)`],
 		[
 			'when a generic only holds it',

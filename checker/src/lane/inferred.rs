@@ -21,7 +21,29 @@ pub(super) fn invents_its_result(declaration: N) -> bool {
 	})
 }
 
+fn invents_what_it_passes(declaration: N, at: usize) -> bool {
+	let names = declaration.function_like_data().and_then(|function| function.type_parameters.get());
+	let parameters = declaration.parameters();
+	let callback = parameters.get(at).and_then(|parameter| parameter.type_node());
+	let callback = callback.filter(|&callback| is(callback, Kind::FunctionType));
+	let Some((names, callback)) = names.zip(callback) else { return false };
+	let is_among = |parameters: &[N], name: &str| parameters.iter().any(|&parameter| mentions(parameter, name));
+	names.nodes().iter().map(|&parameter| name_of(parameter)).any(|name| {
+		is_among(callback.parameters(), name)
+			&& !is_among(&parameters[..at], name)
+			&& !is_among(&parameters[at + 1..], name)
+			&& declaration.type_node().is_some_and(|result| !mentions(result, name))
+	})
+}
+
 impl Lane {
+	pub(super) fn is_given_something_invented(&mut self, node: N) -> bool {
+		let Some(call) = node.parent().filter(|&call| is_call(call)) else { return false };
+		let Some(at) = call.arguments().iter().position(|&argument| argument == node) else { return false };
+		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
+		declaration.is_some_and(|declaration| invents_what_it_passes(declaration, at))
+	}
+
 	pub fn types_invented_by(&mut self, call: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
 		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let declaration = self.checker.get_resolved_signature_exported(call).declaration();

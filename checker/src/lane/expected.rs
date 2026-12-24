@@ -17,6 +17,9 @@ impl Lane {
 	}
 
 	pub fn is_called_unchecked(&mut self, node: N) -> Option<bool> {
+		if self.is_given_something_invented(node) {
+			return Some(true);
+		}
 		let expected = self.expected_at(node)?;
 		if expected.flags().intersects(TypeFlags::TypeParameter) {
 			return Some(false);
