@@ -11,7 +11,7 @@ use crate::threads::parallel;
 
 pub use files::Files;
 use listing::read_manifest;
-pub use listing::{Listing, configs_among};
+pub use listing::{Listing, configs_among, tests_among};
 pub use paths::*;
 
 pub struct World {

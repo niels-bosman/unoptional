@@ -56,6 +56,15 @@ export const withFolder = async <Result>(files: Files, use: (root: string) => Pr
 	}
 }
 
+export const track = (root: string, files: string[]) => {
+	for (const args of [
+		['init', '--quiet'],
+		['add', ...files],
+	]) {
+		expect(Bun.spawnSync(['git', ...args], { cwd: root }).success).toBe(true)
+	}
+}
+
 export const check = (files: Files, options: string[] = []) =>
 	withFolder(files, async root => {
 		const findings = await findingsIn(root, options)

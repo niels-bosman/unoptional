@@ -38,18 +38,7 @@ describe('does not find yet', () => {
 })
 
 describe('still reports by mistake', () => {
-	const BOX = `type Box = { height?: number }\nexport const good: Box = { height: 1 }`
-
 	test.failing.each<[string, string]>([
-		['a field deleted through a looser type', `${BOX}\nconst loose: Partial<Box> = good\ndelete loose.height`],
-		[
-			'a field deleted by a function with a looser type',
-			`${BOX}\nconst wipe = (box: { height?: number }) => { delete box.height }\nwipe(good)`,
-		],
-		[
-			'a field that destructured any fills',
-			`${BOX}\ndeclare const loose: any\nexport const run = () => { let box: Box; ({ box } = loose); return box }`,
-		],
 		[
 			'a prop that cloneElement takes away',
 			`import { cloneElement, type ReactElement } from 'react'\nconst Chip = ({ label }: { label?: string }) => <i>{label}</i>\nconst Wrap = ({ children }: { children: ReactElement<any> }) => cloneElement(children, { label: undefined })\nexport const App = () => <Wrap><Chip label="a" /></Wrap>`,

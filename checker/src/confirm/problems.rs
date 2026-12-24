@@ -19,7 +19,7 @@ pub struct Problem {
 	pub names: Vec<String>,
 }
 
-pub type Identity = (u32, i32);
+pub type Identity = (u32, i32, String);
 
 fn is_name(c: char) -> bool {
 	c.is_ascii_alphanumeric() || c == '_' || c == '$'
@@ -61,12 +61,20 @@ fn names_of(error: P<Diagnostic>) -> Vec<String> {
 	names
 }
 
+fn message_of(error: P<Diagnostic>) -> String {
+	let mut message = error.localize().to_string();
+	for part in diagnostic_message_chain(error) {
+		message += &message_of(part);
+	}
+	message
+}
+
 pub fn is_too_deep(error: P<Diagnostic>) -> bool {
 	error.code() == TYPE_IS_TOO_DEEP
 }
 
 pub fn identity_of(error: P<Diagnostic>) -> Identity {
-	(offset(diagnostic_loc(error).pos()), error.code())
+	(offset(diagnostic_loc(error).pos()), error.code(), message_of(error))
 }
 
 pub fn problem_of(error: P<Diagnostic>, id_of: impl Fn(&str) -> Option<FileId>) -> Problem {

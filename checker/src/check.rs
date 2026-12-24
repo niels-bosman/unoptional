@@ -7,7 +7,7 @@ use crate::fix::apply_fixes;
 use crate::loading::Loader;
 use crate::protocol::Settings;
 use crate::threads::both;
-use crate::workspace::{Listing, Workspace, World, configs_among, resolve};
+use crate::workspace::{Listing, Workspace, World, configs_among, resolve, tests_among};
 
 fn given_configs(root: &str, given: &[String]) -> Result<Vec<String>, String> {
 	let configs: Vec<String> = given.iter().map(|config| resolve(root, config)).collect();
@@ -24,17 +24,21 @@ fn open_crew(settings: &Settings) -> Result<Crew, String> {
 	let root = listing.root.clone();
 	let given = given_configs(&root, &settings.configs)?;
 	let tracked = if given.is_empty() { configs_among(listing.tracked()) } else { given };
-	let load = |configs: &[String]| {
+	let tests = tests_among(&root, listing.tracked());
+	let load = |configs: &[String], tests: &[String]| {
 		let loader = Loader::new(&root, settings.runs_external_code);
-		loader.load(&loader.list(configs))
+		loader.load(&loader.list(configs, tests))
 	};
 	let look_around = || {
 		let files = listing.finish();
-		(configs_among(&files), Workspace::new(root.clone(), files))
+		let configs = if settings.configs.is_empty() { configs_among(&files) } else { tracked.clone() };
+		(configs, tests_among(&root, &files), Workspace::new(root.clone(), files))
 	};
-	let ((all, workspace), mut projects) = both(look_around, || load(&tracked));
-	if settings.configs.is_empty() && all != tracked {
-		projects = load(&all);
+	let ((configs, all_tests, workspace), mut projects) = both(look_around, || load(&tracked, &tests));
+	let listed = projects.iter().flatten().flat_map(|project| &project.listed);
+	let known: Set<&String> = listed.chain(&tests).collect();
+	if configs != tracked || !all_tests.iter().all(|test| known.contains(test)) {
+		projects = load(&configs, &all_tests);
 	}
 	let projects = projects?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());

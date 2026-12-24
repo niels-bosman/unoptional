@@ -14,6 +14,10 @@ pub fn is_java_script(file: &str) -> bool {
 	extension_in(file, &["js", "jsx", "cjs", "cjsx", "mjs", "mjsx"])
 }
 
+pub(super) fn is_type_script(file: &str) -> bool {
+	is_script(file) && !is_java_script(file) && !is_declaration_file(file)
+}
+
 pub fn is_declaration_file(file: &str) -> bool {
 	[".d.ts", ".d.cts", ".d.mts"].iter().any(|ending| file.ends_with(ending))
 }
@@ -35,7 +39,7 @@ pub(super) fn module_of(file: &str) -> &str {
 }
 
 pub(super) fn is_source(file: &str) -> bool {
-	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "mdx"])) && !is_declaration_file(file)
+	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "mdx", "md"])) && !is_declaration_file(file)
 }
 
 const TEST_FOLDERS: [&str; 9] =
@@ -43,6 +47,14 @@ const TEST_FOLDERS: [&str; 9] =
 
 const TEST_PARTS: [&str; 11] =
 	["test", "spec", "test-d", "stories", "story", "cy", "e2e", "mock", "mocks", "fixture", "fixtures"];
+
+pub(super) fn is_sample(path: &str) -> bool {
+	folder_of(path).split('/').any(|folder| matches!(folder, "__fixtures__" | "fixtures"))
+}
+
+pub fn is_story(file: &str) -> bool {
+	base_name(file).split('.').any(|part| matches!(part, "stories" | "story"))
+}
 
 pub(super) fn is_test_path(path: &str) -> bool {
 	let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));

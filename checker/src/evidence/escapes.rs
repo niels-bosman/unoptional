@@ -36,10 +36,6 @@ fn is_returned_outside(place: N) -> bool {
 	})
 }
 
-pub fn is_hidden(member: N) -> bool {
-	has_modifier(member, Kind::PrivateKeyword) || member.name().is_some_and(|name| is(name, Kind::PrivateIdentifier))
-}
-
 pub fn is_handed_out(node: N) -> bool {
 	let Some(parent) = node.parent() else { return false };
 	match parent.kind() {
@@ -51,7 +47,9 @@ pub fn is_handed_out(node: N) -> bool {
 		Kind::ClassExpression => !is(node, Kind::Constructor) && !is_hidden(node) && is_handed_out(parent),
 		Kind::ReturnStatement => is_returned_outside(parent),
 		Kind::ArrowFunction => parent.body() == Some(node) && is_handed_out(parent),
+		Kind::CallExpression | Kind::NewExpression => parent.arguments().contains(&node) && is_handed_out(parent),
 		Kind::ParenthesizedExpression
+		| Kind::ArrayLiteralExpression
 		| Kind::ConditionalExpression
 		| Kind::AsExpression
 		| Kind::SatisfiesExpression

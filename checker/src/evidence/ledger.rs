@@ -1,4 +1,7 @@
+use rustc_hash::FxHashMap;
+
 use crate::facts::{Key, Relation, Set, merge};
+use crate::lane::Definition;
 
 #[derive(Default)]
 pub struct Ledger {
@@ -9,6 +12,8 @@ pub struct Ledger {
 	pub mentions_by_type: Relation<Key, Key>,
 	pub names_by_exported_type: Relation<Key, &'static str>,
 	pub reexports_by_file: Relation<Key, Key>,
+	pub fed_by_source: Relation<Key, Key>,
+	pub sources: FxHashMap<Key, Definition>,
 	pub omitted_candidates: Set<Key>,
 	pub exported_receivers: Set<Key>,
 	pub passed_around_receivers: Set<Key>,
@@ -19,6 +24,8 @@ pub struct Ledger {
 	pub accessed_names: Set<&'static str>,
 	pub names_used_outside: Set<&'static str>,
 	pub names_near_unresolved_imports: Set<&'static str>,
+	pub members_named_aside: Set<&'static str>,
+	pub unset_names: Set<&'static str>,
 }
 
 impl Ledger {
@@ -34,6 +41,8 @@ impl Ledger {
 		merge(&mut self.mentions_by_type, other.mentions_by_type);
 		merge(&mut self.names_by_exported_type, other.names_by_exported_type);
 		merge(&mut self.reexports_by_file, other.reexports_by_file);
+		merge(&mut self.fed_by_source, other.fed_by_source);
+		self.sources.extend(other.sources);
 		self.omitted_candidates.extend(other.omitted_candidates);
 		self.exported_receivers.extend(other.exported_receivers);
 		self.passed_around_receivers.extend(other.passed_around_receivers);
@@ -44,5 +53,7 @@ impl Ledger {
 		self.accessed_names.extend(other.accessed_names);
 		self.names_used_outside.extend(other.names_used_outside);
 		self.names_near_unresolved_imports.extend(other.names_near_unresolved_imports);
+		self.members_named_aside.extend(other.members_named_aside);
+		self.unset_names.extend(other.unset_names);
 	}
 }

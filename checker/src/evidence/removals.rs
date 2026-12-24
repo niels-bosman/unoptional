@@ -1,0 +1,154 @@
+use tsrs_ast::Kind;
+
+use super::index::Index;
+use super::ledger::Ledger;
+use super::reach::Parts;
+use super::supplies::spread_in;
+use super::survey::Survey;
+use crate::facts::Set;
+use crate::lane::{Lane, Proof, arrives_unnamed};
+use crate::syntax::*;
+
+fn is_assignment(node: N) -> bool {
+	if !is(node, Kind::BinaryExpression) {
+		return false;
+	}
+	let binary = node.as_binary_expression();
+	is(binary.operator_token, Kind::EqualsToken) && holder_and_name(binary.left).is_some_and(|(_, name)| name.is_some())
+}
+
+pub fn is_change(node: N) -> bool {
+	is(node, Kind::DeleteExpression)
+		|| is_assignment(node)
+		|| (is_call(node)
+			&& is_property_access(callee_of(node))
+			&& matches!(callee_name(callee_of(node)), "assign" | "deleteProperty"))
+}
+
+pub fn is_claim(node: N) -> bool {
+	let fills_in = |call: N| matches!(call.arguments(), [only] if is(*only, Kind::ObjectLiteralExpression));
+	is(node, Kind::AsExpression) || (is_call(node) && fills_in(node))
+}
+
+fn written_name(key: N) -> Option<&'static str> {
+	matches!(key.kind(), Kind::StringLiteral | Kind::NoSubstitutionTemplateLiteral).then(|| key.text())
+}
+
+fn holder_and_name(target: N) -> Option<(N, Option<&'static str>)> {
+	let access = layers_of(target).last()?;
+	let name = match access.kind() {
+		Kind::PropertyAccessExpression => Some(name_of(access)),
+		Kind::ElementAccessExpression => written_name(access.as_element_access_expression().argument_expression),
+		_ => return None,
+	};
+	Some((callee_of(access), name))
+}
+
+pub fn unset_at(node: N) -> Option<&'static str> {
+	let is_undefined = |value: N| is(value, Kind::Identifier) && value.text() == "undefined";
+	match node.kind() {
+		Kind::PropertyAssignment => node.initializer().filter(|&value| is_undefined(value)).map(|_| name_of(node)),
+		Kind::JsxAttribute => {
+			let written = node.as_jsx_attribute().initializer.filter(|&written| is(written, Kind::JsxExpression))?;
+			written.expression().filter(|&value| is_undefined(value)).map(|_| name_of(node))
+		}
+		Kind::DeleteExpression => holder_and_name(node.expression()?)?.1,
+		Kind::BinaryExpression if is_assignment(node) => {
+			let binary = node.as_binary_expression();
+			is_undefined(binary.right.get()).then(|| holder_and_name(binary.left)?.1).flatten()
+		}
+		_ => None,
+	}
+}
+
+fn removed_at(lane: &mut Lane, change: N) -> Option<(N, Option<&'static str>)> {
+	match change.kind() {
+		Kind::DeleteExpression => holder_and_name(change.expression()?),
+		Kind::BinaryExpression => {
+			let binary = change.as_binary_expression();
+			lane.is_possibly_absent(binary.right.get(), Proof::OfTypes).then(|| holder_and_name(binary.left)).flatten()
+		}
+		_ => {
+			let (&holder, rest) = change.arguments().split_first()?;
+			Some((holder, rest.first().and_then(|&key| written_name(key))))
+		}
+	}
+}
+
+fn record_merged(lane: &mut Lane, parts: &[N], index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
+	for &holder in parts {
+		for (name, definitions) in lane.properties_at(holder, names) {
+			let may_take_away = |&part: &N| lane.may_hold(part, name) && !lane.surely_holds(part, name);
+			if parts.iter().skip(1).any(may_take_away) {
+				let keys = definitions.iter().map(|definition| definition.key);
+				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+			}
+		}
+	}
+}
+
+fn record_missing(lane: &mut Lane, cast: N, index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
+	let value = if is_call(cast) { cast.arguments().first().copied() } else { layers_of(cast).last() };
+	let Some(value) = value.filter(|_| !is_call(cast) || lane.is_invented(cast)) else { return };
+	for (name, definitions) in lane.properties_at(cast, names) {
+		if !lane.surely_holds(value, name) {
+			let keys = definitions.iter().map(|definition| definition.key);
+			ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+		}
+	}
+}
+
+fn record_unnamed(lane: &mut Lane, literal: N, index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
+	let properties = literal.properties();
+	for (at, &property) in properties.iter().enumerate().filter(|&(_, &property)| arrives_unnamed(property)) {
+		if !lane.may_unset(property) {
+			continue;
+		}
+		let mut held = lane.expected_properties(literal, names);
+		for holder in properties[..at].iter().filter_map(|&before| spread_in(before)) {
+			held.extend(lane.properties_at(holder, names));
+		}
+		for (name, definitions) in held {
+			let is_set_later = properties[at + 1..].iter().any(|&later| name_of(later) == name);
+			if !is_set_later && lane.may_be_named(property, name) {
+				let keys = definitions.iter().map(|definition| definition.key);
+				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+			}
+		}
+	}
+}
+
+pub fn record_removals(
+	lane: &mut Lane,
+	survey: &Survey,
+	index: &Index,
+	names: &Set<&'static str>,
+	parts: &Parts,
+	ledger: &mut Ledger,
+) {
+	let is_read = |literal: &&N| is(**literal, Kind::ObjectLiteralExpression) && parts.has(**literal, survey);
+	for &literal in survey.literals.iter().filter(is_read) {
+		record_unnamed(lane, literal, index, names, ledger);
+	}
+	for &change in survey.changes.iter().filter(|&&change| parts.has(change, survey)) {
+		if is_call(change) && callee_name(callee_of(change)) == "assign" {
+			let merged = change.arguments();
+			record_merged(lane, merged, index, names, ledger);
+			for &value in merged.iter().skip(1) {
+				ledger.distrusted_types.extend(lane.types_merged_unchecked(merged[0], value));
+			}
+			continue;
+		}
+		if !is_change(change) {
+			record_missing(lane, change, index, names, ledger);
+			continue;
+		}
+		let Some((holder, removed)) = removed_at(lane, change) else { continue };
+		for (name, definitions) in lane.properties_at(holder, names) {
+			if removed.is_none_or(|removed| removed == name) {
+				let keys = definitions.iter().map(|definition| definition.key);
+				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+			}
+		}
+	}
+}

@@ -1,0 +1,157 @@
+use tsrs_ast::Kind;
+use tsrs_checker::{LiteralValue, Signature, TypeFlags};
+use tsrs_core::P;
+
+use super::{Lane, Proof, T, parts_of};
+use crate::facts::{Key, Set};
+use crate::syntax::*;
+
+const FILLS: [&str; 6] = ["add", "fill", "push", "set", "splice", "unshift"];
+
+fn computed_key(property: N) -> Option<N> {
+	let key = Some(property).filter(|&property| is(property, Kind::PropertyAssignment)).and_then(|one| one.name());
+	key.filter(|&key| is(key, Kind::ComputedPropertyName)).and_then(|key| key.expression())
+}
+
+pub fn arrives_unnamed(property: N) -> bool {
+	is(property, Kind::SpreadAssignment) || computed_key(property).is_some()
+}
+
+fn changes(node: N, name: &str) -> bool {
+	let is_part = |target: N| {
+		let access = layers_of(target).last().unwrap_or(target);
+		matches!(access.kind(), Kind::PropertyAccessExpression | Kind::ElementAccessExpression)
+			&& text_of(Some(callee_of(access))) == name
+	};
+	match node.kind() {
+		Kind::DeleteExpression => node.expression().is_some_and(is_part),
+		Kind::BinaryExpression => {
+			let binary = node.as_binary_expression();
+			is(binary.operator_token, Kind::EqualsToken) && is_part(binary.left)
+		}
+		Kind::CallExpression => {
+			let callee = callee_of(node);
+			(FILLS.contains(&callee_name(callee)) && is_part(callee))
+				|| (callee_name(callee) == "assign"
+					&& node.arguments().first().is_some_and(|&target| text_of(Some(target)) == name))
+		}
+		_ => false,
+	}
+}
+
+impl Lane {
+	fn values_of_any_name(&mut self, t: T) -> Vec<T> {
+		let parts = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
+		let infos = parts.into_iter().flat_map(|part| self.checker.get_index_infos_of_type_exported(part));
+		infos.map(|info| info.value_type()).collect()
+	}
+
+	pub(super) fn may_unset_by_name(&mut self, holder: T) -> bool {
+		self.values_of_any_name(holder).into_iter().any(|value| !self.is_present(value))
+	}
+
+	pub fn may_unset(&mut self, property: N) -> bool {
+		if computed_key(property).is_some() {
+			return property.initializer().is_some_and(|value| self.is_possibly_absent(value, Proof::OfTypes));
+		}
+		let spread = property.expression().map(|spread| self.type_at(spread));
+		spread.is_some_and(|spread| self.may_unset_by_name(spread))
+	}
+
+	pub fn may_be_named(&mut self, property: N, name: &str) -> bool {
+		let Some(key) = computed_key(property) else { return true };
+		let t = self.type_at(key);
+		let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
+		let parts = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
+		parts.into_iter().any(|part| {
+			!part.is_string_literal()
+				|| matches!(part.as_literal_type().value(), Some(LiteralValue::String(text)) if text == name)
+		})
+	}
+
+	pub fn types_forgotten(&mut self, value: N, wanted: &Set<Key>) -> Vec<Key> {
+		let literal = if is(value, Kind::Identifier) { self.step_back(value) } else { Some(value) };
+		let is_mixed = |literal: &N| {
+			is(*literal, Kind::ObjectLiteralExpression)
+				&& literal.properties().iter().any(|&property| arrives_unnamed(property))
+		};
+		let Some(literal) = literal.filter(is_mixed) else { return Vec::new() };
+		let own = self.type_at(literal);
+		if !self.values_of_any_name(own).is_empty() {
+			return Vec::new();
+		}
+		let Some(expected) = self.expected_among(value, wanted) else { return Vec::new() };
+		let kept = self.values_of_any_name(expected);
+		let is_checked = literal.properties().iter().filter(|&&property| arrives_unnamed(property)).all(|&property| {
+			let given = if computed_key(property).is_some() { property.initializer() } else { property.expression() };
+			let given =
+				given.filter(|&given| !is(given, Kind::ObjectLiteralExpression)).map(|given| self.type_at(given));
+			let given = match given {
+				Some(given) if computed_key(property).is_none() => self.values_of_any_name(given),
+				given => given.into_iter().collect(),
+			};
+			given.iter().all(|given| kept.contains(given))
+		});
+		if is_checked {
+			Vec::new()
+		} else {
+			kept.into_iter().flat_map(|t| self.workspace_types_in(t)).copied().collect()
+		}
+	}
+
+	pub(super) fn forgets_its_values(&mut self, actual: T, expected: T) -> bool {
+		actual.flags().intersects(TypeFlags::Object)
+			&& self.checker.get_properties_of_type(actual).is_empty()
+			&& self.call_signatures(actual).is_empty()
+			&& self.values_of_any_name(actual).is_empty()
+			&& !self.values_of_any_name(expected).is_empty()
+	}
+
+	fn types_beyond(&mut self, own: T, allowed: T) -> Vec<Key> {
+		let allowed = self.workspace_types_in(allowed);
+		self.workspace_types_in(own).iter().copied().filter(|key| !allowed.contains(key)).collect()
+	}
+
+	pub(super) fn types_loosened(&mut self, actual: &[P<Signature>], callers: &[P<Signature>]) -> Vec<Key> {
+		let is_method = |caller: &&P<Signature>| {
+			let declaration = caller.declaration();
+			declaration.is_some_and(|node| matches!(node.kind(), Kind::MethodSignature | Kind::MethodDeclaration))
+		};
+		let mut found = Vec::new();
+		for &caller in callers.iter().filter(is_method) {
+			for &signature in actual {
+				for at in 0..signature.parameters().len().min(caller.parameters().len()) {
+					let own = self.checker.get_type_at_position_exported(signature, at);
+					let given = self.checker.get_type_at_position_exported(caller, at);
+					if own != given {
+						found.extend(self.types_beyond(own, given));
+					}
+				}
+			}
+		}
+		found
+	}
+
+	pub fn types_changed_by_callee(&mut self, value: N) -> Vec<Key> {
+		let Some(call) = value.parent().filter(|&call| is_call(call)) else { return Vec::new() };
+		let Some(at) = call.arguments().iter().position(|&argument| argument == value) else { return Vec::new() };
+		let signature = self.checker.get_resolved_signature_exported(call);
+		let function = signature.declaration().filter(|function| function.body().is_some());
+		let Some((function, parameter)) =
+			function.and_then(|function| Some((function, *function.parameters().get(at)?)))
+		else {
+			return Vec::new();
+		};
+		let (actual, declared) = (self.type_at(value), self.type_at(parameter));
+		let taken = if declared.flags().intersects(TypeFlags::TypeParameter) {
+			self.checker.get_base_constraint_of_type(declared).unwrap_or(declared)
+		} else {
+			self.checker.get_type_at_position_exported(signature, at)
+		};
+		let name = name_of(parameter);
+		if actual == taken || name.is_empty() || !contains(function, &|node| changes(node, name)) {
+			return Vec::new();
+		}
+		self.types_beyond(actual, taken)
+	}
+}

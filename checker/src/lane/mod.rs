@@ -1,7 +1,14 @@
+mod apart;
 mod contents;
+mod copies;
+mod doubt;
 mod expected;
+mod exposure;
 mod inferred;
+mod loopholes;
+mod looseness;
 mod members;
+mod origins;
 mod presence;
 
 use std::mem::ManuallyDrop;
@@ -15,6 +22,8 @@ use tsrs_core::arena::{Region, RegionScope, ScratchScope, enter_thread_arena};
 use crate::facts::Key;
 use crate::syntax::*;
 use crate::workspace::{Files, is_outside};
+pub use doubt::Proof;
+pub use looseness::arrives_unnamed;
 
 const SEARCH_DEPTH: usize = 4;
 pub const MICROS_BEFORE_NAMES: u64 = 5_000;
@@ -45,6 +54,7 @@ pub struct Lane {
 	files: &'static Files,
 	definitions: FxHashMap<P<Symbol>, &'static [Definition]>,
 	present: FxHashMap<T, bool>,
+	doubted: FxHashMap<(N, Proof), bool>,
 	unchecked: Vec<FxHashMap<T, bool>>,
 	workspace_types: FxHashMap<T, &'static [Key]>,
 	types_at: FxHashMap<N, T>,
@@ -84,6 +94,7 @@ impl Lane {
 			files,
 			definitions: FxHashMap::default(),
 			present: FxHashMap::default(),
+			doubted: FxHashMap::default(),
 			unchecked: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			workspace_types: FxHashMap::default(),
 			types_at: FxHashMap::default(),

@@ -4,18 +4,22 @@
 
 An optional is reported only when all of this holds:
 
-1. Production code supplies it in at least one place. Tests do not count.
-2. No place leaves it out or passes something that can be `undefined`. Here, tests do count. Every project is read in strict mode, so `list[0]` can be `undefined` even if your own settings say otherwise.
+1. Production code supplies it in at least one place. Tests do not count, and neither does code that only changes an object it got, as in `{ ...box, height: 2 }`.
+2. No place leaves it out or passes something that can be `undefined`. Here, tests do count, also tests that no tsconfig covers. So do stories, and code samples in Markdown and in comments. Every project is read in strict mode, so `list[0]` can be `undefined` even if your own settings say otherwise.
 3. No caller can be hidden. See below.
-4. TypeScript accepts all reported optionals as required, tried in memory. A default without a written type cannot be tried that way, and is judged by the first three.
+4. TypeScript accepts all reported optionals as required, tried in memory.
+
+Removing a `?` never changes what your code does, but removing a default can. So for a default, the type of a value is not enough: unoptional follows the value back through your own functions, to see where it comes from. A default also stays when only a test needs it, because the test passes an incomplete stand-in.
 
 ## What it does not report
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
 
-- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, or code under `@ts-ignore`, and every type inside it.
+- **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, also when it only reaches your callback, or code under `@ts-ignore`, and every type inside it. One untyped part is enough, such as a function in an object that returns `any`. The types of a TanStack query or mutation do count, because its own function is checked against them.
+- **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, that a form of React Hook Form holds, or that has a spare without it, as in `box ?? { width: 1 }`. The code then knows something that the type does not say.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
-- **Other people's code:** exports of a package without `"private": true`, what those exports return or pass on, and names used in files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
+- **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.
+- **Other people's code:** exports of a package without `"private": true`, or with it but also with `files` or `publishConfig`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
 - **Overloads and function types.**
 
@@ -23,6 +27,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
 - Values that contradict their type can fool it, for example from a wrong `.d.ts` file.
+- It does not see that a value is taken away by React's `cloneElement`.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 
 ## What `--fix` leaves to you
@@ -63,12 +68,12 @@ A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
 
 | Codebase | Time   | Memory |
 | -------- | ------ | ------ |
-| Cal.com  | 1.18 s | 2.9 GB |
-| Sentry   | 1.87 s | 4.0 GB |
-| Supabase | 2.60 s | 5.1 GB |
-| Twenty   | 3.01 s | 5.1 GB |
-| VS Code  | 3.25 s | 5.5 GB |
-| n8n      | 3.47 s | 7.8 GB |
+| Cal.com  | 1.21 s | 2.9 GB |
+| Sentry   | 2.69 s | 4.6 GB |
+| n8n      | 3.57 s | 8.0 GB |
+| Twenty   | 3.66 s | 5.3 GB |
+| Supabase | 3.87 s | 5.6 GB |
+| VS Code  | 5.33 s | 7.3 GB |
 
 - The checker is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
 - All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.

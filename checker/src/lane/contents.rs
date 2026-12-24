@@ -10,19 +10,19 @@ fn symbols_of(t: T) -> impl Iterator<Item = P<Symbol>> {
 	t.alias().and_then(|alias| alias.symbol()).into_iter().chain(t.symbol())
 }
 
-fn is_component_name(name: &str) -> bool {
+fn is_markup_name(name: &str) -> bool {
 	let is_word = |text: &str| text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-	matches!(name, "ComponentPublicInstance" | "FunctionComponent")
+	matches!(name, "ComponentPublicInstance" | "FunctionComponent" | "ReactNode")
 		|| name.strip_prefix("Define").and_then(|rest| rest.strip_suffix("Component")).is_some_and(is_word)
 		|| name.strip_suffix("ExoticComponent").is_some_and(|rest| !rest.is_empty() && is_word(rest))
 }
 
-fn is_component(t: T) -> bool {
-	symbols_of(t).any(|symbol| is_component_name(symbol.name()))
+fn is_markup(t: T) -> bool {
+	symbols_of(t).any(|symbol| is_markup_name(symbol.name()))
 }
 
 impl Lane {
-	fn arguments_of(&mut self, t: T) -> Vec<T> {
+	pub(super) fn arguments_of(&mut self, t: T) -> Vec<T> {
 		let is_reference =
 			t.flags().intersects(TypeFlags::Object) && t.object_flags().intersects(ObjectFlags::Reference);
 		let mut arguments = if is_reference { self.checker.get_type_arguments(t).to_vec() } else { Vec::new() };
@@ -54,7 +54,7 @@ impl Lane {
 		if let Some(&known) = self.unchecked[depth].get(&t) {
 			return known;
 		}
-		let answer = !is_component(t)
+		let answer = !is_markup(t)
 			&& (parts_of(t).iter().any(|&part| self.hides_any(part, depth - 1))
 				|| self.arguments_of(t).into_iter().any(|part| self.hides_any(part, depth - 1))
 				|| self.property_types_of(t).into_iter().any(|part| self.hides_any(part, depth - 1)));

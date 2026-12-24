@@ -1,5 +1,5 @@
 import { describe, test } from 'bun:test'
-import { expectMarked, expectSilencedBy } from './support/workspace.ts'
+import { expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
 
 const BOX = `type Box = { width: number; height?: number }`
 const box = (code: string, mark: string) => ({
@@ -41,6 +41,38 @@ describe('stays silent about a type that unchecked data fills', () => {
 		[
 			'a function that takes any as a callback',
 			`declare const bus: { on: (use: (item: any) => void) => void }\nconst show = (item: Box) => item.height\nbus.on(show)`,
+		],
+		[
+			'a function with a generic that only its callback names',
+			`declare const on: <T>(name: string, use: (item: T) => void) => void\non('box', (item: Box) => item.height)`,
+		],
+		[
+			'a function with a generic that only its callback names, given a function by name',
+			`declare const on: <T>(use: (item: T) => void) => Promise<void>\nconst show = (item: Box) => item.height\nvoid on(show)`,
+		],
+		[
+			'a function that returns any, given to one that uses it',
+			`const parse = (text: string) => JSON.parse(text)\nconst show = (read: (text: string) => Box) => read('').height\nshow(parse)`,
+		],
+		[
+			'a function that returns a promise of any',
+			`const get = async (url: string) => (await fetch(url)).json()\nexport const api: { get: (url: string) => Promise<Box> } = { get }`,
+		],
+		[
+			'a method that returns any for an interface',
+			`interface Api { get(text: string): Box }\nclass Parser implements Api { get(text: string) { return JSON.parse(text) } }\nexport const api: Api = new Parser()`,
+		],
+		[
+			'destructured any',
+			`declare const loose: any\nexport const run = () => { let item: Box; ({ item } = loose); return item }`,
+		],
+		[
+			'a loop over any',
+			`declare const loose: any\nexport const run = () => { let item: Box; for (item of loose) return item }`,
+		],
+		[
+			'Object.assign of any',
+			`export class Shop { box = good; load(text: string) { Object.assign(this, JSON.parse(text)) } }`,
 		],
 		[
 			'an assertion function',
@@ -116,14 +148,41 @@ describe('follows typeof to the type behind a value', () => {
 		}))
 })
 
+describe('trusts the types of a query that brings its own function', () => {
+	const LOAD = `const load = async () => good`
+	const query = (options: string, load: string, mark = '') => ({
+		'src/box.ts': `declare const useQuery: <T = unknown>(options: { queryKey: string[]; queryFn?: () => Promise<T> }) => T\n${BOX}${mark}\nconst good: Box = { width: 1, height: 1 }\n${load}\nexport const useBox = () => useQuery<Box>({ queryKey: ['box'], ${options} })`,
+	})
+	const checked = query('queryFn: load', LOAD, ' // ← height')
+
+	test('and reports a field in it', () => expectMarked(checked))
+
+	test.each<[string, Files]>([
+		['without a function', query('', LOAD)],
+		['with a function that returns any', query('queryFn: load', `const load = async () => (await fetch('/')).json()`)],
+	])('but stays silent %s', (_, files) => expectSilencedBy(checked, files))
+})
+
 describe('still reports a type', () => {
 	test.each<[string, string]>([
+		[
+			'when a method that returns something else gives any',
+			`interface Api { get(text: string): unknown; box: Box }\nclass Parser implements Api { box = good; get(text: string) { return JSON.parse(text) } }\nexport const api: Api = new Parser()`,
+		],
 		['when only its keys are asserted', `export const pick = (key: string) => good[key as keyof Box]`],
 		[
 			'when an empty map starts a property',
 			`export class Shop { private boxes: Map<string, Box> = new Map(); add() { this.boxes.set('a', good) } }`,
 		],
 		['when an empty map starts a variable', `const boxes: Map<string, Box> = new Map()\nboxes.set('a', good)`],
+		[
+			'when a list next to the callback has the same generic',
+			`declare const each: <T>(items: T[], use: (item: T) => void) => void\neach([good], (item: Box) => item.height)`,
+		],
+		[
+			'when the result takes what the callback takes',
+			`declare const later: <T>(use: (item: T) => void) => (item: T) => void\nconst show = later((item: Box) => item.height)\nshow(good)`,
+		],
 		['when an empty set starts a variable', `const boxes: Set<Box> = new Set()\nboxes.add(good)`],
 		[
 			'when a generic only holds it',
@@ -147,4 +206,20 @@ describe('still reports a type', () => {
 			'src/box.ts': `${imports}\n${BOX} // ← height\nexport const good: Box = { width: 1, height: 1 }\n${rest}`,
 		})
 	})
+})
+
+describe('stays silent about a type of values that go to code that does not check them', () => {
+	const send = (value: string, mark: string) => ({
+		'src/send.ts': `type Args = { id?: string }${mark}\ndeclare const send: (...given: unknown[]) => void\nexport const args: Args = { id: 'a' }\nsend(${value})`,
+	})
+
+	test('through satisfies', () => expectSilencedBy(send('args', ' // ← id'), send(`{ id: 'a' } satisfies Args`, '')))
+})
+
+test('stays silent about the constructor of a class that makes itself again', () => {
+	const retry = (base: string, mark: string) => ({
+		'src/retry.ts': `declare class Task<T> { constructor(run: (done: (value: T) => void) => void) }\nexport class Retry<T> extends ${base}<T> {\nconstructor(run: (done: (value: T) => void) => void, readonly times = 3) { super(done => run(done)) }${mark}\n}\nnew Retry<number>(done => done(1), 5)`,
+	})
+
+	return expectSilencedBy(retry('Task', ' // ← times'), retry('Promise', ''))
 })

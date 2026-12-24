@@ -1,9 +1,10 @@
+use tsrs_ast::SymbolFlags;
 use tsrs_checker::{Signature, TypeFlags};
 use tsrs_core::P;
 
 use super::{Definition, Lane, T, parts_of};
 use crate::facts::{Key, Set};
-use crate::syntax::N;
+use crate::syntax::{N, layers_of};
 
 impl Lane {
 	pub(super) fn signatures_in(&mut self, t: T, found: &mut Vec<P<Signature>>) {
@@ -16,14 +17,21 @@ impl Lane {
 	}
 
 	pub fn is_called_unchecked(&mut self, node: N) -> Option<bool> {
+		if self.is_given_something_invented(node) {
+			return Some(true);
+		}
 		let expected = self.expected_at(node)?;
 		if expected.flags().intersects(TypeFlags::TypeParameter) {
 			return Some(false);
 		}
 		let mut signatures = Vec::new();
 		self.signatures_in(expected, &mut signatures);
+		let own = self.type_at(node);
+		let mut taken = Vec::new();
+		self.signatures_in(own, &mut taken);
 		Some(
 			signatures.is_empty()
+				|| !self.types_loosened(&taken, &signatures).is_empty()
 				|| signatures.into_iter().any(|signature| {
 					(0..signature.parameters().len()).any(|at| {
 						let t = self.checker.get_type_at_position_exported(signature, at);
@@ -33,7 +41,7 @@ impl Lane {
 		)
 	}
 
-	fn without_null_or_promise(&mut self, t: T) -> T {
+	pub(super) fn without_null_or_promise(&mut self, t: T) -> T {
 		let value = if t.is_union() { self.checker.get_non_nullable_type(t) } else { t };
 		let mut parts =
 			parts_of(value).iter().filter(|part| part.symbol().is_none_or(|symbol| symbol.name() != "PromiseLike"));
@@ -53,6 +61,21 @@ impl Lane {
 		found.collect()
 	}
 
+	pub fn properties_at(
+		&mut self,
+		holder: N,
+		names: &Set<&'static str>,
+	) -> Vec<(&'static str, &'static [Definition])> {
+		let mut found = Vec::new();
+		for layer in layers_of(holder) {
+			let t = self.type_at(layer);
+			let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
+			let members = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
+			found.extend(members.into_iter().flat_map(|member| self.properties_among(member, names)));
+		}
+		found
+	}
+
 	pub fn expected_properties(
 		&mut self,
 		literal: N,
@@ -65,6 +88,15 @@ impl Lane {
 		}
 		let members = self.members_that_fit(literal, t, names);
 		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()
+	}
+
+	pub fn is_required_at(&mut self, literal: N, name: &'static str) -> bool {
+		let Some(expected) = self.expected_at(literal) else { return false };
+		let t = self.without_null_or_promise(expected);
+		self.members_that_fit(literal, t, &Set::from_iter([name])).into_iter().any(|member| {
+			let property = self.checker.get_property_of_type(member, name);
+			property.is_some_and(|property| !property.flags().intersects(SymbolFlags::Optional))
+		})
 	}
 
 	pub(super) fn expected_among(&mut self, value: N, wanted: &Set<Key>) -> Option<T> {
@@ -83,6 +115,7 @@ impl Lane {
 		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let actual = self.type_at(value);
 		let is_same = value == target && actual == expected;
-		if is_same || !self.is_unchecked(actual) { &[] } else { self.workspace_types_in(expected) }
+		let is_lost = !is_same && (self.is_unchecked(actual) || self.forgets_its_values(actual, expected));
+		if is_lost { self.workspace_types_in(expected) } else { &[] }
 	}
 }

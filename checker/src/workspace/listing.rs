@@ -3,13 +3,15 @@ use std::thread::JoinHandle;
 
 use tsrs_core::json::{Value, unmarshal};
 
-use super::{base_name, is_file, read, with_slashes};
+use super::{base_name, is_file, is_sample, is_test_path, is_type_script, read, with_slashes};
+
+const YARN_ITSELF: &str = ".yarn";
 
 fn walk_folder(folder: &str, found: &mut Vec<String>) {
 	for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
 		let name = entry.file_name().to_string_lossy().into_owned();
 		let path = format!("{folder}/{name}");
-		if name == "node_modules" || name == ".git" {
+		if name == "node_modules" || name == ".git" || name == YARN_ITSELF {
 			continue;
 		}
 		if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
@@ -29,7 +31,8 @@ fn known_to_git(root: &str, which: &str) -> Option<Vec<String>> {
 		.output();
 	let output = listed.ok().filter(|output| output.status.success())?;
 	let files = String::from_utf8_lossy(&output.stdout);
-	Some(files.split('\0').filter(|file| !file.is_empty()).map(|file| format!("{root}/{file}")).collect())
+	let is_own = |file: &&str| !file.is_empty() && !file.split('/').any(|folder| folder == YARN_ITSELF);
+	Some(files.split('\0').filter(is_own).map(|file| format!("{root}/{file}")).collect())
 }
 
 pub fn configs_among(files: &[String]) -> Vec<String> {
@@ -37,6 +40,14 @@ pub fn configs_among(files: &[String]) -> Vec<String> {
 	let mut configs: Vec<String> = files.iter().filter(is_config).cloned().collect();
 	configs.sort_by(|a, b| b.split('/').count().cmp(&a.split('/').count()).then_with(|| a.cmp(b)));
 	configs
+}
+
+pub fn tests_among(root: &str, files: &[String]) -> Vec<String> {
+	let is_checked_test = |file: &&String| {
+		let path = file.strip_prefix(root).unwrap_or(file);
+		is_type_script(file) && is_test_path(path) && !is_sample(path) && is_file(file)
+	};
+	files.iter().filter(is_checked_test).cloned().collect()
 }
 
 pub struct Listing {
@@ -76,5 +87,7 @@ pub(super) fn read_manifest(file: &str) -> (Option<String>, bool) {
 		_ => None,
 	};
 	let is_extension = matches!(fields.get("engines"), Some(Value::Object(engines)) if engines.get("vscode").is_some());
-	(name, is_extension || matches!(fields.get("private"), Some(Value::Bool(true))))
+	let is_marked_private = matches!(fields.get("private"), Some(Value::Bool(true)));
+	let can_be_published = ["files", "publishConfig"].into_iter().any(|field| fields.get(field).is_some());
+	(name, is_extension || (is_marked_private && !can_be_published))
 }

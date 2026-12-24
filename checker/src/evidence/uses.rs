@@ -43,6 +43,13 @@ fn is_only_compared(list: N) -> bool {
 	})
 }
 
+fn wrapper_around(node: N) -> Option<N> {
+	if is_first_argument(node, |callee| matches!(callee, "memo" | "forwardRef")) {
+		return node.parent();
+	}
+	ancestors(node).skip(1).take(4).find(|&around| styled_base(around) == Some(node))
+}
+
 fn is_exported_wrapper(call: N) -> bool {
 	call.parent().is_some_and(|around| match around.kind() {
 		Kind::CallExpression => is_exported_wrapper(around),
@@ -65,10 +72,11 @@ fn use_of_expression(name: N) -> Use {
 	if is_property_access(parent) && parent.expression() == Some(node) {
 		return if matches!(callee_name(parent), "apply" | "bind" | "call") { value_use(node) } else { Use::Mention };
 	}
-	if is_first_argument(node, |callee| matches!(callee, "memo" | "forwardRef")) {
-		return if is_exported_wrapper(parent) { Use::ExportedWrapper } else { Use::Mention };
+	match wrapper_around(node) {
+		Some(wrapper) if is_exported_wrapper(wrapper) => Use::ExportedWrapper,
+		Some(wrapper) if variable_holding(outermost_layer(wrapper)).is_some() => Use::Mention,
+		_ => value_use(node),
 	}
-	value_use(node)
 }
 
 fn is_only_named(name: N, parent: N) -> bool {

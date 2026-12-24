@@ -16,12 +16,11 @@ impl Lane {
 			return members;
 		}
 		let actual = self.type_at(literal);
-		let fitting: Vec<T> = members
-			.iter()
-			.copied()
-			.filter(|&member| self.checker.is_type_assignable_to_exported(actual, member))
-			.collect();
-		let is_mistyped = !self.checker.is_type_assignable_to_exported(actual, expected);
-		if fitting.is_empty() && is_mistyped { members } else { fitting }
+		let fits = |&member: &T| self.checker.is_type_assignable_to_exported(actual, member);
+		let (fitting, others): (Vec<T>, Vec<T>) = parts_of(expected).iter().copied().partition(fits);
+		if others.len() == parts_of(expected).len() {
+			return members;
+		}
+		fitting.into_iter().filter(|member| members.contains(member)).collect()
 	}
 }

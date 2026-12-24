@@ -1,5 +1,7 @@
 mod calls;
 mod candidates;
+mod containers;
+mod doubts;
 mod dynamic_imports;
 mod escapes;
 mod flows;
@@ -16,6 +18,7 @@ mod overview;
 mod places;
 mod reach;
 mod receivers;
+mod removals;
 mod scene;
 mod stages;
 mod supplies;
@@ -23,6 +26,7 @@ mod survey;
 mod targets;
 mod templates;
 mod trust;
+mod unread_lines;
 mod uses;
 
 use rustc_hash::FxHashMap;
@@ -30,7 +34,7 @@ use rustc_hash::FxHashMap;
 use crate::crew::Crew;
 use crate::facts::{FileId, Key, Set};
 
-pub use candidates::{Candidate, Edit, Rewrite, Role};
+pub use candidates::{Candidate, Edit, Rewrite, Role, STAND_INS};
 pub use judge::Judgement;
 use judge::Known;
 use overview::{Overview, overview};
@@ -73,6 +77,7 @@ pub fn investigate(crew: &Crew, schemas: bool) -> Verdict {
 	case.link();
 	case.screen();
 	case.trust();
+	case.doubt();
 	let judgements = case.judge(Known::Everything);
 	let surveys = case.surveys.into_iter().flatten().map(|survey| (survey.id, survey)).collect();
 	Verdict { judgements, surveys, reach: case.reach }

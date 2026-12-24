@@ -36,6 +36,18 @@ describe('reports a prop that every parent passes', () => {
 			`import { forwardRef } from 'react'\ntype Props = { label?: string } // ← label\nconst Chip = forwardRef<HTMLElement, Props>(({ label }, ref) => <i ref={ref}>{label}</i>)\nexport const App = () => <Chip label="a" />`,
 		],
 		[
+			'a memo component behind a cast',
+			`import { memo } from 'react'\ntype Props = { label?: string } // ← label\nconst Base = ({ label }: Props) => <i>{label}</i>\nconst Chip = memo(Base) as typeof Base\nexport const App = () => <Chip label="a" />`,
+		],
+		[
+			'a component next to children of any kind',
+			`import type { FC, ReactNode } from 'react'\ntype Props = { label?: string; children: ReactNode } // ← label\nconst Chip = ({ label, children }: Props) => <i title={label}>{children}</i>\nconst show = (Tag: FC<Props>) => <Tag label="a">b</Tag>\nexport const App = () => <>{show(props => <Chip {...props} />)}<Chip label="a">b</Chip></>`,
+		],
+		[
+			'a component behind ComponentType',
+			`import type { ComponentType } from 'react'\ntype Props = { label?: string } // ← label\nconst chips: Record<string, ComponentType<Props>> = {}\nexport const App = () => { const Chip = chips.a!; return <Chip label="a" /> }`,
+		],
+		[
 			'a spread that has the prop',
 			`const Chip = ({ label }: { label?: string }) => <i>{label}</i> // ← label\nconst shared = { label: 'a' }\nexport const App = () => <Chip {...shared} />`,
 		],
@@ -82,6 +94,10 @@ describe('stays silent about a prop', () => {
 		[
 			'of a memo component stored in an object',
 			more(`import { memo } from 'react'\nconst Fast = memo(Chip)\nexport const pages = { chip: Fast }`),
+		],
+		[
+			'of a memo component that is made where it is stored',
+			more(`import { memo } from 'react'\nexport const pages = { chip: memo(Chip) }`),
 		],
 		[
 			'of a component that loads lazily',

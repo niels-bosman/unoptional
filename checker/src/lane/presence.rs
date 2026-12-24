@@ -1,6 +1,7 @@
-use tsrs_ast::SymbolFlags;
+use tsrs_ast::{Kind, SymbolFlags};
 use tsrs_checker::TypeFlags;
 
+use super::loopholes::is_of_a_form;
 use super::{Lane, T, is_any};
 use crate::syntax::*;
 
@@ -26,7 +27,7 @@ impl Lane {
 		true
 	}
 
-	fn is_present(&mut self, t: T) -> bool {
+	pub(super) fn is_present(&mut self, t: T) -> bool {
 		if let Some(&known) = self.present.get(&t) {
 			return known;
 		}
@@ -36,22 +37,29 @@ impl Lane {
 		answer
 	}
 
-	pub fn is_possibly_absent(&mut self, value: N) -> bool {
-		layers_of(value).any(|layer| {
-			let t = self.type_at(layer);
-			!self.is_present(t)
-		})
+	pub(super) fn is_present_at(&mut self, value: N) -> bool {
+		let t = self.type_at(value);
+		self.is_present(t)
+	}
+
+	pub fn is_needless_spare(&mut self, spare: N, choice: N) -> bool {
+		let choice = choice.as_binary_expression();
+		matches!(choice.operator_token.kind(), Kind::QuestionQuestionToken | Kind::BarBarToken)
+			&& choice.right.get() == spare
+			&& self.is_present_at(choice.left)
 	}
 
 	pub fn may_hold(&mut self, holder: N, name: &str) -> bool {
 		let t = self.type_at(holder);
-		is_any(t) || self.checker.get_properties_of_type(t).iter().any(|property| property.name() == name)
+		is_any(t)
+			|| self.checker.get_properties_of_type(t).iter().any(|property| property.name() == name)
+			|| self.may_unset_by_name(t)
 	}
 
 	pub fn surely_holds(&mut self, holder: N, name: &str) -> bool {
 		let t = self.type_at(holder);
 		let Some(property) = self.checker.get_property_of_type(t, name) else { return false };
-		if property.flags().intersects(SymbolFlags::Optional) {
+		if property.flags().intersects(SymbolFlags::Optional) || is_of_a_form(property) {
 			return false;
 		}
 		let t = self.checker.get_type_of_symbol(property);

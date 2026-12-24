@@ -4,6 +4,7 @@ mod host;
 mod mappers;
 mod merge;
 mod origins;
+mod strays;
 
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -23,11 +24,12 @@ use configs::{references_of, visit};
 use host::{Shared, Texts, create_program, overlay, parse_config};
 use mappers::{Mappers, open_mappers};
 use merge::merge_programs;
+use strays::adopt_stray_tests;
 
 pub struct Planned {
 	config: String,
 	files: Vec<String>,
-	is_merged: bool,
+	is_gathered: bool,
 }
 
 pub struct Project {
@@ -60,7 +62,7 @@ fn strict_version_of(config: &str) -> String {
 }
 
 fn strict_text(listed: &Planned) -> String {
-	let files = if listed.is_merged {
+	let files = if listed.is_gathered {
 		let names: Vec<String> = listed.files.iter().map(|file| marshal_string(file)).collect();
 		format!(r#","include":[],"files":[{}]"#, names.join(","))
 	} else {
@@ -68,7 +70,7 @@ fn strict_text(listed: &Planned) -> String {
 	};
 	let base = marshal_string(&format!("./{}", base_name(&listed.config)));
 	format!(
-		r#"{{"extends":{base},"compilerOptions":{{"strict":true,"noUncheckedIndexedAccess":true,"noEmit":true,"composite":false,"incremental":false,"declaration":false,"skipLibCheck":true}}{files}}}"#
+		r#"{{"extends":{base},"compilerOptions":{{"strict":true,"strictNullChecks":true,"noUncheckedIndexedAccess":true,"noEmit":true,"composite":false,"incremental":false,"declaration":false,"skipLibCheck":true}}{files}}}"#
 	)
 }
 
@@ -83,7 +85,7 @@ impl Loader {
 		parse_config(config, &self.fs, &self.root, &self.shared, self.runs_external_code)
 	}
 
-	pub fn list(&self, configs: &[String]) -> Vec<Planned> {
+	pub fn list(&self, configs: &[String], tests: &[String]) -> Vec<Planned> {
 		let mut known: FxHashMap<String, Option<P<ParsedCommandLine>>> = FxHashMap::default();
 		let mut unknown: Vec<String> = configs.to_vec();
 		while !unknown.is_empty() {
@@ -97,6 +99,7 @@ impl Loader {
 		for config in configs {
 			visit(config, &known, &mut seen, &mut ordered);
 		}
+		adopt_stray_tests(tests, &mut ordered);
 		merge_programs(ordered)
 	}
 

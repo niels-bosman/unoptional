@@ -54,6 +54,12 @@ describe('matches an object with the right member of a union', () => {
 			),
 			inApp(`${UNION}\nexport const rows: Row[] = [{ kind: 'text', size: 1 }, { kind: 'text' }, { kind: 'line' }]`),
 		))
+
+	test('and stays silent when an object that lacks it can be either', () => {
+		const rows = `${UNION.replace('string', 'number')} // ← size, size\nexport const rows: Row[] = [{ kind: 'text', size: 1 }, { kind: 'line', size: 1 }]`
+		const make = `export const make = (kind: 'text' | 'line'): Row => ({ kind })`
+		return expectSilencedBy(inApp(rows), inApp(`${rows}\n${make}`))
+	})
 })
 
 describe('reports a method that every object has', () => {
@@ -131,7 +137,58 @@ describe('reads the value of an object', () => {
 		['a getter may leave undefined', `export const box: Box = { get height(): number | undefined { return } }`],
 		['a later spread may take away', `export const make = (part: Partial<Box>): Box => ({ height: 1, ...part })`],
 		['a function deletes', `export const drop = (box: Box) => { delete box.height }`],
+		['a looser type deletes', `const loose: Partial<Box> = good\ndelete loose.height`],
+		['a cast deletes', `for (const key of Object.keys(good)) delete (good as any)[key]`],
+		['Reflect deletes', `Reflect.deleteProperty(good, 'height')`],
+		['a looser type overwrites', `const loose: Partial<Box> = good\nloose.height = undefined`],
+		['an asserted value overwrites', `export const grow = (height?: number) => { good.height = height! }`],
+		['Object.assign overwrites', `Object.assign(good, { height: undefined })`],
+		[
+			'Object.assign may overwrite',
+			`export const grow = (part: { height?: number; wide?: boolean }) => Object.assign(good, part)`,
+		],
 	])('and stays silent about what %s', (_, code) =>
 		expectSilencedBy(inApp(`${BOX} // ← height\n${good}`), inApp(`${BOX}\n${good}\n${code}`)),
 	)
+
+	test.each<[string, string]>([
+		['Object.assign adds something else', `export const mark = (name: string) => Object.assign(good, { name })`],
+		['Object.assign writes a new value', `export const grow = (height: number) => Object.assign(good, { height })`],
+		[
+			'a whole box is deleted',
+			`const boxes: Record<string, Box> = { good }\nexport const drop = (key: string) => { delete boxes[key] }`,
+		],
+	])('and still reports it when %s', (_, code) => expectMarked(inApp(`${BOX} // ← height\n${good}\n${code}`)))
+})
+
+describe('stays silent about a mark that says the value must stay away', () => {
+	const card = (never: string) =>
+		`type Props = { href: string; onClick?: ${never} } | { href?: never; onClick: () => void }\nconst Card = (props: Props) => <a href={props.href} onClick={props.onClick} />`
+
+	test.each(['undefined', 'never'])('?: %s', never =>
+		expectSilencedBy(
+			inApp(
+				`${card('() => void').replace('\n', ' // ← onClick\n')}\nexport const App = () => <><Card href="a" onClick={() => {}} /><Card onClick={() => {}} /></>`,
+			),
+			inApp(`${card(never)}\nexport const App = () => <><Card href="a" /><Card onClick={() => {}} /></>`),
+		),
+	)
+
+	test('and about the props of any element that is passed in', () =>
+		expectSilencedBy(
+			inApp(
+				`type Props = { style?: object } // ← style\nconst Box = ({ style }: Props) => <i style={style} />\nexport const App = () => <Box style={{}} />`,
+			),
+			inApp(
+				`import { cloneElement, type ReactElement } from 'react'\nconst Box = ({ children }: { children: ReactElement<{ style?: object }> }) => cloneElement(children, { style: {} })\nexport const App = () => <Box><i /></Box>`,
+			),
+		))
+})
+
+describe('does not count a default as a caller', () => {
+	const load = (call: string, mark: string) =>
+		inApp(`type Options = { on?: boolean }${mark}\nconst load = ({ on }: Options = { on: true }) => on\n${call}`)
+
+	test('that only the function itself supplies', () =>
+		expectSilencedBy(load('load({ on: true })\nload()', ' // ← on'), load('load()', '')))
 })

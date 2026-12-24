@@ -87,6 +87,7 @@ impl Judge<'_> {
 				known.is_traceable
 					&& !self.ledger.passed_around_receivers.contains(receiver)
 					&& !self.is_reachable(known)
+					&& !(known.is_member && self.ledger.members_named_aside.contains(known.name))
 			}),
 			Role::Property { owners } => !owners.iter().any(|owner| distrusted.contains(owner)),
 			Role::Schema => schemas && !self.is_published(candidate.key),

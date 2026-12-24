@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { findingsIn, namesOf, runCli } from './support/cli.ts'
-import { check, config, expectMarked, expectSilencedBy, markedIn, withFolder, type Files } from './support/workspace.ts'
+import {
+	check,
+	config,
+	expectMarked,
+	expectSilencedBy,
+	markedIn,
+	track,
+	withFolder,
+	type Files,
+} from './support/workspace.ts'
 
 const library = {
 	'packages/boxes/package.json': `{ "name": "@shop/boxes", "private": true }`,
@@ -25,12 +34,7 @@ describe('counts every use in a monorepo', () => {
 
 	test('reports what a package supplies that git does not track yet', () =>
 		withFolder({ ...monorepo, '.gitignore': 'node_modules' }, async root => {
-			for (const args of [
-				['init', '--quiet'],
-				['add', 'package.json', 'tsconfig.json', 'packages/boxes'],
-			]) {
-				expect(Bun.spawnSync(['git', ...args], { cwd: root }).success).toBe(true)
-			}
+			track(root, ['package.json', 'tsconfig.json', 'packages/boxes'])
 
 			expect(namesOf(await findingsIn(root))).toEqual(markedIn(monorepo))
 		}))
@@ -78,12 +82,32 @@ describe('counts every use in a monorepo', () => {
 			'tools/build.ts': `const run = (task: string, times = 2) => task.repeat(times) // ← times\nrun('a', 1)\nexport {}`,
 		}))
 
-	test('reads loosely configured projects strictly', () =>
+	test.each([{ strict: false }, { strictNullChecks: false }])('reads a project with %j strictly', options =>
 		expectMarked({
-			'tsconfig.json': config({ strict: false }),
+			'tsconfig.json': config(options),
 			'src/main.ts': `const pick = (id?: string) => id\nconst list: string[] = []\nconst find = (): string | undefined => undefined\npick(find())\npick(list[0])\nexport {}`,
-		}))
+		}),
+	)
 })
+
+test('a copy of Yarn that uses the same name does not count', () =>
+	expectMarked({
+		'src/pick.ts': `export class Shop {\nprivate pick(id?: string) { return id } // ← id\nopen() { return this.pick('a') }\n}`,
+		'.yarn/releases/yarn.cjs': 'exports.run = shop => shop.pick()',
+	}))
+
+test('a loosely configured project is still read strictly', () =>
+	expectMarked({
+		'tsconfig.json': JSON.stringify({
+			compilerOptions: { strict: false, module: 'esnext', moduleResolution: 'bundler', types: [], noEmit: true },
+		}),
+		'src/main.ts': [
+			`const pick = (id?: string) => id`,
+			`export const run = (id?: string) => pick(id)`,
+			`const pad = (size?: number) => size // ← size`,
+			`pad(1)`,
+		].join('\n'),
+	}))
 
 test('reads a project that imports JSON', () =>
 	expectMarked({

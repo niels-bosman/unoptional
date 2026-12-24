@@ -92,12 +92,12 @@ pub(super) fn merge_programs(configs: Vec<Parsed>) -> Vec<Planned> {
 			let (first, _) = &alike[0];
 			let config = first.config.clone();
 			if alike.len() == 1 {
-				return Planned { config, files: first.files.clone(), is_merged: false };
+				return Planned { config, files: first.files.clone(), is_gathered: first.has_strays };
 			}
 			let mut known = Set::default();
 			let own = alike.iter().flat_map(|(_, own)| own.iter().cloned());
 			let files = own.chain(globals_of(first)).filter(|file| known.insert(file.clone())).collect();
-			Planned { config, files, is_merged: true }
+			Planned { config, files, is_gathered: true }
 		})
 		.collect()
 }

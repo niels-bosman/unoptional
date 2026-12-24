@@ -17,9 +17,16 @@ describe('stays silent when a module is reached as a whole', () => {
 					'export const load = (name: string) => import(`./${name}`)\nexport const names = ["open"]\nexport type Box = {}',
 			},
 		],
+		...['./page', './${name}.js', '../${name}.ts', '@/${name}', '#src/${name}', '../${name}/${name}/${name}age'].map(
+			(path): [string, Files] => [
+				`through a dynamic import of the template ${path}`,
+				{ 'src/more.ts': `export const load = (name: string) => [name, import(\`${path}\`)]` },
+			],
+		),
 		...[
 			'./pag*.ts',
 			'./@(page|other).ts',
+			'../@(src|lib)/page.ts',
 			'./!(main).ts',
 			'./+([a-p]).ts',
 			'./p{a..c}ge.ts',
@@ -55,6 +62,19 @@ describe('stays silent when a module is reached as a whole', () => {
 			},
 		))
 
-	test('but still reports it when a namespace only reads members', () =>
-		expectMarked({ ...files, 'src/more.ts': `import * as page from './page'\npage.open({ height: 1 }, true)` }))
+	test.each<[string, Files]>([
+		[
+			'when a namespace only reads members',
+			{ 'src/more.ts': `import * as page from './page'\npage.open({ height: 1 }, true)` },
+		],
+		[
+			'when a dynamic import has only a variable',
+			{ 'src/more.ts': 'export const load = (url: string) => import(`${url}`)' },
+		],
+		['when a glob starts in another folder', { 'lib/more.ts': `export const all = import.meta.glob('./*.ts')` }],
+		[
+			'when a glob leaves it out',
+			{ 'src/more.ts': `export const all = import.meta.glob(['./env*.ts', '!./page.ts'] as never)` },
+		],
+	])('but still reports it %s', (_, others) => expectMarked({ ...files, ...others }))
 })
