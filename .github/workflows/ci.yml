@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -61,31 +61,6 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm run lint:native
-
-  test-native:
-    needs: native
-    strategy:
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: native-*
-          path: native/bin
-          merge-multiple: true
-      - run: chmod +x native/bin/*-*
-      - run: npm test
-        env:
-          JOBS: 3
-      - run: npm run test:open-source
 
   open-source:
     runs-on: ubuntu-latest

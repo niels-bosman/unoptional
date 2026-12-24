@@ -25,7 +25,7 @@ npm run lint:native    # rustfmt, Clippy, and the same house rules
 npm run verify         # now tests the native checker
 ```
 
-The command uses the native checker as soon as `native/bin` has one for your system. Remove that folder to go back. When you change a rule, change it in both, and run the tests with and without it. CI does that too, on macOS and Linux.
+The command uses the native checker as soon as `native/bin` has one for your system. Remove that folder to go back. When you change a rule, change it in both, and run the tests with and without it. CI does that too: on Linux for a pull request, and on macOS as well after the merge.
 
 ## Speed
 
@@ -110,4 +110,4 @@ Merge the pull request named `chore(main): release …`. That is all.
 
 [release-please](https://github.com/googleapis/release-please) keeps that pull request up to date after every push to `main`. The commit messages decide the version and fill `CHANGELOG.md`: `fix` and `perf` raise the last number, `feat` and breaking changes the middle one. After 1.0.0, a breaking change raises the first.
 
-After the merge, the [release workflow](.github/workflows/publish.yml) builds the native checker for macOS and Linux, runs all checks, and puts the version on npm. It stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version.
+After the merge, the [release workflow](.github/workflows/publish.yml) builds the native checker for macOS and Linux, tests it on each, runs all checks, and puts the version on npm. It stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version.
