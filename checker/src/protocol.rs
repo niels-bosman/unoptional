@@ -10,6 +10,7 @@ pub struct Settings {
 	pub paths: Vec<String>,
 	pub schemas: bool,
 	pub suppressions: Suppressions,
+	pub tests: bool,
 	pub uses_cache: bool,
 }
 
@@ -49,6 +50,7 @@ pub fn read(input: &str) -> Result<Settings, String> {
 		paths: texts("paths"),
 		schemas: is_on("schemas"),
 		suppressions: given.get("suppressions").map(suppressions_in).unwrap_or_default(),
+		tests: is_on("tests"),
 		uses_cache: is_on("cache"),
 	})
 }
@@ -80,6 +82,7 @@ fn describe(finding: &Finding) -> Value {
 		("callers", number(finding.callers)),
 		("passedAt", Value::Array(finding.passed_at.iter().map(|place| text(place)).collect())),
 		("neverPassed", text(finding.never_passed)),
+		("neededAt", Value::Array(finding.needed_at.iter().map(|place| text(place)).collect())),
 		("advice", text(&finding.advice)),
 		("status", text(finding.status.name())),
 	])

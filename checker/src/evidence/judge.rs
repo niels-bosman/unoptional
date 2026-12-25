@@ -18,6 +18,7 @@ pub enum Known {
 pub struct Judgement {
 	pub candidate: &'static Candidate,
 	pub callers: Vec<Key>,
+	pub needed_at: Vec<Key>,
 	pub is_only_markup: bool,
 }
 
@@ -108,7 +109,7 @@ impl Judge<'_> {
 		let is_supplied = self.known == Known::Names || self.ledger.suppliers_by_candidate.contains_key(&candidate.key);
 		is_supplied
 			&& !self.ledger.omitted_candidates.contains(&candidate.key)
-			&& !self.ledger.omitted_by_tests.contains_key(&candidate.key)
+			&& (self.settings.tests || !self.ledger.omitted_by_tests.contains_key(&candidate.key))
 			&& self.world.files.is_source(candidate.key.file)
 			&& self.may_change(candidate, distrusted)
 			&& !(self.known == Known::Everything && self.is_ignored(candidate))
@@ -139,7 +140,8 @@ pub fn judge(
 			let callers: Vec<Key> = related(&ledger.suppliers_by_candidate, &candidate.key).copied().collect();
 			let in_markup = related(&ledger.markup_suppliers_by_candidate, &candidate.key).count();
 			let is_only_markup = in_markup == callers.len();
-			Judgement { candidate, callers, is_only_markup }
+			let needed_at = related(&ledger.omitted_by_tests, &candidate.key).copied().collect();
+			Judgement { candidate, callers, needed_at, is_only_markup }
 		})
 		.collect()
 }

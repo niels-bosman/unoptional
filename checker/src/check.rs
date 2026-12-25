@@ -1,7 +1,7 @@
 use std::thread::JoinHandle;
 
 use crate::cache::{Cache, Notes};
-use crate::confirm::Confirm;
+use crate::confirm::{Checked, Confirm};
 use crate::crew::Crew;
 use crate::disk::seen;
 use crate::evidence::{Judgement, Verdict, investigate};
@@ -77,6 +77,17 @@ fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Resu
 	let projects = projects?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());
 	Ok(Crew::new(World::new(workspace, loaded), projects, settings.memory, store()))
+}
+
+fn confirm_all(confirm: &Confirm, crew: &'static Crew, verdict: &'static Verdict) -> Vec<&'static Judgement> {
+	let is_needed_by_tests = |judgement: &&Judgement| !judgement.needed_at.is_empty();
+	let (warned, others): (Vec<_>, Vec<_>) = verdict.judgements.iter().partition(is_needed_by_tests);
+	let mut reported = confirm.confirm(&others);
+	if !warned.is_empty() {
+		reported.extend(Confirm::new(crew, verdict, Checked::EverythingButTests).confirm(&warned));
+	}
+	let reported: Set<Key> = reported.iter().map(|judgement| judgement.candidate.key).collect();
+	verdict.judgements.iter().filter(|judgement| reported.contains(&judgement.candidate.key)).collect()
 }
 
 fn fix(
@@ -158,8 +169,8 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 	let paths = covered_paths(&root, &settings.paths, || files.loaded_ids().map(|file| files.name(file)))?;
 	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings)));
 	let notes = cache.as_ref().map(|_| take_notes(crew));
-	let confirm = Confirm::new(crew, verdict);
-	let reported = confirm.confirm(&verdict.judgements.iter().collect::<Vec<_>>());
+	let confirm = Confirm::new(crew, verdict, Checked::Everything);
+	let reported = confirm_all(&confirm, crew, verdict);
 	let mut findings: Vec<Finding> =
 		reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
 	if let Some((cache, notes)) = cache.zip(notes) {

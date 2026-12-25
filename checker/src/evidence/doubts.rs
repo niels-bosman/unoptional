@@ -170,9 +170,13 @@ impl Case<'_> {
 
 	pub fn doubt(&mut self) {
 		let judged = self.open_candidates(Known::Everything);
-		let (against_null, others): (Vec<_>, Vec<_>) =
-			judged.into_iter().partition(|candidate| candidate.proof == Proof::AgainstNull);
-		self.doubt_about(&others, Proof::OfTypes);
-		self.doubt_about(&against_null, Proof::AgainstNull);
+		let is_warning = |candidate: &&Candidate| self.ledger.omitted_by_tests.contains_key(&candidate.key);
+		let (warnings, errors): (Vec<&Candidate>, Vec<_>) = judged.into_iter().partition(is_warning);
+		for judged in [errors, warnings] {
+			let (against_null, others): (Vec<_>, Vec<_>) =
+				judged.into_iter().partition(|candidate| candidate.proof == Proof::AgainstNull);
+			self.doubt_about(&others, Proof::OfTypes);
+			self.doubt_about(&against_null, Proof::AgainstNull);
+		}
 	}
 }

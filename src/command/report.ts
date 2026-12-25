@@ -23,8 +23,16 @@ const callersOf = ({ callers, kind }: Finding) => {
 	return `${callers === 2 ? 'both' : `all ${callers}`} ${noun}s pass it`
 }
 
-const reasonFor = (finding: Finding) =>
-	finding.neverPassed === '' ? callersOf(finding) : `nobody passes \`${finding.neverPassed}\``
+const reasonFor = (finding: Finding) => {
+	const { neededAt, neverPassed } = finding
+	const [test = ''] = neededAt
+
+	if (test !== '') {
+		return `only tests ${neverPassed === '' ? 'leave it out' : `pass \`${neverPassed}\``}, as in ${test}`
+	}
+
+	return neverPassed === '' ? callersOf(finding) : `nobody passes \`${neverPassed}\``
+}
 
 const messageFor = (finding: Finding) => {
 	const { advice, name, owner } = finding
@@ -35,15 +43,17 @@ const messageFor = (finding: Finding) => {
 const reportFile = ([file, findings]: [string, Finding[]]) => {
 	const rows = findings.map(finding => ({
 		kind: finding.status === 'manual' ? `${finding.kind} (by hand)` : finding.kind,
+		level: finding.status === 'warning' ? 'warning' : 'error',
 		message: messageFor(finding),
 		place: `${finding.line}:${finding.column}`,
 	}))
 	const placeWidth = Math.max(...rows.map(({ place }) => place.length))
+	const levelWidth = Math.max(...rows.map(({ level }) => level.length))
 	const messageWidth = Math.max(...rows.map(({ message }) => message.length))
-	const lines = rows.map(({ kind, message, place }) =>
+	const lines = rows.map(({ kind, level, message, place }) =>
 		[
 			`  ${styleText('dim', place.padStart(placeWidth))}`,
-			styleText('red', 'error'),
+			styleText(level === 'error' ? 'red' : 'yellow', level.padEnd(levelWidth)),
 			message.padEnd(messageWidth),
 			styleText('dim', kind),
 		].join('  '),
@@ -65,6 +75,11 @@ const reportLeft = (left: Finding[]) => {
 	]
 }
 
+const reportWarnings = (warnings: Finding[]) => [
+	`${styleText('yellow', '⚠')} ${styleText('bold', `${count(warnings.length, 'optional')} that only tests need`)}`,
+	'  Pass the value in those tests, then run with --fix.',
+]
+
 const reportNothing = ({ isAccepting, suppressed }: Run) => {
 	if (isAccepting) {
 		return good(`Accepted ${countOptionals(suppressed)} in ${SUPPRESSIONS}. Only new ones are reported from now on.`)
@@ -79,16 +94,23 @@ const reportNothing = ({ isAccepting, suppressed }: Run) => {
 
 export const report = (findings: Finding[], run: Run) => {
 	const fixed = findings.filter(({ status }) => status === 'fixed')
-	const left = findings.filter(({ status }) => status !== 'fixed')
+	const warnings = findings.filter(({ status }) => status === 'warning')
+	const left = findings.filter(({ status }) => status !== 'fixed' && status !== 'warning')
 	const isOutdated = left.length === 0 && run.unused > 0
 	const seconds = (performance.now() / 1000).toFixed(1)
 
 	return [
-		...[...Map.groupBy(left, ({ file }) => file)].flatMap(reportFile),
+		...[
+			...Map.groupBy(
+				findings.filter(({ status }) => status !== 'fixed'),
+				({ file }) => file,
+			),
+		].flatMap(reportFile),
 		...(fixed.length > 0 ? [good(`Fixed ${countOptionals(fixed.length)} in ${countFiles(fixed)}.`)] : []),
 		...(left.length > 0 ? reportLeft(left) : []),
-		...(findings.length > 0 ? [`  ${FALLBACK}`] : []),
-		...(left.length === 0 && (fixed.length === 0 || run.suppressed > 0) ? [reportNothing(run)] : []),
+		...(warnings.length > 0 ? reportWarnings(warnings) : []),
+		...(left.length + fixed.length > 0 ? [`  ${FALLBACK}`] : []),
+		...(left.length + warnings.length === 0 && (fixed.length === 0 || run.suppressed > 0) ? [reportNothing(run)] : []),
 		...(isOutdated
 			? [`  ${SUPPRESSIONS} accepts ${run.unused} more than there are. Run with --suppress to lower it.`]
 			: []),

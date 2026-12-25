@@ -15,6 +15,17 @@ Removing a `?` never changes what your code does, but removing a default can. So
 
 These are checked in the same way on parameters, props and fields, each on its own. So one value can be reported twice: `id?: string | null` once for the `?` and once for the `| null`. For `null`, only a value that can be `null` counts against it. Leaving the value out does not, because that gives `undefined`. A `| undefined` next to a `?` or a default is not reported, because it adds nothing there.
 
+### Optionals that only tests need
+
+Tests count as callers, so an optional that only a test leaves out is not reported. `--tests` shows those as warnings, with the places in the tests that need them:
+
+```
+src/price.ts
+  1:38  warning  `currency` of `formatPrice`: remove the `?`, only tests leave it out, as in src/price.test.ts:4:1  parameter
+```
+
+A warning means that production code is kept loose for its tests. The production code is held to the same rules as for any other finding. TypeScript then tries the change on that code alone, because the tests are what has to change. Warnings never fail the check, and `--fix` and `--suppress` leave them alone. Pass the value in those tests, and it becomes a normal finding that `--fix` can fix.
+
 ## What it does not report
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
@@ -66,7 +77,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ```json
 {
-	"summary": { "files": 8, "fixable": 1, "manual": 0, "fixed": 0, "suppressed": 0 },
+	"summary": { "files": 8, "fixable": 1, "manual": 0, "warnings": 0, "fixed": 0, "suppressed": 0 },
 	"findings": [
 		{
 			"kind": "parameter",
@@ -78,6 +89,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 			"callers": 2,
 			"passedAt": ["src/cart.ts:12:3", "src/invoice.ts:40:9"],
 			"neverPassed": "",
+			"neededAt": [],
 			"advice": "remove the `?`",
 			"status": "fixable"
 		}
@@ -89,13 +101,14 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `owner` is the function, class, type or component that it belongs to. It is empty when that has no name.
 - `callers` counts all places that pass the value, and `passedAt` lists the first ten.
 - `neverPassed` is `null` or `undefined` when that is what nobody passes. It is empty when the finding is about a `?` or a default.
-- `status` is `fixable`, `manual` for what you have to change by hand, or `fixed` after `--fix`. Accepted findings are only counted, as `suppressed`.
+- `neededAt` lists the first ten places in tests that need the optional. Only a warning has them.
+- `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
 
 ## Exit codes
 
 | Code | Meaning                                           |
 | ---- | ------------------------------------------------- |
-| 0    | Nothing new to change                             |
+| 0    | Nothing new to change, or only warnings           |
 | 1    | Something to change                               |
 | 2    | The check could not run, and the message says why |
 

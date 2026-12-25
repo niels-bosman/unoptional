@@ -1,6 +1,12 @@
 use crate::finding::{Finding, Status};
 use crate::recall::{Reader, Writer};
 
+const MANUAL: u64 = 0;
+
+const FIXABLE: u64 = 1;
+
+const WARNING: u64 = 2;
+
 pub(super) fn write(to: &mut Writer, finding: &Finding) {
 	for text in [finding.kind, finding.name, finding.owner, finding.never_passed, &finding.file, &finding.advice] {
 		to.text(text);
@@ -8,8 +14,14 @@ pub(super) fn write(to: &mut Writer, finding: &Finding) {
 	for number in [finding.line, finding.column, finding.callers] {
 		to.number(number as u64);
 	}
-	to.all(finding.passed_at.iter(), |to, place| to.text(place));
-	to.number(u64::from(finding.status == Status::Fixable));
+	for places in [&finding.passed_at, &finding.needed_at] {
+		to.all(places.iter(), |to, place| to.text(place));
+	}
+	to.number(match finding.status {
+		Status::Fixable => FIXABLE,
+		Status::Warning => WARNING,
+		_ => MANUAL,
+	});
 }
 
 pub(super) fn read(from: &mut Reader) -> Option<Finding> {
@@ -20,13 +32,18 @@ pub(super) fn read(from: &mut Reader) -> Option<Finding> {
 		kind,
 		name,
 		owner,
-		never_passed,
 		file: file.to_owned(),
 		line: line as usize,
 		column: column as usize,
 		callers: callers as usize,
 		passed_at: from.all(|from| from.text().map(str::to_owned))?,
+		needed_at: from.all(|from| from.text().map(str::to_owned))?,
+		never_passed,
 		advice: advice.to_owned(),
-		status: if from.number()? == 1 { Status::Fixable } else { Status::Manual },
+		status: match from.number()? {
+			FIXABLE => Status::Fixable,
+			WARNING => Status::Warning,
+			_ => Status::Manual,
+		},
 	})
 }

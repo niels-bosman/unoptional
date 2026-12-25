@@ -29,7 +29,7 @@ test('accepts what is suppressed, also when it moves', () =>
 		expect(output).toBe(`✔ No new unnecessary optionals found. ${FILE} accepts 1.\nChecked 1 file in 0.1s.\n`)
 		expect(code).toBe(0)
 		expect(JSON.parse((await runCli(root, ['--json'])).output)).toEqual({
-			summary: { files: 1, fixable: 0, manual: 0, fixed: 0, suppressed: 1 },
+			summary: { files: 1, fixable: 0, manual: 0, warnings: 0, fixed: 0, suppressed: 1 },
 			findings: [],
 		})
 	}))

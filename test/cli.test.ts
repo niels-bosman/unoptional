@@ -39,7 +39,7 @@ Checked 1 file in 0.1s.
 		const { output } = await run(unnecessary, ['--json'])
 
 		expect(JSON.parse(output)).toEqual({
-			summary: { files: 1, fixable: 1, manual: 0, fixed: 0, suppressed: 0 },
+			summary: { files: 1, fixable: 1, manual: 0, warnings: 0, fixed: 0, suppressed: 0 },
 			findings: [
 				{
 					kind: 'parameter',
@@ -51,6 +51,7 @@ Checked 1 file in 0.1s.
 					callers: 2,
 					passedAt: ['src/main.ts:2:1', 'src/main.ts:3:1'],
 					neverPassed: '',
+					neededAt: [],
 					advice: 'replace the default by `: number`',
 					status: 'fixable',
 				},
