@@ -5,7 +5,7 @@ use super::index::Index;
 use super::ledger::Ledger;
 use super::places::{Place, place_of};
 use super::reach::Parts;
-use super::supplies::spread_in;
+use super::supply::spread_in;
 use super::survey::Survey;
 use super::unread_lines::{is_silenced, is_unverifiable, silenced_lines};
 use crate::facts::{Key, Set, components_shown_in_comments, relate, words_in};

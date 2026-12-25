@@ -43,6 +43,7 @@ fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, 
 	};
 	let candidate = Candidate {
 		key: source.key,
+		declaration: source.key,
 		name: name_of(source.node),
 		owner: "",
 		start: 0,
@@ -50,16 +51,17 @@ fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, 
 		proof,
 		blanks: Vec::new(),
 		advice: String::new(),
+		never_passed: "",
 		rewrites: Vec::new(),
 	};
 	(candidate, declared)
 }
 
 impl Case<'_> {
-	fn index_of(&self, sources: &[Definition], strict: &Set<Key>) -> Index {
+	fn index_of(&self, sources: &[Definition], strict: &Set<Key>, proof: Proof) -> Index {
 		let (mut candidates, mut receivers) = (Vec::new(), Vec::new());
 		for &source in sources {
-			let proof = if strict.contains(&source.key) { Proof::OfValues } else { Proof::OfTypes };
+			let proof = if strict.contains(&source.key) { Proof::OfValues } else { proof };
 			let (candidate, declared) = as_candidate(source, proof, self.crew.world.files);
 			candidates.push(&*Box::leak(Box::new(candidate)));
 			receivers.extend(declared);
@@ -67,10 +69,12 @@ impl Case<'_> {
 		self.index.of_others(&candidates, &receivers)
 	}
 
-	fn sources_of(&self, wave: &Set<Key>) -> Vec<Definition> {
+	fn sources_of(&self, wave: &Set<Key>, proof: Proof) -> Vec<Definition> {
 		let feeds_wave = |key: &Key| self.ledger.fed_by_source[key].iter().any(|fed| wave.contains(fed));
 		let sources = self.ledger.sources.values().copied();
-		sources.filter(|source| !is_optional(source.node) && feeds_wave(&source.key)).collect()
+		sources
+			.filter(|source| (proof == Proof::AgainstNull || !is_optional(source.node)) && feeds_wave(&source.key))
+			.collect()
 	}
 
 	fn faked_by_tests(&self, sources: &[Definition], reached: &Reached) -> Vec<Key> {
@@ -124,9 +128,9 @@ impl Case<'_> {
 		let asked = defaults.clone();
 		let (sources, strict) = self.sources_feeding(&defaults);
 		if !sources.is_empty() {
-			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict) };
+			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict, Proof::OfValues) };
 			let found = self.supplies_for(&index, &self.files_around(&sources));
-			self.settle(&mut defaults, found.into_iter().flat_map(|part| part.omitted_candidates));
+			self.settle(&mut defaults, found.into_iter().flat_map(|part| part.omitted_by_tests.into_keys()));
 		}
 		let (sources, _) = self.sources_feeding(&defaults);
 		if !sources.is_empty() {
@@ -135,17 +139,16 @@ impl Case<'_> {
 		asked.into_iter().filter(|key| !defaults.contains(key)).collect()
 	}
 
-	pub fn doubt(&mut self) {
-		let judged: Vec<&Candidate> =
-			self.judge(Known::Everything).into_iter().map(|judgement| judgement.candidate).collect();
-		let mut wave: Set<Key> = judged.iter().map(|candidate| candidate.key).collect();
+	fn doubt_about(&mut self, judged: &[&Candidate], proof: Proof) {
+		let own: Set<Key> = judged.iter().map(|candidate| candidate.key).collect();
+		let mut wave = own.clone();
 		let defaults = judged.iter().filter(|candidate| candidate.proof == Proof::OfValues);
 		let defaults: Set<Key> = defaults.map(|candidate| candidate.key).collect();
 		let mut asked: Set<(Key, bool)> = Set::default();
 		let mut doubted = Set::default();
 		loop {
 			let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
-			let mut sources = self.sources_of(&wave);
+			let mut sources = self.sources_of(&wave, proof);
 			sources.retain(|source| asked.insert((source.key, strict.contains(&source.key))));
 			if sources.is_empty() {
 				break;
@@ -157,7 +160,7 @@ impl Case<'_> {
 			wave = sources.iter().map(|source| source.key).collect();
 			let mut found = Ledger::default();
 			let files = self.files_around(&sources);
-			for part in self.supplies_for(&self.index_of(&sources, &strict), &files) {
+			for part in self.supplies_for(&self.index_of(&sources, &strict, proof), &files) {
 				found.absorb(part);
 			}
 			doubted.extend(found.omitted_candidates);
@@ -170,7 +173,20 @@ impl Case<'_> {
 		}
 		let mut left = defaults;
 		let settled = self.settle(&mut left, doubted);
+		self.ledger.omitted_candidates.extend(settled.intersection(&own));
 		let by_tests = self.doubted_by_tests(left);
-		self.ledger.omitted_candidates.extend(settled.into_iter().chain(by_tests));
+		self.ledger.omitted_candidates.extend(by_tests);
+	}
+
+	pub fn doubt(&mut self) {
+		let judged = self.open_candidates(Known::Everything);
+		let is_warning = |candidate: &&Candidate| self.ledger.omitted_by_tests.contains_key(&candidate.key);
+		let (warnings, errors): (Vec<&Candidate>, Vec<_>) = judged.into_iter().partition(is_warning);
+		for judged in [errors, warnings] {
+			let (against_null, others): (Vec<_>, Vec<_>) =
+				judged.into_iter().partition(|candidate| candidate.proof == Proof::AgainstNull);
+			self.doubt_about(&others, Proof::OfTypes);
+			self.doubt_about(&against_null, Proof::AgainstNull);
+		}
 	}
 }

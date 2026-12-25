@@ -46,16 +46,16 @@ impl Lane {
 		infos.map(|info| info.value_type()).collect()
 	}
 
-	pub(super) fn may_unset_by_name(&mut self, holder: T) -> bool {
-		self.values_of_any_name(holder).into_iter().any(|value| !self.is_present(value))
+	pub(super) fn may_empty_by_name(&mut self, holder: T, proof: Proof) -> bool {
+		self.values_of_any_name(holder).into_iter().any(|value| !self.is_present(value, proof))
 	}
 
-	pub fn may_unset(&mut self, property: N) -> bool {
+	pub fn may_empty(&mut self, property: N, proof: Proof) -> bool {
 		if computed_key(property).is_some() {
-			return property.initializer().is_some_and(|value| self.is_possibly_absent(value, Proof::OfTypes));
+			return property.initializer().is_some_and(|value| self.is_possibly_absent(value, proof));
 		}
 		let spread = property.expression().map(|spread| self.type_at(spread));
-		spread.is_some_and(|spread| self.may_unset_by_name(spread))
+		spread.is_some_and(|spread| self.may_empty_by_name(spread, proof))
 	}
 
 	pub fn may_be_named(&mut self, property: N, name: &str) -> bool {

@@ -30,6 +30,11 @@ describe('does not find yet', () => {
 			`type Box = { size?: number } // ← size\nexport const make = () => { const box: Box = {}; box.size = 1; return box }`,
 		],
 		['a function called where it is written', `export const size = ((size?: number) => size)(1) // ← size`],
+		['null behind the name of a type', `type Id = string | null\nconst pick = (id: Id) => id // ← id\npick('a')`],
+		[
+			'null in a property of a class',
+			`class Shop { size: number | null = 1 } // ← size\nexport const shop = new Shop()`,
+		],
 		[
 			'an object given to our own generic function',
 			`type Box = { size?: number } // ← size\nconst keep = <T,>(item: T): T => item\nexport const box = keep<Box>({ size: 1 })`,

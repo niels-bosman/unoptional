@@ -16,6 +16,7 @@ export const apps: Record<string, App> = {
 		files: {},
 		args: ['tsconfig.json'],
 		reviewedFindings: [
+			'src/components/ui/form/error.tsx:2 errorMessage',
 			'src/features/comments/api/create-comment.ts:27 mutationConfig',
 			'src/features/comments/api/delete-comment.ts:14 mutationConfig',
 			'src/features/comments/api/get-comments.ts:12 page',

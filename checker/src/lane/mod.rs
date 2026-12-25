@@ -46,7 +46,7 @@ pub struct Lane {
 	memory: Region,
 	files: &'static Files,
 	definitions: FxHashMap<P<Symbol>, &'static [Definition]>,
-	present: FxHashMap<T, bool>,
+	present: FxHashMap<(T, TypeFlags), bool>,
 	doubted: FxHashMap<(N, Proof), bool>,
 	unchecked: Vec<FxHashMap<T, bool>>,
 	workspace_types: FxHashMap<T, &'static [Key]>,

@@ -34,8 +34,10 @@ impl Confirm {
 		if is_unused(problem) {
 			return self.users_in(problem, candidates).pop().into_iter().collect();
 		}
+		let required: Candidates =
+			candidates.iter().copied().filter(|candidate| candidate.never_passed.is_empty()).collect();
 		let missing =
-			problem.missing.iter().map(|name| self.only_named(std::slice::from_ref(name), problem, candidates));
+			problem.missing.iter().map(|name| self.only_named(std::slice::from_ref(name), problem, &required));
 		let missing: Option<Candidates> = missing.collect();
 		missing
 			.filter(|missing| !missing.is_empty())

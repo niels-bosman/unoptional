@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3672e0" alt="MIT license"></a>
 </p>
 
-An optional that nobody leaves out **hides mistakes and adds safety checks that never run**. Making it required leads to simpler code, and TypeScript warns the next caller who forgets it.
+An optional that nobody leaves out hides mistakes and adds safety checks that never run. Once it is required, the code gets simpler and TypeScript warns the next caller who forgets it.
 
 ```diff
 - const formatPrice = (amount: number, currency?: string) => …
@@ -24,13 +24,22 @@ An optional that nobody leaves out **hides mistakes and adds safety checks that 
   formatPrice(25, 'GBP')
 ```
 
-Coding agents often add a `?` to be safe, then copy the ones they find. unoptional stops that from spreading.
+It does the same for a `| null` or `| undefined` that nobody passes:
 
-A linter looks at one file at a time, so it cannot find these. [Knip](https://knip.dev) finds code that nobody uses. unoptional finds optionals that everybody uses.
+```diff
+- const greet = (name: string | null) => …
++ const greet = (name: string) => …
+
+  greet('Ada')
+```
+
+Coding agents often add these to be safe, then copy the ones they find. unoptional stops that from spreading.
+
+Most lint rules look at one file at a time, so they cannot see callers in other files. [Knip](https://knip.dev) finds code that nobody uses. [Fallow](https://fallow.tools/docs/rules/constant-parameter/) can find a parameter default that no call needs, if you turn on that rule and its type-aware analysis. unoptional also checks `?`, `| null`, props and fields, and can fix what it finds.
 
 ## Getting started
 
-Run it in your TypeScript project. No configuration is required.
+Run it in your TypeScript project. It needs no configuration.
 
 ```sh
 npx unoptional
@@ -79,7 +88,7 @@ Add the scripts to your `package.json`:
 }
 ```
 
-Too many findings to start with? See [existing projects](#existing-projects).
+If you get too many findings to start with, see [existing projects](#existing-projects).
 
 ### CI
 
@@ -113,16 +122,17 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 ## Features
 
-- **Fixes for you.** `--fix` updates your files and leaves the unclear cases to you.
-- **Few false alarms.** It stays silent when it cannot see every caller, and tests changes with TypeScript first.
-- **React and Vue props**, functions, constructors, interfaces and type aliases.
-- **Monorepos.** It follows calls between packages.
-- **Fast.** It checks on all your cores, in Rust, with [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler. VS Code takes 5 seconds, and next to nothing when [nothing changed](docs/how-it-works.md#the-cache).
-- **Made for people and agents.** The report looks like that of ESLint and says where, what to change and why. [`--json`](docs/how-it-works.md#json) gives the same as data, with the places that pass each value.
+- `--fix` updates your files and leaves the unclear cases to you.
+- To avoid false alarms, it stays silent when it cannot see every caller, and tests changes with TypeScript first.
+- It checks React and Vue props, functions, constructors, interfaces and type aliases.
+- In a monorepo, it follows calls between packages.
+- With `--tests`, it also warns about [optionals that only tests need](docs/how-it-works.md#optionals-that-only-tests-need).
+- It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler, and uses all your cores. Checking VS Code takes [5 seconds on an Apple M5 Pro](docs/how-it-works.md#speed), and next to nothing when [nothing changed](docs/how-it-works.md#the-cache).
+- The report is for people and agents. It looks like that of ESLint and says where, what to change and why. [`--json`](docs/how-it-works.md#json) gives the same as data, with the places that pass each value.
 
 ## Existing projects
 
-Too many findings to fix at once?
+If there are too many findings to fix at once:
 
 1. Fix what is safe to fix with `npx unoptional --fix`, one folder at a time if you like, or skip this step for now.
 2. Accept the rest with `npx unoptional --suppress`, and commit the `unoptional-suppressions.json` that it writes.
@@ -152,7 +162,7 @@ Run `npx unoptional --fix` first, then `npx oxlint --fix-suggestions`.
 
 ## Vue
 
-Without this, `.vue` files are not checked. Install `@vue/content-mapper` and add it to your `tsconfig.json`:
+unoptional skips `.vue` files until you install `@vue/content-mapper` and add it to your `tsconfig.json`:
 
 ```json
 { "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }] }
@@ -165,12 +175,13 @@ Without this, `.vue` files are not checked. Install `@vue/content-mapper` and ad
 | `--fix`      | Fix what is safe to fix                          |
 | `--suppress` | Accept current findings and report only new ones |
 | `--schemas`  | Also check TypeBox, Zod and Valibot schemas      |
+| `--tests`    | Also warn about optionals that only tests need   |
 | `--json`     | Print the result as JSON                         |
 | `--no-cache` | Check everything again                           |
 | `--version`  | Print the version                                |
 | `--help`     | Print all options, with examples                 |
 
-Want to know more? Read [how it works](docs/how-it-works.md), including what it does not report.
+Read [how it works](docs/how-it-works.md) for how it decides and what it does not report.
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 use tsrs_ast::{Kind, NodeFlags};
 
-use super::{Definition, Lane};
+use super::{Definition, Lane, Proof};
 use crate::syntax::*;
 
 const STEPS_BACK: usize = 12;
@@ -75,7 +75,7 @@ impl Lane {
 		}
 	}
 
-	fn collect_behind(&mut self, value: N, steps: usize, found: &mut Vec<Definition>) {
+	fn collect_behind(&mut self, value: N, proof: Proof, steps: usize, found: &mut Vec<Definition>) {
 		let bare = layers_of(value).last().unwrap_or(value);
 		let before = match bare.kind() {
 			_ if steps == 0 => return,
@@ -90,22 +90,23 @@ impl Lane {
 			}
 			_ => branches_of(bare),
 		};
-		let has_fallback = self
-			.definitions_at(bare)
-			.iter()
-			.any(|definition| is(definition.node, Kind::BindingElement) && definition.node.initializer().is_some());
-		if before.is_empty() && !has_fallback && self.is_declared_as_present(bare) {
+		let has_fallback = proof != Proof::AgainstNull
+			&& self
+				.definitions_at(bare)
+				.iter()
+				.any(|definition| is(definition.node, Kind::BindingElement) && definition.node.initializer().is_some());
+		if before.is_empty() && !has_fallback && self.is_declared_as_present(bare, proof) {
 			let behind = self.definitions_read(bare).iter();
 			found.extend(behind.filter(|definition| is_filled_elsewhere(definition.node)));
 		}
 		for value in before {
-			self.collect_behind(value, steps - 1, found);
+			self.collect_behind(value, proof, steps - 1, found);
 		}
 	}
 
-	pub fn declarations_behind(&mut self, value: N) -> Vec<Definition> {
+	pub fn declarations_behind(&mut self, value: N, proof: Proof) -> Vec<Definition> {
 		let mut found = Vec::new();
-		self.collect_behind(value, STEPS_BACK, &mut found);
+		self.collect_behind(value, proof, STEPS_BACK, &mut found);
 		found
 	}
 }

@@ -1,9 +1,11 @@
+mod arguments;
 mod calls;
 mod candidates;
 mod containers;
 mod distrust;
 mod doubts;
 mod dynamic_imports;
+mod empties;
 mod escapes;
 mod flows;
 mod glob;
@@ -22,9 +24,11 @@ mod reach;
 mod recalled;
 mod receivers;
 mod removals;
+mod samples;
 mod scene;
 mod stages;
 mod supplies;
+mod supply;
 mod survey;
 mod targets;
 mod templates;
@@ -37,8 +41,9 @@ use rustc_hash::FxHashMap;
 
 use crate::crew::Crew;
 use crate::facts::{FileId, Key, Set};
+use crate::protocol::Settings;
 
-pub use candidates::{Candidate, Edit, Rewrite, Role, STAND_INS};
+pub use candidates::{ByDeclaration, Candidate, Edit, Rewrite, Role, STAND_INS};
 pub use judge::Judgement;
 use judge::Known;
 use overview::{Overview, overview};
@@ -70,14 +75,14 @@ impl Verdict {
 	}
 }
 
-pub fn investigate(crew: &Crew, schemas: bool) -> Verdict {
+pub fn investigate(crew: &Crew, settings: &Settings) -> Verdict {
 	let (surveys, Overview { mut index, ledger, outlines }) = overview(crew);
 	index.follow_links();
 	let files = crew.world.files;
-	let mut asked: Vec<&'static Candidate> = index.candidates.values().copied().collect();
-	asked.sort_by_key(|candidate| (files.name(candidate.key.file), candidate.start));
+	let mut asked: Vec<&'static Candidate> = index.candidates.iter().collect();
+	asked.sort_by_key(|candidate| (files.name(candidate.key.file), candidate.start, candidate.key.pos));
 	let reach = Reach::new(outlines, files);
-	let mut case = Case { crew, surveys, index, ledger, reach, asked, schemas };
+	let mut case = Case { crew, surveys, index, ledger, reach, asked, settings };
 	case.link();
 	case.screen();
 	case.trust();

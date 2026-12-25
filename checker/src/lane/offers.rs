@@ -1,9 +1,9 @@
 use rustc_hash::FxHashMap;
 
 use super::{Lane, T};
-use crate::evidence::Candidate;
+use crate::evidence::ByDeclaration;
 use crate::facts::{Key, Relation, Set, relate};
-use crate::syntax::{N, is_optional};
+use crate::syntax::N;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Search {
@@ -33,9 +33,9 @@ impl Lane {
 		}
 	}
 
-	pub fn may_offer(&mut self, node: N, search: Search, wanted: &FxHashMap<Key, &'static Candidate>) -> bool {
+	pub fn may_offer(&mut self, node: N, search: Search, wanted: &ByDeclaration) -> bool {
 		let Some(known) = self.offers.known.get(&(node, search)) else { return true };
-		known.clone().into_iter().any(|t| self.offered_by(t).iter().any(|key| wanted.contains_key(key)))
+		known.clone().into_iter().any(|t| self.offered_by(t).iter().any(|&key| wanted.has(key)))
 	}
 
 	fn offered_by(&mut self, t: T) -> &'static [Key] {
@@ -47,8 +47,7 @@ impl Lane {
 		for name in names {
 			let property = self.checker.get_property_of_type(t, name);
 			let declared = property.map_or(&[][..], |property| property.declarations());
-			let filled = declared.iter().filter(|&&node| !is_optional(node));
-			found.extend(filled.filter_map(|&node| self.definition_of(node)).map(|definition| definition.key));
+			found.extend(declared.iter().filter_map(|&node| self.definition_of(node)).map(|definition| definition.key));
 		}
 		let found: &'static [Key] = found.into_iter().collect::<Vec<_>>().leak();
 		self.offers.by_type.insert(t, found);

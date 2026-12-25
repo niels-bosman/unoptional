@@ -11,6 +11,13 @@ const STEPS_BACK: usize = 12;
 pub enum Proof {
 	OfTypes,
 	OfValues,
+	AgainstNull,
+}
+
+impl Proof {
+	pub(super) fn empties(self) -> TypeFlags {
+		if self == Proof::AgainstNull { TypeFlags::Null } else { TypeFlags::Undefined | TypeFlags::Void }
+	}
 }
 
 #[derive(Clone, Copy)]
@@ -65,9 +72,9 @@ impl Lane {
 		let [only] = self.definitions_at(name) else { return false };
 		match only.node.kind() {
 			Kind::VariableDeclaration => {
-				self.is_declared_as_present(name) && self.is_made_doubtful(only.node, trail.proof)
+				self.is_declared_as_present(name, trail.proof) && self.is_made_doubtful(only.node, trail.proof)
 			}
-			Kind::BindingElement if only.node.initializer().is_none() => {
+			Kind::BindingElement if trail.proof == Proof::AgainstNull || only.node.initializer().is_none() => {
 				let pattern = only.node.parent().filter(|&pattern| is(pattern, Kind::ObjectBindingPattern));
 				let taken = text_of(only.node.property_name().or(only.node.name()));
 				let holder = variable_around(only.node).and_then(|variable| variable.initializer());
@@ -98,7 +105,7 @@ impl Lane {
 	fn returns_doubtful(&mut self, function: N, proof: Proof) -> bool {
 		self.remembered(function, proof, |lane| {
 			returned_by(function).into_iter().any(|value| match proof {
-				Proof::OfTypes => lane.hides_undefined(value) || lane.asks_needlessly(value),
+				Proof::OfTypes | Proof::AgainstNull => lane.hides_empty(value, proof) || lane.asks_needlessly(value),
 				Proof::OfValues => lane.may_be_absent(value, Trail::new(proof)),
 			})
 		})
@@ -158,7 +165,7 @@ impl Lane {
 
 	fn may_be_absent(&mut self, value: N, trail: Trail) -> bool {
 		let never_ends = self.type_at(value).flags().intersects(TypeFlags::Never);
-		!never_ends && (!self.is_present_at(value) || self.is_doubtful(value, trail))
+		!never_ends && (!self.is_present_at(value, trail.proof) || self.is_doubtful(value, trail))
 	}
 
 	fn is_doubtful(&mut self, value: N, trail: Trail) -> bool {
@@ -166,7 +173,7 @@ impl Lane {
 		if trail.steps == 0 {
 			return true;
 		}
-		if layers_of(value).any(|layer| is(layer, Kind::NonNullExpression)) || !self.is_present_at(bare) {
+		if layers_of(value).any(|layer| is(layer, Kind::NonNullExpression)) || !self.is_present_at(bare, trail.proof) {
 			return true;
 		}
 		let trail = trail.next();
@@ -180,6 +187,6 @@ impl Lane {
 	}
 
 	pub fn is_possibly_absent(&mut self, value: N, proof: Proof) -> bool {
-		!self.is_present_at(value) || self.is_doubtful(value, Trail::new(proof))
+		!self.is_present_at(value, proof) || self.is_doubtful(value, Trail::new(proof))
 	}
 }

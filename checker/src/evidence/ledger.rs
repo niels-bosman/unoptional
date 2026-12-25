@@ -1,6 +1,7 @@
 use rustc_hash::FxHashMap;
 
-use crate::facts::{Key, Relation, Set, merge};
+use super::candidates::Candidate;
+use crate::facts::{Key, Relation, Set, merge, relate};
 use crate::lane::Definition;
 
 #[derive(Default)]
@@ -16,6 +17,7 @@ pub struct Ledger {
 	pub sources: FxHashMap<Key, Definition>,
 	pub offers: Relation<Key, Key>,
 	pub omitted_candidates: Set<Key>,
+	pub omitted_by_tests: Relation<Key, Key>,
 	pub exported_receivers: Set<Key>,
 	pub passed_around_receivers: Set<Key>,
 	pub leaked_receivers: Set<Key>,
@@ -36,6 +38,14 @@ impl Ledger {
 		self.names_used_outside.contains(name) || self.names_near_unresolved_imports.contains(name)
 	}
 
+	pub fn omit(&mut self, candidate: &Candidate, is_test: bool, site: Key) {
+		if is_test {
+			relate(&mut self.omitted_by_tests, candidate.key, site);
+		} else {
+			self.omitted_candidates.insert(candidate.key);
+		}
+	}
+
 	pub fn absorb(&mut self, other: Ledger) {
 		merge(&mut self.receivers_by_arriving_type, other.receivers_by_arriving_type);
 		merge(&mut self.uses_by_receiver, other.uses_by_receiver);
@@ -48,6 +58,7 @@ impl Ledger {
 		self.sources.extend(other.sources);
 		merge(&mut self.offers, other.offers);
 		self.omitted_candidates.extend(other.omitted_candidates);
+		merge(&mut self.omitted_by_tests, other.omitted_by_tests);
 		self.exported_receivers.extend(other.exported_receivers);
 		self.passed_around_receivers.extend(other.passed_around_receivers);
 		self.leaked_receivers.extend(other.leaked_receivers);

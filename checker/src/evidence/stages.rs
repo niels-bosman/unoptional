@@ -18,6 +18,7 @@ use crate::facts::{
 	FileId, Relation, Set, merge, relate, related, words_in, words_in_code_blocks, words_outside_inline_code,
 };
 use crate::lane::{MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
+use crate::protocol::Settings;
 use crate::recall::Facts;
 use crate::threads::{parallel, threads};
 
@@ -28,7 +29,7 @@ pub struct Case<'a> {
 	pub ledger: Ledger,
 	pub reach: Reach,
 	pub asked: Vec<&'static Candidate>,
-	pub schemas: bool,
+	pub settings: &'a Settings,
 }
 
 const MICROS_PER_KB_LINKED: u64 = 3;
@@ -47,7 +48,7 @@ pub fn reversed<A: Copy + Eq + Hash, B: Copy + Eq + Hash>(relation: &Relation<A,
 
 impl Case<'_> {
 	pub fn judge(&self, known: Known) -> Vec<Judgement> {
-		judge(&self.asked, &self.index, &self.ledger, &self.crew.world, known, self.schemas)
+		judge(&self.asked, &self.index, &self.ledger, &self.crew.world, known, self.settings)
 	}
 
 	pub(super) fn open_candidates(&self, known: Known) -> Vec<&'static Candidate> {
@@ -124,7 +125,7 @@ impl Case<'_> {
 
 	pub fn supplies_for(&self, index: &Index, files: &Reached) -> Vec<Ledger> {
 		let callers = Callers::of(index, self.crew);
-		let others = index.candidates.values().filter(|candidate| !candidate.is_parameter());
+		let others = index.candidates.iter().filter(|candidate| !candidate.is_parameter());
 		let names: Set<&'static str> = others.map(|candidate| candidate.name).collect();
 		let parts_of = |survey: &Survey| self.parts_that_may_supply(survey, index, files);
 		self.visit(

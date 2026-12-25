@@ -23,7 +23,7 @@ impl Case<'_> {
 		self.ledger
 			.offers
 			.get(&place)
-			.is_none_or(|offered| !index.holds_sources || offered.iter().any(|key| index.candidates.contains_key(key)))
+			.is_none_or(|offered| !index.holds_sources || offered.iter().any(|&key| index.candidates.has(key)))
 	}
 
 	pub(super) fn parts_that_may_supply(&self, survey: &Survey, index: &Index, files: &Reached) -> Parts {

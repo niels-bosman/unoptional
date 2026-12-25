@@ -7,7 +7,7 @@ use tsrs_core::{P, ScriptKind};
 use super::draft::can_blank;
 use super::jobs::{FileCheck, Job, Progress, Purpose, Round};
 use super::rounds::searching;
-use super::{Candidates, Confirm, after_an_optional, without};
+use super::{Candidates, Checked, Confirm, after_an_optional, without};
 use crate::evidence::{Candidate, Parts, Reached};
 use crate::facts::{FileId, Key, Set};
 use crate::syntax::length_of;
@@ -53,12 +53,15 @@ impl Confirm {
 		let shortened = self.files_that_may_get_unused_names(member, candidates);
 		let mut items: Vec<FileCheck> = Vec::new();
 		let mut slowness = 0;
-		for &file in &self.crew.members[member].claimed {
+		let files = self.crew.world.files;
+		let is_checked =
+			|file: &&P<SourceFile>| self.checked == Checked::Everything || !files.is_test(files.id(**file));
+		for &file in self.crew.members[member].claimed.iter().filter(is_checked) {
 			if let Some(mut item) = self.item_for(member, file, reached, &shortened) {
 				item.micros += std::mem::take(&mut slowness);
 				items.push(item);
 			} else {
-				let longest = self.crew.longest_visit(member, self.crew.world.files.id(file));
+				let longest = self.crew.longest_visit(member, files.id(file));
 				slowness += if longest > SLOW { longest } else { 0 };
 			}
 		}

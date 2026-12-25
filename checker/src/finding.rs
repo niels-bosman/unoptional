@@ -13,6 +13,7 @@ pub enum Status {
 	Fixable,
 	Fixed,
 	Manual,
+	Warning,
 	Suppressed,
 	Elsewhere,
 }
@@ -26,6 +27,8 @@ pub struct Finding {
 	pub column: usize,
 	pub callers: usize,
 	pub passed_at: Vec<String>,
+	pub never_passed: &'static str,
+	pub needed_at: Vec<String>,
 	pub advice: String,
 	pub status: Status,
 }
@@ -36,6 +39,7 @@ impl Status {
 			Status::Fixable => "fixable",
 			Status::Fixed => "fixed",
 			Status::Manual => "manual",
+			Status::Warning => "warning",
 			Status::Suppressed => "suppressed",
 			Status::Elsewhere => "elsewhere",
 		}
@@ -86,15 +90,21 @@ impl Finding {
 			column,
 			callers: judgement.callers.len(),
 			passed_at: first_places(&judgement.callers, world),
+			never_passed: candidate.never_passed,
+			needed_at: first_places(&judgement.needed_at, world),
 			advice: candidate.advice.clone(),
-			status: if candidate.rewrites.is_empty() { Status::Manual } else { Status::Fixable },
+			status: match candidate.rewrites[..] {
+				_ if !judgement.needed_at.is_empty() => Status::Warning,
+				[] => Status::Manual,
+				_ => Status::Fixable,
+			},
 		}
 	}
 }
 
 pub fn suppress(findings: &mut [Finding], suppressions: &Suppressions) {
 	let mut left = suppressions.clone();
-	for finding in findings {
+	for finding in findings.iter_mut().filter(|finding| finding.status != Status::Warning) {
 		let accepted = left.get_mut(&(finding.file.clone(), finding.name.to_owned()));
 		if let Some(count) = accepted.filter(|count| **count > 0) {
 			*count -= 1;
