@@ -12,7 +12,7 @@ npm run test:open-source    # two real apps from GitHub, cloned on the first run
 
 Build the checker again after each change in `checker/`. `PROFILE=fast npm run build:checker` does that in seconds. The tests run in Bun, which `npm install` brings along.
 
-CI tests a pull request on Linux and Windows, and `main` on macOS as well.
+CI tests a pull request on Linux and Windows, and `main` on an Intel Mac as well. Apple Silicon has its own workflow, because GitHub often has no such machine free. It never holds up a release.
 
 ## Speed
 
@@ -105,8 +105,8 @@ Only the options in `src/index.ts` may be optional, because they are for people 
 
 ## Releasing
 
-Merge the pull request named `chore(main): release …`. That is all.
+Merge the pull request named `chore(main): release …`. That is all. If the Apple Silicon workflow did not get a machine for the last change to `checker/`, first run `npm run verify` on such a Mac.
 
 [release-please](https://github.com/googleapis/release-please) keeps that pull request up to date after every push to `main`. The commit messages decide the version and fill `CHANGELOG.md`: `fix` and `perf` raise the last number, `feat` and breaking changes the middle one. After 1.0.0, a breaking change raises the first.
 
-After the merge, the [release workflow](.github/workflows/publish.yml) builds the checker for macOS, Linux and Windows, tests it on each, runs all checks, and puts the version on npm. Each system gets its own version of the package, such as `0.3.0-linux-x64`, that holds only its checker. `unoptional` itself names them as optional dependencies, so npm downloads only the one that fits. It is published last, when npm shows the others. The workflow stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version. If publishing itself fails halfway, run that job again. It skips what is already on npm.
+After the merge, the [release workflow](.github/workflows/publish.yml) builds the checker for macOS, Linux and Windows, tests it on each except Apple Silicon, runs all checks, and puts the version on npm. Each system gets its own version of the package, such as `0.3.0-linux-x64`, that holds only its checker. `unoptional` itself names them as optional dependencies, so npm downloads only the one that fits. It is published last, when npm shows the others. The workflow stores no token, because npm trusts the workflow by its file name, so do not rename it. If a check fails, nothing is published: run the failed job again, or fix the problem and release the next version. If publishing itself fails halfway, run that job again. It skips what is already on npm.
