@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/niels-bosman/unoptional/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+
+### Features
+
+* check again only what changed since the last run ([#16](https://github.com/niels-bosman/unoptional/issues/16)) ([1374bcf](https://github.com/niels-bosman/unoptional/commit/1374bcf52e0606403cad57978222cc21e4672928))
+
 ## [0.3.0](https://github.com/niels-bosman/unoptional/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
