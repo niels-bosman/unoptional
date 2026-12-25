@@ -7,11 +7,11 @@ use tsrs_core::{P, ScriptKind};
 use super::draft::can_blank;
 use super::jobs::{FileCheck, Job, Progress, Purpose, Round};
 use super::rounds::searching;
-use super::{Candidates, Confirm, without};
+use super::{Candidates, Confirm, after_an_optional, without};
 use crate::evidence::{Candidate, Parts, Reached};
 use crate::facts::{FileId, Key, Set};
 use crate::syntax::length_of;
-use crate::threads::{parallel, threads};
+use crate::threads::{both, parallel, threads};
 
 const SLOW: u64 = 200_000;
 
@@ -45,15 +45,16 @@ impl Confirm {
 		FileCheck::new(file, None, self.micros_for(member, file, bytes))
 	}
 
-	fn items_for(&self, member: usize, candidates: &Candidates, changed: &Candidates) -> Vec<FileCheck> {
-		let affected_by =
-			|changed: &Candidates| self.verdict.affected_by(changed.iter().map(|candidate| candidate.key));
-		let reached = [affected_by(changed), affected_by(candidates)];
+	fn affected_by(&self, candidates: &Candidates) -> Reached {
+		self.verdict.affected_by(candidates.iter().map(|candidate| candidate.key))
+	}
+
+	fn items_for(&self, member: usize, candidates: &Candidates, reached: &[Reached]) -> Vec<FileCheck> {
 		let shortened = self.files_that_may_get_unused_names(member, candidates);
 		let mut items: Vec<FileCheck> = Vec::new();
 		let mut slowness = 0;
 		for &file in &self.crew.members[member].claimed {
-			if let Some(mut item) = self.item_for(member, file, &reached, &shortened) {
+			if let Some(mut item) = self.item_for(member, file, reached, &shortened) {
 				item.micros += std::mem::take(&mut slowness);
 				items.push(item);
 			} else {
@@ -85,12 +86,12 @@ impl Confirm {
 		&self,
 		member: usize,
 		source: P<SourceFile>,
-		[changed, rest]: &[Reached; 2],
+		reached: &[Reached],
 		shortened: &Set<FileId>,
 	) -> Option<FileCheck> {
 		let file = self.crew.world.files.id(source);
 		let can_be_split = !shortened.contains(&file) && self.can_be_split(member, source);
-		match self.verdict.affected_by_both(changed, rest, file) {
+		match self.verdict.affected_by_all(reached, file) {
 			Parts::Statements(statements) if statements.is_empty() => None,
 			Parts::Statements(statements) if can_be_split => {
 				let nodes = source.get().statements().nodes();
@@ -105,13 +106,15 @@ impl Confirm {
 		&self,
 		member: usize,
 		candidates: Candidates,
-		changed: &Candidates,
+		changed: Option<&Candidates>,
 		failing: &Set<FileId>,
 	) -> Option<Job> {
-		if candidates.is_empty() || changed.is_empty() {
+		if candidates.is_empty() {
 			return None;
 		}
-		let mut items = self.items_for(member, &candidates, changed);
+		let (reached, changed) = both(|| self.affected_by(&candidates), || changed.map(|own| self.affected_by(own)));
+		let reached: Vec<Reached> = changed.into_iter().chain([reached]).collect();
+		let mut items = self.items_for(member, &candidates, &reached);
 		items.retain(|item| !failing.contains(&item.file));
 		items.extend(failing.iter().map(|&file| self.whole(member, file)));
 		(!items.is_empty()).then(|| self.job_for(member, candidates, items))
@@ -130,8 +133,11 @@ impl Confirm {
 				|candidate: &&&'static Candidate| candidate.is_testable() && loaded.contains(&candidate.key.file);
 			let present: Candidates = candidates.iter().filter(is_present).copied().collect();
 			let untestable = self.untestable_in(at, &present);
-			let applied = without(&present, &untestable);
-			(untestable, self.job(at, applied.clone(), &present, &Set::default()), applied)
+			let testable = without(&present, &untestable);
+			let refused = after_an_optional(&testable);
+			let applied = without(&testable, &refused);
+			let job = self.job(at, applied.clone(), None, &Set::default());
+			(untestable.into_iter().chain(refused), job, applied)
 		});
 		let mut round = Round::default();
 		for (untestable, job, applied) in planned {

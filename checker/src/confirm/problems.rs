@@ -6,6 +6,8 @@ use crate::facts::FileId;
 use crate::syntax::offset;
 
 const TYPE_IS_TOO_DEEP: i32 = 2589;
+const FUNCTION_IS_ALWAYS_DEFINED: i32 = 2774;
+const IS_NEVER_USED: [i32; 2] = [6133, 6196];
 
 pub type Identity = (u32, i32, String);
 
@@ -75,6 +77,16 @@ pub fn is_too_deep(problem: &Problem) -> bool {
 	problem.identity.1 == TYPE_IS_TOO_DEEP
 }
 
+pub fn is_unused(problem: &Problem) -> bool {
+	IS_NEVER_USED.contains(&problem.identity.1)
+}
+
+fn name_at(error: P<Diagnostic>) -> Option<String> {
+	let (file, span) = (error.file()?, diagnostic_loc(error));
+	let text = file.get().text().get(offset(span.pos()) as usize..offset(span.end()) as usize)?;
+	text.rsplit('.').next().map(str::to_owned)
+}
+
 pub fn problem_of(error: P<Diagnostic>, id_of: impl Fn(&str) -> Option<FileId>) -> Problem {
 	let spot_of = |error: P<Diagnostic>| Spot {
 		file: error.file().and_then(|file| id_of(file.get().file_name())),
@@ -82,10 +94,11 @@ pub fn problem_of(error: P<Diagnostic>, id_of: impl Fn(&str) -> Option<FileId>) 
 	};
 	let related = error.related_information().iter().copied();
 	let spot = spot_of(error);
+	let tested = Some(error).filter(|error| error.code() == FUNCTION_IS_ALWAYS_DEFINED).and_then(name_at);
 	Problem {
 		identity: (spot.position, error.code(), message_of(error)),
 		spot,
 		places: std::iter::once(error).chain(related).map(spot_of).collect(),
-		names: names_of(error),
+		names: names_of(error).into_iter().chain(tested).collect(),
 	}
 }

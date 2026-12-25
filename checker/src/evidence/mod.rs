@@ -64,9 +64,9 @@ impl Verdict {
 		positions.map(|position| survey.statement_at(position)).filter(|&at| at < count).collect()
 	}
 
-	pub fn affected_by_both(&self, changed: &Reached, rest: &Reached, file: FileId) -> Parts {
+	pub fn affected_by_all(&self, reached: &[Reached], file: FileId) -> Parts {
 		let survey = &self.surveys[&file];
-		changed.parts_of(survey).shared_with(rest.parts_of(survey))
+		reached.iter().fold(Parts::Whole, |parts, reached| parts.shared_with(reached.parts_of(survey)))
 	}
 }
 

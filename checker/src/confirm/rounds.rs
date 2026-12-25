@@ -55,7 +55,7 @@ impl Confirm {
 				return;
 			}
 			for Outdated { member, changed, rest, failing } in outdated {
-				rounds.start(member, self.job(member, rest, &changed, &failing));
+				rounds.start(member, self.job(member, rest, Some(&changed), &failing));
 			}
 		}
 	}

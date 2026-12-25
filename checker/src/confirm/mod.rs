@@ -40,6 +40,20 @@ fn without(candidates: &[&'static Candidate], left: &Set<Key>) -> Candidates {
 	candidates.iter().copied().filter(|candidate| !left.contains(&candidate.key)).collect()
 }
 
+fn after_an_optional(candidates: &Candidates) -> Set<Key> {
+	let mut required = keys_of(candidates);
+	let mut found = Set::default();
+	for candidate in candidates {
+		if let Role::Parameter { earlier_optionals, .. } = &candidate.role
+			&& !earlier_optionals.iter().all(|key| required.contains(key))
+		{
+			required.remove(&candidate.key);
+			found.insert(candidate.key);
+		}
+	}
+	found
+}
+
 impl Confirm {
 	pub fn new(crew: &'static Crew, verdict: &'static Verdict) -> Confirm {
 		let baselines = || crew.members.iter().map(|_| Baseline::default()).collect();
@@ -54,24 +68,8 @@ impl Confirm {
 	}
 
 	fn accepted_among(&self, candidates: &Candidates) -> Set<Key> {
-		let breaking = self.breaking_among(candidates);
-		let mut accepted: Set<Key> =
-			candidates.iter().map(|candidate| candidate.key).filter(|key| !breaking.contains(key)).collect();
-		loop {
-			let follows_an_optional = |candidate: &&&'static Candidate| match &candidate.role {
-				Role::Parameter { earlier_optionals, .. } => {
-					!candidate.is_testable() && !earlier_optionals.iter().all(|key| accepted.contains(key))
-				}
-				_ => false,
-			};
-			let followers: Vec<Key> =
-				candidates.iter().filter(follows_an_optional).map(|candidate| candidate.key).collect();
-			let before = accepted.len();
-			accepted.retain(|key| !followers.contains(key));
-			if accepted.len() == before {
-				return accepted;
-			}
-		}
+		let accepted = without(candidates, &self.breaking_among(candidates));
+		keys_of(&without(&accepted, &after_an_optional(&accepted)))
 	}
 
 	pub fn confirm(&self, judgements: &[&'static Judgement]) -> Vec<&'static Judgement> {

@@ -6,7 +6,7 @@ use super::errors::Errors;
 use super::hunt::Hunt;
 use super::jobs::{FileCheck, Job, Purpose, Rounds};
 use super::problems::Problem;
-use super::{Candidates, Confirm, keys_of, without};
+use super::{Candidates, Confirm, after_an_optional, keys_of, without};
 use crate::evidence::Candidate;
 use crate::facts::{FileId, Set, words_in};
 use crate::threads::{parallel, threads};
@@ -135,7 +135,8 @@ impl Confirm {
 			return;
 		}
 		let broken = std::mem::take(&mut progress.broken);
-		let found = keys_of(&broken.iter().flat_map(|(_, found)| found).copied().collect());
+		let mut found = keys_of(&broken.iter().flat_map(|(_, found)| found).copied().collect());
+		found.extend(after_an_optional(&without(&progress.left, &found)));
 		progress.left = without(&progress.left, &found);
 		progress.asked.clear();
 		let is_first = std::mem::replace(&mut progress.is_first, false);

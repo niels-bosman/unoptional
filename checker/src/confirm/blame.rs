@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use super::problems::Problem;
+use super::problems::{Problem, is_unused};
 use super::{Candidates, Confirm};
 use crate::evidence::Candidate;
-use crate::facts::{FileId, Key, Set};
+use crate::facts::{FileId, Key, Set, words_in};
 use crate::threads::{parallel, threads};
 
 fn is_at_place(problem: &Problem, candidate: &Candidate) -> bool {
@@ -31,8 +31,21 @@ impl Confirm {
 		if !at_place.is_empty() {
 			return at_place;
 		}
+		if is_unused(problem) {
+			return self.users_in(problem, candidates).pop().into_iter().collect();
+		}
 		let named = self.named_in(problem, candidates);
 		if named.len() == 1 { named } else { Candidates::new() }
+	}
+
+	fn users_in(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {
+		let is_user = |candidate: &&&'static Candidate| {
+			let text = self.crew.world.files.text(candidate.key.file);
+			let removed = candidate.blanks.iter().filter_map(|edit| text.get(edit.start as usize..edit.end as usize));
+			problem.spot.file == Some(candidate.key.file)
+				&& removed.flat_map(words_in).any(|word| problem.names.iter().any(|name| name == word))
+		};
+		candidates.iter().filter(is_user).copied().collect()
 	}
 
 	fn named_in(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {
