@@ -12,7 +12,7 @@ npm run test:open-source    # two real apps from GitHub, cloned on the first run
 
 Build the checker again after each change in `checker/`. `PROFILE=fast npm run build:checker` does that in seconds. The tests run in Bun, which `npm install` brings along.
 
-CI tests a pull request on Linux, and `main` on macOS and Windows as well.
+CI tests a pull request on Linux and Windows, and `main` on macOS as well.
 
 ## Speed
 
