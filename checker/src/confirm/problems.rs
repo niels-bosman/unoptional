@@ -7,19 +7,21 @@ use crate::syntax::offset;
 
 const TYPE_IS_TOO_DEEP: i32 = 2589;
 
+pub type Identity = (u32, i32, String);
+
 #[derive(Clone, Copy)]
 pub struct Spot {
 	pub file: Option<FileId>,
 	pub position: u32,
 }
 
+#[derive(Clone)]
 pub struct Problem {
+	pub identity: Identity,
 	pub spot: Spot,
 	pub places: Vec<Spot>,
 	pub names: Vec<String>,
 }
-
-pub type Identity = (u32, i32, String);
 
 fn is_name(c: char) -> bool {
 	c.is_ascii_alphanumeric() || c == '_' || c == '$'
@@ -69,12 +71,8 @@ fn message_of(error: P<Diagnostic>) -> String {
 	message
 }
 
-pub fn is_too_deep(error: P<Diagnostic>) -> bool {
-	error.code() == TYPE_IS_TOO_DEEP
-}
-
-pub fn identity_of(error: P<Diagnostic>) -> Identity {
-	(offset(diagnostic_loc(error).pos()), error.code(), message_of(error))
+pub fn is_too_deep(problem: &Problem) -> bool {
+	problem.identity.1 == TYPE_IS_TOO_DEEP
 }
 
 pub fn problem_of(error: P<Diagnostic>, id_of: impl Fn(&str) -> Option<FileId>) -> Problem {
@@ -83,8 +81,10 @@ pub fn problem_of(error: P<Diagnostic>, id_of: impl Fn(&str) -> Option<FileId>) 
 		position: offset(diagnostic_loc(error).pos()),
 	};
 	let related = error.related_information().iter().copied();
+	let spot = spot_of(error);
 	Problem {
-		spot: spot_of(error),
+		identity: (spot.position, error.code(), message_of(error)),
+		spot,
 		places: std::iter::once(error).chain(related).map(spot_of).collect(),
 		names: names_of(error),
 	}

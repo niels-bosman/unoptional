@@ -54,8 +54,13 @@ impl<'a, L> Lanes<'a, L> {
 		drop(closed);
 	}
 
-	pub fn close_all(&self) {
-		let closed = std::mem::take(&mut *self.idle.lock().unwrap());
-		drop(closed);
+	pub fn make_room(&self) {
+		while checkers_that_fit(self.memory) < threads() {
+			let mut all = self.idle.lock().unwrap();
+			let spare = all.values_mut().filter(|idle| idle.len() > 1).max_by_key(|idle| idle.len());
+			let Some(closed) = spare.and_then(Vec::pop) else { return };
+			drop(all);
+			drop(closed);
+		}
 	}
 }

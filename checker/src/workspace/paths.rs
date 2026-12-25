@@ -100,12 +100,3 @@ pub fn resolve(folder: &str, path: &str) -> String {
 	}
 	with_slashes(&resolved)
 }
-
-pub fn read(file: &str) -> Option<String> {
-	let text = String::from_utf8_lossy(&std::fs::read(file).ok()?).into_owned();
-	Some(text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text))
-}
-
-pub fn is_file(path: &str) -> bool {
-	std::fs::metadata(path).is_ok_and(|found| found.is_file())
-}

@@ -44,4 +44,8 @@ describe.each(Object.entries(apps))('%s', (name, app) => {
 			rmSync(join(root, file))
 		}
 	})
+
+	test('finds it again once that use is gone', async () => {
+		expect(namesOf(await findingsIn(root, app.args))).toEqual(app.reviewedFindings)
+	})
 })

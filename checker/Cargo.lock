@@ -790,6 +790,7 @@ dependencies = [
  "tsrs_spanmap",
  "tsrs_tsoptions",
  "tsrs_vfs",
+ "xxhash-rust",
 ]
 
 [[package]]

@@ -26,6 +26,8 @@ pub struct Ledger {
 	pub names_near_unresolved_imports: Set<&'static str>,
 	pub members_named_aside: Set<&'static str>,
 	pub unset_names: Set<&'static str>,
+	pub names_offered: Set<&'static str>,
+	pub names_withheld: Set<&'static str>,
 }
 
 impl Ledger {

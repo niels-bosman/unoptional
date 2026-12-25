@@ -1,0 +1,127 @@
+mod collect;
+mod compare;
+mod findings;
+mod snapshot;
+
+use std::path::Path;
+
+pub use collect::Notes;
+use compare::{Unchanged, compare};
+use snapshot::Snapshot;
+
+use crate::disk::{print_of_all, seen};
+use crate::finding::Finding;
+use crate::protocol::Settings;
+use crate::recall::{Reader, Store, Writer};
+use crate::workspace::folder_of;
+
+const FOLDER: &str = "node_modules/.cache/unoptional";
+
+pub struct Cache {
+	root: String,
+	file: String,
+	build: u128,
+}
+
+pub struct Known {
+	pub findings: Vec<Finding>,
+	snapshot: Snapshot,
+}
+
+impl Known {
+	pub fn loaded(&self) -> Vec<String> {
+		let folders = self.snapshot.folders.iter();
+		let files = folders.flat_map(|folder| folder.files.iter().map(move |file| (folder.path, file)));
+		files.filter(|(_, file)| file.is_loaded).map(|(path, file)| format!("{path}/{}", file.name)).collect()
+	}
+}
+
+fn folder_for(root: &str) -> Option<String> {
+	let mut above = root;
+	loop {
+		if Path::new(above).join("node_modules").is_dir() {
+			return Some(format!("{above}/{FOLDER}"));
+		}
+		if above.is_empty() {
+			return None;
+		}
+		above = folder_of(above);
+	}
+}
+
+fn read_all(file: &str) -> Option<Reader> {
+	Reader::unsealed(std::fs::read(file).ok()?.leak())
+}
+
+fn write_all(file: &str, content: Writer) -> Option<()> {
+	let unfinished = format!("{file}.{}", std::process::id());
+	std::fs::create_dir_all(folder_of(file)).ok()?;
+	let is_written = std::fs::write(&unfinished, content.sealed()).and_then(|()| std::fs::rename(&unfinished, file));
+	if is_written.is_err() {
+		let _ = std::fs::remove_file(unfinished);
+	}
+	is_written.ok()
+}
+
+impl Cache {
+	pub fn open(settings: &Settings, root: &str) -> Option<Cache> {
+		let build = xxhash_rust::xxh3::xxh3_128(&std::fs::read(std::env::current_exe().ok()?).ok()?);
+		let asked = [
+			root,
+			if settings.schemas { "schemas" } else { "" },
+			if settings.runs_external_code { "code" } else { "" },
+		];
+		let name = print_of_all(asked.into_iter().chain(settings.configs.iter().map(String::as_str)));
+		let file = format!("{}/{name:032x}", folder_for(root)?);
+		Some(Cache { root: root.to_owned(), file, build })
+	}
+
+	pub fn known(&self) -> Option<Known> {
+		let mut from = read_all(&self.file)?;
+		if u128::from_le_bytes(from.fixed()?) != self.build {
+			return None;
+		}
+		let findings = from.all(findings::read)?;
+		let Unchanged { snapshot, is_restamped } = compare(&Snapshot::read(&mut from)?, &self.root)?;
+		if is_restamped {
+			self.write(&findings, &snapshot);
+		}
+		Some(Known { findings, snapshot })
+	}
+
+	fn write(&self, findings: &[Finding], snapshot: &Snapshot) {
+		let mut to = Writer::default();
+		to.fixed(self.build.to_le_bytes());
+		to.all(findings.iter(), findings::write);
+		snapshot.write(&mut to);
+		write_all(&self.file, to);
+	}
+
+	fn steps(&self) -> String {
+		format!("{}-steps", self.file)
+	}
+
+	pub fn store(&self) -> Store {
+		let content = read_all(&self.steps()).and_then(|mut from| {
+			let build = u128::from_le_bytes(from.fixed()?);
+			(build == self.build).then_some(from)
+		});
+		Store::read(content)
+	}
+
+	pub fn save_steps(&self, store: &Store) {
+		let mut to = Writer::default();
+		to.fixed(self.build.to_le_bytes());
+		store.write(&mut to);
+		if seen().is_consistent() {
+			write_all(&self.steps(), to);
+		}
+	}
+
+	pub fn save(&self, findings: &[Finding], notes: Notes) {
+		let snapshot = notes.latest();
+		if seen().is_consistent() {
+			self.write(findings, &snapshot);
+		}
+	}
+}

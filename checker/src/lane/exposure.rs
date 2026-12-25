@@ -39,7 +39,11 @@ impl Lane {
 		}
 	}
 
-	pub fn types_taken_from_outside(&mut self, file: P<SourceFile>, is_offered: impl Fn(&str) -> bool) -> Set<Key> {
+	pub fn types_taken_from_outside(
+		&mut self,
+		file: P<SourceFile>,
+		mut is_offered: impl FnMut(&'static str) -> bool,
+	) -> Set<Key> {
 		let mut taken = Set::default();
 		let Some(module) = file.get().as_node().symbol() else { return taken };
 		for exported in self.checker.get_exports_of_module_exported(module) {

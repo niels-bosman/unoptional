@@ -2,7 +2,6 @@ use tsrs_ast::Kind;
 
 use super::Import;
 use super::builder::Builder;
-use super::signature::has_typed_fields;
 use crate::evidence::names::{EVERYTHING, Name};
 use crate::facts::Set;
 use crate::syntax::*;

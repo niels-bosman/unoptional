@@ -1,0 +1,107 @@
+mod seen;
+mod stamp;
+
+use tsrs_core::tspath;
+use tsrs_vfs::{Entries, FileInfo, osvfs};
+use xxhash_rust::xxh3::{Xxh3, xxh3_128};
+
+pub use seen::{Answer, Read, seen};
+pub use stamp::Stamp;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+	Missing,
+	File,
+	Folder,
+}
+
+pub fn print_of(text: &str) -> u128 {
+	xxh3_128(text.as_bytes())
+}
+
+pub fn print_of_all<'a>(texts: impl IntoIterator<Item = &'a str>) -> u128 {
+	let mut hasher = Xxh3::new();
+	for text in texts {
+		hasher.update(&(text.len() as u64).to_le_bytes());
+		hasher.update(text.as_bytes());
+	}
+	hasher.digest128()
+}
+
+pub fn look_at(path: &str) -> Answer {
+	let path = tspath::normalize_path_cow(path);
+	if tspath::is_network_path(&path) {
+		return Answer { kind: Kind::Missing, is_link: false };
+	}
+	let mut found = std::fs::symlink_metadata(&*path);
+	let is_link = found.as_ref().is_ok_and(|found| found.file_type().is_symlink());
+	if is_link {
+		found = std::fs::metadata(&*path);
+	}
+	let kind = match found {
+		Ok(found) if found.is_dir() => Kind::Folder,
+		Ok(_) => Kind::File,
+		Err(_) => Kind::Missing,
+	};
+	Answer { kind, is_link }
+}
+
+fn kind_of(path: &str) -> Kind {
+	let answer = look_at(path);
+	seen().answer(path, answer);
+	answer.kind
+}
+
+pub fn is_file(path: &str) -> bool {
+	kind_of(path) == Kind::File
+}
+
+pub fn is_folder(path: &str) -> bool {
+	kind_of(path) == Kind::Folder
+}
+
+pub fn read_rule(path: &str) {
+	let stamp = Stamp::of(path);
+	seen().rule(path, Read { stamp, print: print_of_rule(path) });
+}
+
+pub fn print_of_rule(path: &str) -> u128 {
+	std::fs::read(path).map_or(0, |bytes| xxh3_128(&bytes))
+}
+
+pub fn exists(path: &str) -> bool {
+	kind_of(path) != Kind::Missing
+}
+
+pub fn read(path: &str) -> Option<String> {
+	let stamp = Stamp::of(path);
+	let text = osvfs::fs().read_file(path);
+	match &text {
+		Some(text) => seen().read(path, Read { stamp, print: print_of(text) }),
+		None if kind_of(path) == Kind::File => seen().give_up(),
+		None => {}
+	}
+	text
+}
+
+pub fn stat(path: &str) -> Option<FileInfo> {
+	seen().give_up();
+	osvfs::fs().stat(path)
+}
+
+pub fn print_of_entries(entries: &Entries) -> u128 {
+	let (files, folders) = (entries.files.iter(), entries.directories.iter());
+	print_of_all(files.map(String::as_str).chain(["/"]).chain(folders.map(String::as_str)))
+}
+
+pub fn entries(path: &str) -> Entries {
+	let entries = osvfs::fs().get_accessible_entries(path);
+	seen().listed(path, &entries);
+	entries
+}
+
+pub fn real_path(path: &str) -> String {
+	let real = osvfs::fs().realpath(path);
+	seen().leads_to(path, &real);
+	real
+}

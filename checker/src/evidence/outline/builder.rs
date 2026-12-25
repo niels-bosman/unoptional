@@ -2,7 +2,7 @@ use rustc_hash::FxHashMap;
 use tsrs_ast::{Kind, NodeFlags};
 
 use super::Import;
-use super::globals::{is_augmentation, is_declaration, named, names_bound_by};
+use super::globals::{named, names_bound_by};
 use super::private::private_members;
 use super::signature::seen_only_by_callers;
 use crate::evidence::names::{DEFAULT, EVERYTHING, Name};

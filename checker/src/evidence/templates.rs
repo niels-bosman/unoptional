@@ -1,7 +1,9 @@
+use rustc_hash::FxHashMap;
 use tsrs_ast::SourceFile;
 use tsrs_core::P;
 
-use crate::facts::Set;
+use super::ledger::Ledger;
+use crate::facts::{Key, Set};
 
 pub struct Template {
 	start: usize,
@@ -22,8 +24,8 @@ fn is_part_of_name(byte: u8) -> bool {
 
 impl Template {
 	pub fn of(file: P<SourceFile>) -> Template {
-		let text = file.get().original_text();
-		let start = text.find("<template").filter(|_| file.get().file_name().ends_with(".vue"));
+		let text = if file.get().file_name().ends_with(".vue") { file.get().original_text() } else { "" };
+		let start = text.find("<template");
 		let Some(start) = start else { return Template { start: 0, end: 0, text: "", is_in_other_file: false } };
 		let attributes = text[start..].split('>').next().unwrap_or_default().split_whitespace();
 		Template {
@@ -59,5 +61,15 @@ impl Template {
 					|| bytes.get(at + name.len()).is_some_and(|&byte| is_part_of_name(byte));
 			is_inside_name || u32::try_from(at).is_ok_and(|at| known.contains(&at))
 		})
+	}
+}
+
+pub type Mentions = FxHashMap<Key, (Set<u32>, Set<&'static str>)>;
+
+pub fn record_hidden_uses(mentions: Mentions, template: &Template, ledger: &mut Ledger) {
+	for (receiver, (starts, names)) in mentions {
+		if !names.iter().all(|name| template.counts_every_mention(name, &starts)) {
+			ledger.passed_around_receivers.insert(receiver);
+		}
 	}
 }

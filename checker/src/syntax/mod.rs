@@ -1,3 +1,4 @@
+mod declarations;
 mod names;
 mod positions;
 mod styled;
@@ -6,6 +7,7 @@ mod types;
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
 
+pub use declarations::*;
 pub use names::*;
 pub use positions::*;
 pub use styled::*;

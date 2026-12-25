@@ -114,7 +114,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 - **Few false alarms.** It stays silent when it cannot see every caller, and tests changes with TypeScript first.
 - **React and Vue props**, functions, constructors, interfaces and type aliases.
 - **Monorepos.** It follows calls between packages.
-- **Fast.** It checks on all your cores, in Rust, with [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler. VS Code takes 5 seconds.
+- **Fast.** It checks on all your cores, in Rust, with [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler. VS Code takes 5 seconds, and next to nothing when [nothing changed](docs/how-it-works.md#the-cache).
 - **Made for people and agents.** Each line says where, what to change and why.
 
 ## Existing projects
@@ -164,6 +164,7 @@ Without this, `.vue` files are not checked. Install `@vue/content-mapper`, add i
 | `--schemas`         | Also check TypeBox, Zod and Valibot schemas      |
 | `--runExternalCode` | Allow the content mapper that Vue needs          |
 | `--json`            | Print the findings as JSON                       |
+| `--no-cache`        | Check everything again                           |
 
 Want to know more? Read [how it works](docs/how-it-works.md), including what it does not report.
 

@@ -40,20 +40,20 @@ impl Lane {
 	pub(super) fn is_given_something_invented(&mut self, node: N) -> bool {
 		let Some(call) = node.parent().filter(|&call| is_call(call)) else { return false };
 		let Some(at) = call.arguments().iter().position(|&argument| argument == node) else { return false };
-		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
+		let declaration = self.signature_of(call).declaration();
 		declaration.is_some_and(|declaration| invents_what_it_passes(declaration, at))
 	}
 
 	pub fn types_invented_by(&mut self, call: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
 		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
-		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
+		let declaration = self.signature_of(call).declaration();
 		if declaration.is_some_and(invents_its_result) { self.workspace_types_in(expected) } else { &[] }
 	}
 
 	pub fn types_made_up_by(&mut self, base: N) -> &'static [Key] {
 		let made = Some(base).filter(|&base| is(base, Kind::ExpressionWithTypeArguments));
 		let Some(call) = made.and_then(|base| base.expression()).filter(|&call| is_call(call)) else { return &[] };
-		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
+		let declaration = self.signature_of(call).declaration();
 		if declaration.is_some_and(invents_its_result) { self.types_named_at(base) } else { &[] }
 	}
 
@@ -94,7 +94,7 @@ impl Lane {
 		let Some((call, spread)) = call.and_then(|call| Some((call, value.expression()?))) else { return found };
 		let given = self.type_at(spread);
 		if self.is_unchecked(given) {
-			let signature = self.checker.get_resolved_signature_exported(call);
+			let signature = self.signature_of(call);
 			let first = call.arguments().iter().position(|&argument| argument == value).unwrap_or(0);
 			for at in first..signature.parameters().len() {
 				let taken = self.checker.get_type_at_position_exported(signature, at);

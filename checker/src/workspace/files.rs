@@ -4,7 +4,8 @@ use rustc_hash::FxHashMap;
 use tsrs_ast::SourceFile;
 use tsrs_core::P;
 
-use super::{Workspace, read};
+use super::Workspace;
+use crate::disk::read;
 use crate::facts::FileId;
 
 pub struct Files {
@@ -60,6 +61,9 @@ impl Files {
 	}
 	pub fn loaded_ids(&self) -> impl Iterator<Item = FileId> {
 		self.source_of.keys().copied()
+	}
+	pub fn loaded(&self) -> impl Iterator<Item = P<SourceFile>> {
+		self.loaded.keys().copied()
 	}
 	pub fn is_test(&self, id: FileId) -> bool {
 		self.tests[id.index()]

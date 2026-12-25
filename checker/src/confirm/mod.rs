@@ -3,9 +3,11 @@ mod blame;
 mod draft;
 mod edited;
 mod errors;
+mod hunt;
 mod jobs;
 mod plan;
 mod problems;
+mod recalled;
 mod rounds;
 mod search;
 
@@ -24,7 +26,7 @@ type Candidates = Vec<&'static Candidate>;
 pub struct Confirm {
 	crew: &'static Crew,
 	verdict: &'static Verdict,
-	drafts: Drafts,
+	drafts: &'static Drafts,
 	baselines: Vec<Baseline>,
 	baselines_alone: Vec<Baseline>,
 	reached: Mutex<FxHashMap<Key, Arc<OnceLock<Set<FileId>>>>>,
@@ -44,7 +46,7 @@ impl Confirm {
 		Confirm {
 			crew,
 			verdict,
-			drafts: Drafts::default(),
+			drafts: Box::leak(Box::default()),
 			baselines: baselines(),
 			baselines_alone: baselines(),
 			reached: Mutex::default(),

@@ -3,7 +3,7 @@
 A command that finds optional TypeScript values that every caller supplies.
 
 - `npm run build:checker` builds the checker in `checker/`. Do this first, and again after each change there. `PROFILE=fast` makes that take seconds.
-- `npm run verify` checks everything in about 20 seconds, and `npm run lint:checker` checks the Rust code. Run both before you say you are done.
+- `npm run verify` checks everything in under a minute, and `npm run lint:checker` checks the Rust code. Run both before you say you are done.
 - `npm test -- test/fields.test.ts -t 'name'` runs one test.
 
 The rules are in `checker/src`, in Rust. `src` is the command around it, in TypeScript.
