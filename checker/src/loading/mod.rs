@@ -141,7 +141,7 @@ impl Loader {
 			|file: &P<SourceFile>| is_script(file.get().file_name()) || file.get().file_name().ends_with(".json");
 		if !self.runs_external_code && !own.iter().all(is_known) {
 			return Err(format!(
-				"{name} uses content mappers, which run code from your dependencies. Pass --runExternalCode to allow that."
+				"{name} uses content mappers, which run code from your dependencies. Leave out --no-runExternalCode to allow that."
 			));
 		}
 		if self.runs_external_code {

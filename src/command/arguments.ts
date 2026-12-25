@@ -11,9 +11,9 @@ Name files or folders to report and fix only those. It still looks for callers e
   --fix                Make the findings required in your files, where that is safe
   --suppress           Accept all current findings, so that only new ones are reported
   --schemas            Also check optional properties of TypeBox, Zod and Valibot schemas
-  --runExternalCode    Let content mappers from your dependencies run (needed for Vue)
   --json               Print the findings as JSON
   --no-cache           Check everything again, without the results of earlier runs
+  --no-runExternalCode Do not run content mappers from your dependencies (needed for Vue)
   --help               Show this text
 
 Exit codes: 0 nothing new to change, 1 something found, 2 the check could not run.`
@@ -28,7 +28,7 @@ const parse = (args: string[]) =>
 			fix: { type: 'boolean', default: false },
 			help: { type: 'boolean', short: 'h', default: false },
 			json: { type: 'boolean', default: false },
-			runExternalCode: { type: 'boolean', default: false },
+			runExternalCode: { type: 'boolean', default: true },
 			schemas: { type: 'boolean', default: false },
 			suppress: { type: 'boolean', default: false },
 		},

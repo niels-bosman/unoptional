@@ -20,7 +20,7 @@ const completeOptions = ({
 	fix = false,
 	paths = [],
 	root,
-	runExternalCode = false,
+	runExternalCode = true,
 	schemas = false,
 	suppressions = {},
 }: Options): Settings => ({ cache, configs, fix, paths, root, runExternalCode, schemas, suppressions })

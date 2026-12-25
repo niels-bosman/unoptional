@@ -177,7 +177,7 @@ describe('looks again after a change of', () => {
 			await runCli(root)
 			plant(root, ADVICE, PLANTED)
 
-			for (const args of [['--schemas'], ['--runExternalCode'], ['tsconfig.json']]) {
+			for (const args of [['--schemas'], ['--no-runExternalCode'], ['tsconfig.json']]) {
 				expect(await runCli(root, args)).toEqual(await uncached(root, args))
 			}
 			expect((await runCli(root)).output).toContain(PLANTED)
@@ -203,14 +203,13 @@ describe('looks again after a change of what translates other files:', () => {
 		['what npm installed', 'node_modules/.package-lock.json', '{ "packages": {} }'],
 	])('%s', (_, file, content) =>
 		withFolder(withMapper, async root => {
-			const args = ['--runExternalCode']
-			const first = await runCli(root, args)
+			const first = await runCli(root)
 
 			expect(first.output).toContain(ADVICE)
 			plant(root, ADVICE, PLANTED)
-			expect((await runCli(root, args)).output).toContain(PLANTED)
+			expect((await runCli(root)).output).toContain(PLANTED)
 			write(root, file, content)
-			expect(await runCli(root, args)).toEqual(first)
+			expect(await runCli(root)).toEqual(first)
 		}),
 	)
 })

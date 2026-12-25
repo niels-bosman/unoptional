@@ -73,8 +73,8 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 				'tsconfig.json': config({}, { contentMappers: [{ package: '@vue/content-mapper', extensions: ['.vue'] }] }),
 				'src/App.vue': '<template><i /></template>',
 			},
-			[],
-			'--runExternalCode',
+			['--no-runExternalCode'],
+			'--no-runExternalCode',
 		],
 		[
 			'a content mapper that is not installed',
@@ -83,7 +83,7 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 				'src/App.vue': '<template><i /></template>',
 				'src/main.ts': 'export {}',
 			},
-			['--runExternalCode'],
+			[],
 			"'no-such-mapper' could not be resolved",
 		],
 	])('exits with 2 and a clear message for %s', async (_, files, args, message) => {
@@ -95,7 +95,7 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 	})
 })
 
-test('runs no code of a content mapper without permission', async () => {
+test('runs the code of a content mapper unless told not to', async () => {
 	const mapper = 'app/node_modules/spy-mapper'
 	const files = {
 		'app/tsconfig.json': config({}, { contentMappers: [{ package: 'spy-mapper', extensions: ['.vue'] }] }),
@@ -110,7 +110,11 @@ test('runs no code of a content mapper without permission', async () => {
 			return existsSync(join(root, mapper, 'ran'))
 		})
 
-	expect(await Promise.all([didRun([]), didRun(['--runExternalCode'])])).toEqual([false, true])
+	expect(await Promise.all([[], ['--runExternalCode'], ['--no-runExternalCode']].map(didRun))).toEqual([
+		true,
+		true,
+		false,
+	])
 })
 
 test('reads a folder that is named like a source file', async () => {

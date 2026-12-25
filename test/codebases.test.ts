@@ -18,7 +18,7 @@ describe.each(readdirSync(root))('%s', name => {
 	const files = filesIn(folder)
 
 	test('reports exactly the marked lines', async () => {
-		const found = namesOf(await findingsIn(folder, ['--runExternalCode']))
+		const found = namesOf(await findingsIn(folder))
 
 		expect(found).toEqual(markedIn(files))
 		expect(found).not.toEqual([])

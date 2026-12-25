@@ -5,7 +5,6 @@ const mappers: Array<[string, string]> = [
 	['@chatium/vue-ts-mapper-rs', '@chatium/vue-ts-mapper-rs'],
 	['@vue/content-mapper', '@vue/content-mapper'],
 ]
-const flags = ['--runExternalCode']
 
 describe.each(mappers)('with %s', (_, mapper) => {
 	const base: Files = {
@@ -108,7 +107,7 @@ describe.each(mappers)('with %s', (_, mapper) => {
 					),
 				},
 			],
-		])('%s', (_name, files) => expectMarked({ ...base, ...files }, flags))
+		])('%s', (_name, files) => expectMarked({ ...base, ...files }))
 	})
 
 	describe('stays silent about a prop', () => {
@@ -165,10 +164,10 @@ describe.each(mappers)('with %s', (_, mapper) => {
 				'that a component test leaves out',
 				{ 'src/Chip.test.ts': `import { h } from 'vue'\nimport Chip from './Chip.vue'\nh(Chip, {})` },
 			],
-		])('%s', (_name, twist) => expectSilencedBy(files, twist, flags))
+		])('%s', (_name, twist) => expectSilencedBy(files, twist))
 
 		test('of a page that nothing renders', () =>
-			expectMarked({ ...base, 'src/Page.vue': chip(`defineProps<{ label?: string }>()`) }, flags))
+			expectMarked({ ...base, 'src/Page.vue': chip(`defineProps<{ label?: string }>()`) }))
 	})
 
 	test('stays silent about a function that a template also calls without the argument', () =>
@@ -186,7 +185,6 @@ describe.each(mappers)('with %s', (_, mapper) => {
 					`const pad = (text: string, size = 2) => text.padEnd(size)`,
 				),
 			},
-			flags,
 		))
 
 	describe('stays silent when a template in another file may leave it out', () => {
@@ -214,7 +212,7 @@ describe.each(mappers)('with %s', (_, mapper) => {
 					'src/Page.vue': page('<template src="./page.html"></template>', `import Chip from './Chip.vue'`),
 				},
 			],
-		])('%s', (_, files, twist) => expectSilencedBy({ ...base, ...files }, twist, flags))
+		])('%s', (_, files, twist) => expectSilencedBy({ ...base, ...files }, twist))
 	})
 
 	test('stays silent about a function that a template passes to an event', () =>
@@ -232,6 +230,5 @@ describe.each(mappers)('with %s', (_, mapper) => {
 					`const log = (event?: unknown) => { console.log(event) }`,
 				),
 			},
-			flags,
 		))
 })

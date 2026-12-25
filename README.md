@@ -149,7 +149,7 @@ Run `npx unoptional --fix` first, then `npx oxlint --fix-suggestions`.
 
 ## Vue
 
-Without this, `.vue` files are not checked. Install `@vue/content-mapper`, add it to your `tsconfig.json`, and add `--runExternalCode` to the command:
+Without this, `.vue` files are not checked. Install `@vue/content-mapper` and add it to your `tsconfig.json`:
 
 ```json
 { "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }] }
@@ -157,14 +157,14 @@ Without this, `.vue` files are not checked. Install `@vue/content-mapper`, add i
 
 ## Options
 
-| Option              | What it does                                     |
-| ------------------- | ------------------------------------------------ |
-| `--fix`             | Fix what is safe to fix                          |
-| `--suppress`        | Accept current findings and report only new ones |
-| `--schemas`         | Also check TypeBox, Zod and Valibot schemas      |
-| `--runExternalCode` | Allow the content mapper that Vue needs          |
-| `--json`            | Print the findings as JSON                       |
-| `--no-cache`        | Check everything again                           |
+| Option                 | What it does                                     |
+| ---------------------- | ------------------------------------------------ |
+| `--fix`                | Fix what is safe to fix                          |
+| `--suppress`           | Accept current findings and report only new ones |
+| `--schemas`            | Also check TypeBox, Zod and Valibot schemas      |
+| `--json`               | Print the findings as JSON                       |
+| `--no-cache`           | Check everything again                           |
+| `--no-runExternalCode` | Do not run the content mapper that Vue needs     |
 
 Want to know more? Read [how it works](docs/how-it-works.md), including what it does not report.
 
