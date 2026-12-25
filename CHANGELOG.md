@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0](https://github.com/niels-bosman/unoptional/compare/v0.5.0...v0.6.0) (2026-12-25)
+
+
+### Features
+
+* report `| null` and `| undefined` that nobody passes, and warn about optionals that only tests need ([#26](https://github.com/niels-bosman/unoptional/issues/26)) ([05be4e4](https://github.com/niels-bosman/unoptional/commit/05be4e4f51a4ad1554edf23ccf98b4929724ad1c))
+
+
+### Bug Fixes
+
+* stay silent about values from an object without a type ([#29](https://github.com/niels-bosman/unoptional/issues/29)) ([bf04381](https://github.com/niels-bosman/unoptional/commit/bf043813b78dae20563cb509921c9f9beea604b0))
+
+
+### Performance Improvements
+
+* check a full project up to 1.6x faster, with the same findings ([#28](https://github.com/niels-bosman/unoptional/issues/28)) ([066523d](https://github.com/niels-bosman/unoptional/commit/066523d1ed2cc3221c9e2a0a3553ae4701ecdbf7))
+
 ## [0.5.0](https://github.com/niels-bosman/unoptional/compare/v0.4.1...v0.5.0) (2026-12-25)
 
 
