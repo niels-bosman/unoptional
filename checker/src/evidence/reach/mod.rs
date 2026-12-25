@@ -1,7 +1,9 @@
 mod graph;
+mod hub;
+mod marks;
 mod names;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rustc_hash::FxHashMap;
 
@@ -12,19 +14,26 @@ use crate::facts::{FileId, Key, Set};
 use crate::syntax::{N, offset};
 use crate::workspace::{Files, is_java_script};
 use graph::Graph;
+use hub::Hub;
+use marks::Marks;
 use names::WHOLE;
 
 type Spot = (FileId, Name);
 
+struct Map {
+	graph: Graph,
+	hub: OnceLock<Hub>,
+}
+
 pub struct Reach {
-	graph: Arc<Graph>,
+	map: Arc<Map>,
 	scripts: Arc<Set<FileId>>,
 }
 
 pub struct Reached {
-	graph: Arc<Graph>,
+	map: Arc<Map>,
 	scripts: Arc<Set<FileId>>,
-	seen: Vec<u64>,
+	seen: Marks,
 	files: Set<FileId>,
 	unlisted: FxHashMap<FileId, Set<Name>>,
 }
@@ -56,11 +65,13 @@ impl Parts {
 	}
 }
 
-impl Reached {
-	fn has_seen(&self, node: u32) -> bool {
-		self.seen[node as usize / 64] & (1 << (node % 64)) != 0
+impl Map {
+	fn hub(&self) -> &Hub {
+		self.hub.get_or_init(|| Hub::of(&self.graph))
 	}
+}
 
+impl Reached {
 	pub fn has(&self, file: FileId) -> bool {
 		self.files.contains(&file)
 	}
@@ -70,14 +81,14 @@ impl Reached {
 	}
 
 	fn names_in(&self, file: FileId) -> impl Iterator<Item = Name> {
-		let (own, first) = (&self.graph.names[file.index()], self.graph.first[file.index()]);
-		let seen = (0..own.nodes()).filter(move |&at| self.has_seen(first + at)).filter_map(|at| own.at(at));
+		let (own, first) = (&self.map.graph.names[file.index()], self.map.graph.first[file.index()]);
+		let seen = (0..own.nodes()).filter(move |&at| self.seen.has(first + at)).filter_map(|at| own.at(at));
 		seen.chain(self.unlisted.get(&file).into_iter().flatten().copied())
 	}
 
 	pub fn parts_of(&self, survey: &Survey) -> Parts {
 		let file = survey.id;
-		if self.scripts.contains(&file) || self.has_seen(self.graph.first[file.index()] + WHOLE) {
+		if self.scripts.contains(&file) || self.seen.has(self.map.graph.first[file.index()] + WHOLE) {
 			return Parts::Whole;
 		}
 		let mut statements = Vec::new();
@@ -105,7 +116,7 @@ impl Reached {
 	}
 
 	fn reach(&mut self, (file, name): Spot, queue: &mut Vec<u32>, unlisted: &mut Vec<Spot>) {
-		if let Some(node) = self.graph.node(file, name) {
+		if let Some(node) = self.map.graph.node(file, name) {
 			queue.push(node);
 		} else if self.unlisted.entry(file).or_default().insert(name) {
 			self.files.insert(file);
@@ -114,7 +125,8 @@ impl Reached {
 	}
 
 	fn follow(&mut self, spots: impl Iterator<Item = Spot>) {
-		let graph = Arc::clone(&self.graph);
+		let map = Arc::clone(&self.map);
+		let (graph, hub) = (&map.graph, map.hub());
 		let (mut queue, mut unlisted) = (Vec::new(), Vec::new());
 		spots.for_each(|spot| self.reach(spot, &mut queue, &mut unlisted));
 		while let Some((file, name)) = unlisted.pop() {
@@ -124,16 +136,19 @@ impl Reached {
 				self.reach((importer.file, local), &mut queue, &mut unlisted);
 			}
 		}
-		let mut are_reached = vec![false; graph.names.len() + 1];
 		while let Some(node) = queue.pop() {
-			let (word, bit) = (node as usize / 64, 1 << (node % 64));
-			if self.seen[word] & bit == 0 {
-				self.seen[word] |= bit;
-				are_reached[graph.owners[node as usize] as usize] = true;
-				queue.extend(graph.after(node).iter().filter(|&&next| !self.has_seen(next)));
+			if self.seen.has(node) {
+				continue;
+			}
+			if hub.members.has(node) {
+				self.seen.add_all(&hub.reached);
+			} else {
+				self.seen.add(node);
+				queue.extend(graph.after(node).iter().filter(|&&next| !self.seen.has(next)));
 			}
 		}
-		let reached = are_reached.iter().take(graph.names.len()).enumerate().filter(|(_, is_reached)| **is_reached);
+		let nodes = graph.first.windows(2).enumerate();
+		let reached = nodes.filter(|(_, nodes)| (nodes[0]..nodes[1]).any(|node| self.seen.has(node)));
 		self.files.extend(reached.map(|(file, _)| FileId(file as u32)));
 	}
 }
@@ -145,7 +160,10 @@ impl Reach {
 		for (file, outline) in outlines {
 			by_file[file.index()] = Some(outline);
 		}
-		Reach { graph: Arc::new(Graph::new(&by_file)), scripts: Arc::new(scripts) }
+		let map = Arc::new(Map { graph: Graph::new(&by_file), hub: OnceLock::new() });
+		let ahead = Arc::clone(&map);
+		std::thread::spawn(move || _ = ahead.hub());
+		Reach { map, scripts: Arc::new(scripts) }
 	}
 
 	pub fn files_affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
@@ -164,9 +182,9 @@ impl Reach {
 
 	pub fn nothing(&self) -> Reached {
 		Reached {
-			graph: Arc::clone(&self.graph),
+			map: Arc::clone(&self.map),
 			scripts: Arc::default(),
-			seen: vec![0; self.graph.owners.len() / 64 + 1],
+			seen: Marks::new(self.map.graph.owners.len()),
 			files: Set::default(),
 			unlisted: FxHashMap::default(),
 		}
