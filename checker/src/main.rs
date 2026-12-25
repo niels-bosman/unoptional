@@ -35,6 +35,7 @@ fn main() -> Result<()> {
 	stdin().read_line(&mut input)?;
 	std::thread::spawn(stop_with_the_command);
 	tsrs_core::fast::set_enabled(true);
+	tsrs_compiler::enable_lazy_dts();
 	println!("{}", threads::with_large_stack(|| answer(&input)));
 	exit(0)
 }
