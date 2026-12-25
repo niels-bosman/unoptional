@@ -2,7 +2,7 @@ use crate::finding::{Finding, Status};
 use crate::recall::{Reader, Writer};
 
 pub(super) fn write(to: &mut Writer, finding: &Finding) {
-	for text in [finding.kind, finding.name, finding.owner, &finding.file, &finding.advice] {
+	for text in [finding.kind, finding.name, finding.owner, finding.never_passed, &finding.file, &finding.advice] {
 		to.text(text);
 	}
 	for number in [finding.line, finding.column, finding.callers] {
@@ -13,13 +13,14 @@ pub(super) fn write(to: &mut Writer, finding: &Finding) {
 }
 
 pub(super) fn read(from: &mut Reader) -> Option<Finding> {
-	let (kind, name, owner) = (from.text()?, from.text()?, from.text()?);
+	let (kind, name, owner, never_passed) = (from.text()?, from.text()?, from.text()?, from.text()?);
 	let (file, advice) = (from.text()?, from.text()?);
 	let (line, column, callers) = (from.number()?, from.number()?, from.number()?);
 	Some(Finding {
 		kind,
 		name,
 		owner,
+		never_passed,
 		file: file.to_owned(),
 		line: line as usize,
 		column: column as usize,

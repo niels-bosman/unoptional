@@ -24,9 +24,18 @@ An optional that nobody leaves out hides mistakes and adds safety checks that ne
   formatPrice(25, 'GBP')
 ```
 
-Coding agents often add a `?` to be safe, then copy the ones they find. unoptional stops that from spreading.
+It does the same for a `| null` or `| undefined` that nobody passes:
 
-Most lint rules look at one file at a time, so they cannot see callers in other files. [Knip](https://knip.dev) finds code that nobody uses. [Fallow](https://fallow.tools/docs/rules/constant-parameter/) can find a parameter default that no call needs, if you turn on that rule and its type-aware analysis. unoptional also checks `?`, props and fields, and can fix what it finds.
+```diff
+- const greet = (name: string | null) => …
++ const greet = (name: string) => …
+
+  greet('Ada')
+```
+
+Coding agents often add these to be safe, then copy the ones they find. unoptional stops that from spreading.
+
+Most lint rules look at one file at a time, so they cannot see callers in other files. [Knip](https://knip.dev) finds code that nobody uses. [Fallow](https://fallow.tools/docs/rules/constant-parameter/) can find a parameter default that no call needs, if you turn on that rule and its type-aware analysis. unoptional also checks `?`, `| null`, props and fields, and can fix what it finds.
 
 ## Getting started
 

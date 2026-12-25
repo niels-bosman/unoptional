@@ -1,5 +1,7 @@
+use rustc_hash::FxHashMap;
+
 use crate::facts::Key;
-use crate::lane::Proof;
+use crate::lane::{Definition, Proof};
 
 pub const STAND_INS: [(&str, &str); 3] = [("string", ":ª"), ("number", ":µ"), ("boolean", ":º")];
 
@@ -28,6 +30,7 @@ pub enum Role {
 
 pub struct Candidate {
 	pub key: Key,
+	pub declaration: Key,
 	pub name: &'static str,
 	pub owner: &'static str,
 	pub start: u32,
@@ -35,6 +38,7 @@ pub struct Candidate {
 	pub proof: Proof,
 	pub blanks: Vec<Edit>,
 	pub advice: String,
+	pub never_passed: &'static str,
 	pub rewrites: Vec<Rewrite>,
 }
 
@@ -47,5 +51,34 @@ impl Candidate {
 	}
 	pub fn is_testable(&self) -> bool {
 		!self.blanks.is_empty()
+	}
+}
+
+#[derive(Default)]
+pub struct ByDeclaration(FxHashMap<Key, Vec<&'static Candidate>>);
+
+impl ByDeclaration {
+	pub fn iter(&self) -> impl Iterator<Item = &'static Candidate> {
+		self.0.values().flatten().copied()
+	}
+
+	pub fn among(&self, definitions: &[Definition]) -> impl Iterator<Item = &'static Candidate> {
+		definitions.iter().filter_map(|definition| self.0.get(&definition.key)).flatten().copied()
+	}
+}
+
+impl Extend<&'static Candidate> for ByDeclaration {
+	fn extend<I: IntoIterator<Item = &'static Candidate>>(&mut self, candidates: I) {
+		for candidate in candidates {
+			self.0.entry(candidate.declaration).or_default().push(candidate);
+		}
+	}
+}
+
+impl FromIterator<&'static Candidate> for ByDeclaration {
+	fn from_iter<I: IntoIterator<Item = &'static Candidate>>(candidates: I) -> ByDeclaration {
+		let mut all = ByDeclaration::default();
+		all.extend(candidates);
+		all
 	}
 }

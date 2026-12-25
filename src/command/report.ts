@@ -23,10 +23,13 @@ const callersOf = ({ callers, kind }: Finding) => {
 	return `${callers === 2 ? 'both' : `all ${callers}`} ${noun}s pass it`
 }
 
+const reasonFor = (finding: Finding) =>
+	finding.neverPassed === '' ? callersOf(finding) : `nobody passes \`${finding.neverPassed}\``
+
 const messageFor = (finding: Finding) => {
 	const { advice, name, owner } = finding
 
-	return `\`${name}\`${owner === '' ? '' : ` of \`${owner}\``}: ${advice}, ${callersOf(finding)}`
+	return `\`${name}\`${owner === '' ? '' : ` of \`${owner}\``}: ${advice}, ${reasonFor(finding)}`
 }
 
 const reportFile = ([file, findings]: [string, Finding[]]) => {

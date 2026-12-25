@@ -26,6 +26,7 @@ pub struct Finding {
 	pub column: usize,
 	pub callers: usize,
 	pub passed_at: Vec<String>,
+	pub never_passed: &'static str,
 	pub advice: String,
 	pub status: Status,
 }
@@ -86,6 +87,7 @@ impl Finding {
 			column,
 			callers: judgement.callers.len(),
 			passed_at: first_places(&judgement.callers, world),
+			never_passed: candidate.never_passed,
 			advice: candidate.advice.clone(),
 			status: if candidate.rewrites.is_empty() { Status::Manual } else { Status::Fixable },
 		}

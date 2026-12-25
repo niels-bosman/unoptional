@@ -156,7 +156,7 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 	}
 	let files = crew.world.files;
 	let paths = covered_paths(&root, &settings.paths, || files.loaded_ids().map(|file| files.name(file)))?;
-	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings.schemas)));
+	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings)));
 	let notes = cache.as_ref().map(|_| take_notes(crew));
 	let confirm = Confirm::new(crew, verdict);
 	let reported = confirm.confirm(&verdict.judgements.iter().collect::<Vec<_>>());

@@ -1,8 +1,8 @@
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind};
 
+use super::arguments::Call;
 use super::candidates::{Candidate, Role};
-use super::doubts::record_sources;
 use super::escapes::is_handed_out;
 use super::index::Index;
 use super::ledger::Ledger;
@@ -47,21 +47,10 @@ impl Recorder<'_> {
 		if is_evidence {
 			relate(&mut self.ledger.uses_by_receiver, receiver.key, site);
 		}
-		let passed = call.arguments();
-		let spread = passed.iter().position(|&argument| is(argument, Kind::SpreadElement)).unwrap_or(usize::MAX);
+		let call = Call { node: call, site, is_evidence };
 		for &candidate in self.parameters.get(&receiver.key).into_iter().flatten() {
-			let Role::Parameter { index, .. } = candidate.role else { continue };
-			let value = passed.get(index).filter(|_| index < spread);
-			if value.is_none_or(|&value| self.lane.is_possibly_absent(value, candidate.proof)) {
-				let own = value.filter(|_| !self.survey.is_test);
-				let copied = own.map_or(&[][..], |&value| self.lane.definitions_copied(value));
-				if !copied.iter().any(|definition| definition.key == candidate.key) {
-					self.ledger.omitted_candidates.insert(candidate.key);
-				}
-			} else if is_evidence {
-				relate(&mut self.ledger.suppliers_by_candidate, candidate.key, site);
-				let sources = value.map_or(Vec::new(), |&value| self.lane.declarations_behind(value));
-				record_sources(&sources, candidate.key, self.ledger);
+			if let Role::Parameter { index, .. } = candidate.role {
+				call.record_argument(index, candidate, self.lane, self.survey, self.ledger);
 			}
 		}
 	}
@@ -140,7 +129,7 @@ impl Recorder<'_> {
 impl<'a> Callers<'a> {
 	pub fn of(index: &'a Index, crew: &Crew) -> Callers<'a> {
 		let mut parameters = Parameters::default();
-		for &candidate in index.candidates.values() {
+		for candidate in index.candidates.iter() {
 			if let Role::Parameter { receiver, .. } = candidate.role {
 				parameters.entry(receiver).or_default().push(candidate);
 			}

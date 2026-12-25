@@ -11,6 +11,10 @@ An optional is reported only when all of this holds:
 
 Removing a `?` never changes what your code does, but removing a default can. So for a default, the type of a value is not enough: unoptional follows the value back through your own functions, to see where it comes from. A default also stays when only a test needs it, because the test passes an incomplete stand-in.
 
+### `| null` and `| undefined`
+
+These are checked in the same way on parameters, props and fields, each on its own. So one value can be reported twice: `id?: string | null` once for the `?` and once for the `| null`. For `null`, only a value that can be `null` counts against it. Leaving the value out does not, because that gives `undefined`. A `| undefined` next to a `?` or a default is not reported, because it adds nothing there.
+
 ## What it does not report
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
@@ -28,12 +32,14 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
 - Values that contradict their type can fool it, for example from a wrong `.d.ts` file.
 - It does not see that a value is taken away by React's `cloneElement`.
+- A `null` or `undefined` is only found where it is written. It is not found behind the name of a type, as in `type Id = string | null`, or in a property of a class.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 
 ## What `--fix` leaves to you
 
 - **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
 - **Schemas.** Clients outside your repository may leave the value out, and only you can know.
+- **A type with a comment in the part that has to go**, as in `string /* the id */ | null`, so that the comment is not lost.
 - **Safety checks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used. [Oxlint finds these](../README.md#use-with-oxlint).
 
 If a file changes during the check, it stops before writing.
@@ -71,6 +77,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 			"column": 38,
 			"callers": 2,
 			"passedAt": ["src/cart.ts:12:3", "src/invoice.ts:40:9"],
+			"neverPassed": "",
 			"advice": "remove the `?`",
 			"status": "fixable"
 		}
@@ -81,6 +88,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `kind` is `parameter`, `prop`, `field` or `schema`.
 - `owner` is the function, class, type or component that it belongs to. It is empty when that has no name.
 - `callers` counts all places that pass the value, and `passedAt` lists the first ten.
+- `neverPassed` is `null` or `undefined` when that is what nobody passes. It is empty when the finding is about a `?` or a default.
 - `status` is `fixable`, `manual` for what you have to change by hand, or `fixed` after `--fix`. Accepted findings are only counted, as `suppressed`.
 
 ## Exit codes

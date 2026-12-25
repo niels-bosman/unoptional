@@ -16,6 +16,7 @@ export type Finding = {
 	column: number
 	callers: number
 	passedAt: string[]
+	neverPassed: 'null' | 'undefined' | ''
 	advice: string
 	status: 'fixable' | 'fixed' | 'manual' | 'suppressed'
 }

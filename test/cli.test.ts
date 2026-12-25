@@ -50,6 +50,7 @@ Checked 1 file in 0.1s.
 					column: 28,
 					callers: 2,
 					passedAt: ['src/main.ts:2:1', 'src/main.ts:3:1'],
+					neverPassed: '',
 					advice: 'replace the default by `: number`',
 					status: 'fixable',
 				},

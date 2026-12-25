@@ -3,10 +3,10 @@ use tsrs_ast::Kind;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::reach::Parts;
-use super::supplies::spread_in;
+use super::supply::spread_in;
 use super::survey::Survey;
-use crate::facts::Set;
-use crate::lane::{Lane, Proof, arrives_unnamed};
+use crate::facts::{Key, Set};
+use crate::lane::{Definition, Lane, Proof, arrives_unnamed};
 use crate::syntax::*;
 
 fn is_assignment(node: N) -> bool {
@@ -61,59 +61,99 @@ pub fn unset_at(node: N) -> Option<&'static str> {
 	}
 }
 
-fn removed_at(lane: &mut Lane, change: N) -> Option<(N, Option<&'static str>)> {
-	match change.kind() {
-		Kind::DeleteExpression => holder_and_name(change.expression()?),
-		Kind::BinaryExpression => {
-			let binary = change.as_binary_expression();
-			lane.is_possibly_absent(binary.right.get(), Proof::OfTypes).then(|| holder_and_name(binary.left)).flatten()
-		}
-		_ => {
-			let (&holder, rest) = change.arguments().split_first()?;
-			Some((holder, rest.first().and_then(|&key| written_name(key))))
-		}
-	}
+struct Change<'a> {
+	survey: &'a Survey,
+	index: &'a Index,
+	names: &'a Set<&'static str>,
 }
 
-fn record_merged(lane: &mut Lane, parts: &[N], index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
-	for &holder in parts {
-		for (name, definitions) in lane.properties_at(holder, names) {
-			let may_take_away = |&part: &N| lane.may_hold(part, name) && !lane.surely_holds(part, name);
-			if parts.iter().skip(1).any(may_take_away) {
-				let keys = definitions.iter().map(|definition| definition.key);
-				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+impl Change<'_> {
+	fn omit(
+		&self,
+		definitions: &[Definition],
+		place: N,
+		ledger: &mut Ledger,
+		mut is_emptied: impl FnMut(Proof) -> bool,
+	) {
+		let start = || original_start(place, self.survey.file).unwrap_or(u32::MAX);
+		for candidate in self.index.candidates.among(definitions).filter(|candidate| is_emptied(candidate.proof)) {
+			ledger.omit(candidate, self.survey.is_test, Key::site(self.survey.id, start()));
+		}
+	}
+
+	fn merged(&self, lane: &mut Lane, merge: N, ledger: &mut Ledger) {
+		let parts = merge.arguments();
+		for &holder in parts {
+			for (name, definitions) in lane.properties_at(holder, self.names) {
+				self.omit(definitions, merge, ledger, |proof| {
+					let mut changing = parts.iter().skip(1);
+					if proof == Proof::AgainstNull {
+						changing.any(|&part| lane.may_hold_null(part, name))
+					} else {
+						changing.any(|&part| lane.may_hold(part, name) && !lane.surely_holds(part, name))
+					}
+				});
 			}
 		}
 	}
-}
 
-fn record_missing(lane: &mut Lane, cast: N, index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
-	let value = if is_call(cast) { cast.arguments().first().copied() } else { layers_of(cast).last() };
-	let Some(value) = value.filter(|_| !is_call(cast) || lane.is_invented(cast)) else { return };
-	for (name, definitions) in lane.properties_at(cast, names) {
-		if !lane.surely_holds(value, name) {
-			let keys = definitions.iter().map(|definition| definition.key);
-			ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+	fn missing(&self, lane: &mut Lane, cast: N, ledger: &mut Ledger) {
+		let value = if is_call(cast) { cast.arguments().first().copied() } else { layers_of(cast).last() };
+		let Some(value) = value.filter(|_| !is_call(cast) || lane.is_invented(cast)) else { return };
+		for (name, definitions) in lane.properties_at(cast, self.names) {
+			self.omit(definitions, cast, ledger, |proof| {
+				if proof == Proof::AgainstNull {
+					lane.may_hold_null(value, name)
+				} else {
+					!lane.surely_holds(value, name)
+				}
+			});
 		}
 	}
-}
 
-fn record_unnamed(lane: &mut Lane, literal: N, index: &Index, names: &Set<&'static str>, ledger: &mut Ledger) {
-	let properties = literal.properties();
-	for (at, &property) in properties.iter().enumerate().filter(|&(_, &property)| arrives_unnamed(property)) {
-		if !lane.may_unset(property) {
-			continue;
-		}
-		let mut held = lane.expected_properties(literal, names);
-		for holder in properties[..at].iter().filter_map(|&before| spread_in(before)) {
-			held.extend(lane.properties_at(holder, names));
-		}
-		for (name, definitions) in held {
-			let is_set_later = properties[at + 1..].iter().any(|&later| name_of(later) == name);
-			if !is_set_later && lane.may_be_named(property, name) {
-				let keys = definitions.iter().map(|definition| definition.key);
-				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
+	fn unnamed(&self, lane: &mut Lane, literal: N, ledger: &mut Ledger) {
+		let properties = literal.properties();
+		for (at, &property) in properties.iter().enumerate().filter(|&(_, &property)| arrives_unnamed(property)) {
+			let proofs = [Proof::OfTypes, Proof::AgainstNull].map(|proof| lane.may_empty(property, proof));
+			if proofs == [false, false] {
+				continue;
 			}
+			let mut held = lane.expected_properties(literal, self.names);
+			for holder in properties[..at].iter().filter_map(|&before| spread_in(before)) {
+				held.extend(lane.properties_at(holder, self.names));
+			}
+			for (name, definitions) in held {
+				let is_set_later = properties[at + 1..].iter().any(|&later| name_of(later) == name);
+				if !is_set_later && lane.may_be_named(property, name) {
+					self.omit(definitions, property, ledger, |proof| proofs[usize::from(proof == Proof::AgainstNull)]);
+				}
+			}
+		}
+	}
+
+	fn removed(&self, lane: &mut Lane, change: N, ledger: &mut Ledger) {
+		let (target, given) = match change.kind() {
+			Kind::DeleteExpression => (change.expression().and_then(holder_and_name), None),
+			Kind::BinaryExpression => {
+				let binary = change.as_binary_expression();
+				(holder_and_name(binary.left), Some(binary.right.get()))
+			}
+			_ => {
+				let given = change.arguments().split_first();
+				let name = |rest: &[N]| rest.first().and_then(|&key| written_name(key));
+				(given.map(|(&holder, rest)| (holder, name(rest))), None)
+			}
+		};
+		let Some((holder, removed)) = target else { return };
+		for (name, definitions) in lane.properties_at(holder, self.names) {
+			if removed.is_some_and(|removed| removed != name) {
+				continue;
+			}
+			self.omit(definitions, change, ledger, |proof| match given {
+				Some(value) if proof == Proof::AgainstNull => lane.is_possibly_absent(value, proof),
+				Some(value) => lane.is_possibly_absent(value, Proof::OfTypes),
+				None => proof != Proof::AgainstNull,
+			});
 		}
 	}
 }
@@ -126,29 +166,22 @@ pub fn record_removals(
 	parts: &Parts,
 	ledger: &mut Ledger,
 ) {
+	let all = Change { survey, index, names };
 	let is_read = |literal: &&N| is(**literal, Kind::ObjectLiteralExpression) && parts.has(**literal, survey);
 	for &literal in survey.literals.iter().filter(is_read) {
-		record_unnamed(lane, literal, index, names, ledger);
+		all.unnamed(lane, literal, ledger);
 	}
 	for &change in survey.changes.iter().filter(|&&change| parts.has(change, survey)) {
 		if is_call(change) && callee_name(callee_of(change)) == "assign" {
 			let merged = change.arguments();
-			record_merged(lane, merged, index, names, ledger);
+			all.merged(lane, change, ledger);
 			for &value in merged.iter().skip(1) {
 				ledger.distrusted_types.extend(lane.types_merged_unchecked(merged[0], value));
 			}
-			continue;
-		}
-		if !is_change(change) {
-			record_missing(lane, change, index, names, ledger);
-			continue;
-		}
-		let Some((holder, removed)) = removed_at(lane, change) else { continue };
-		for (name, definitions) in lane.properties_at(holder, names) {
-			if removed.is_none_or(|removed| removed == name) {
-				let keys = definitions.iter().map(|definition| definition.key);
-				ledger.omitted_candidates.extend(keys.filter(|key| index.candidates.contains_key(key)));
-			}
+		} else if is_change(change) {
+			all.removed(lane, change, ledger);
+		} else {
+			all.missing(lane, change, ledger);
 		}
 	}
 }

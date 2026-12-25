@@ -3,7 +3,7 @@ use tsrs_checker::TypeFlags;
 use tsrs_core::P;
 
 use super::inferred::invents_its_result;
-use super::{Lane, T, is_any};
+use super::{Lane, Proof, T, is_any};
 use crate::facts::Key;
 use crate::syntax::*;
 
@@ -81,11 +81,12 @@ impl Lane {
 		!is_any(declared) && self.checker.get_non_nullable_type(declared) == declared
 	}
 
-	pub(super) fn is_declared_as_present(&mut self, name: N) -> bool {
+	pub(super) fn is_declared_as_present(&mut self, name: N, proof: Proof) -> bool {
 		let name = if is_property_access(name) { name.name().unwrap_or(name) } else { name };
 		self.symbol_at(name).is_some_and(|symbol| {
 			let declared = self.checker.get_type_of_symbol(symbol);
-			!symbol.flags().intersects(SymbolFlags::Optional) && self.is_present(declared)
+			let may_be_left_out = proof != Proof::AgainstNull && symbol.flags().intersects(SymbolFlags::Optional);
+			!may_be_left_out && self.is_present(declared, proof)
 		})
 	}
 
@@ -120,13 +121,13 @@ impl Lane {
 		})
 	}
 
-	pub(super) fn hides_undefined(&mut self, value: N) -> bool {
+	pub(super) fn hides_empty(&mut self, value: N, proof: Proof) -> bool {
 		let bare = layers_of(value).last().unwrap_or(value);
 		let branches = branches_of(bare);
 		if branches.is_empty() {
-			return !self.is_untyped(bare) && !self.is_present_at(bare);
+			return !self.is_untyped(bare) && !self.is_present_at(bare, proof);
 		}
-		branches.into_iter().any(|branch| self.hides_undefined(branch))
+		branches.into_iter().any(|branch| self.hides_empty(branch, proof))
 	}
 
 	pub(super) fn is_incomplete(&mut self, cast: N, literal: N) -> bool {

@@ -2,6 +2,7 @@ use tsrs_ast::{Kind, SourceFile};
 use tsrs_core::P;
 
 use super::candidates::{Candidate, Edit, Rewrite, Role, stand_in_for};
+use super::samples::is_shown_without_arguments;
 use crate::facts::{FileId, Key};
 use crate::lane::Proof;
 use crate::syntax::*;
@@ -36,9 +37,10 @@ impl Scene<'_> {
 		named.find(|name| !name.is_empty() && !is_made_by_mapper(name)).unwrap_or(component)
 	}
 
-	fn candidate(&self, node: N, name: &'static str, role: Role) -> Option<Candidate> {
+	pub(super) fn candidate(&self, node: N, name: &'static str, role: Role) -> Option<Candidate> {
 		Some(Candidate {
 			key: self.key(node),
+			declaration: self.key(node),
 			name,
 			owner: self.owner_of(node),
 			start: original_start(node, self.file)?,
@@ -46,11 +48,12 @@ impl Scene<'_> {
 			proof: Proof::OfTypes,
 			blanks: Vec::new(),
 			advice: String::new(),
+			never_passed: "",
 			rewrites: Vec::new(),
 		})
 	}
 
-	fn removal(&self, candidate: Candidate, node: N, start: u32, end: u32, advice: &str) -> Candidate {
+	pub(super) fn removal(&self, candidate: Candidate, node: N, start: u32, end: u32, advice: &str) -> Candidate {
 		Candidate {
 			advice: advice.into(),
 			blanks: self.edit(start, end).into_iter().collect(),
@@ -137,6 +140,7 @@ impl Scene<'_> {
 			Kind::Parameter => self.parameter(node),
 			Kind::PropertySignature | Kind::MethodSignature => self.property(node),
 			Kind::PropertyAssignment => self.schema(node),
+			Kind::LiteralType | Kind::UndefinedKeyword => self.empty_part(node),
 			_ => None,
 		};
 		found.filter(|_| !is_declaration_file(self.files.name(self.id)) && !is_ambient(node))
@@ -147,19 +151,11 @@ fn is_forbidden(property: N) -> bool {
 	property.type_node().is_some_and(|written| matches!(written.kind(), Kind::NeverKeyword | Kind::UndefinedKeyword))
 }
 
-fn is_of_any_element(property: N) -> bool {
+pub(super) fn is_of_any_element(property: N) -> bool {
 	let around = type_owners(property).next().and_then(|owner| owner.parent());
 	around.is_some_and(|around| {
 		is(around, Kind::TypeReference) && last_name_of(around.as_type_reference_node().type_name) == "ReactElement"
 	})
-}
-
-fn is_shown_without_arguments(function: N, file: P<SourceFile>) -> bool {
-	let named = variable_holding(function).unwrap_or(function);
-	let statement = ancestors(function).find(|&around| is(around, Kind::VariableStatement));
-	let documented = statement.filter(|_| named != function).unwrap_or(function);
-	let before = file.get().text().get(offset(documented.pos()) as usize..start_of(documented, file) as usize);
-	!name_of(named).is_empty() && before.is_some_and(|before| before.contains(&format!("{}()", name_of(named))))
 }
 
 fn takes_types_from_context(function: N) -> bool {

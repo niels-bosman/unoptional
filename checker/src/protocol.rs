@@ -79,6 +79,7 @@ fn describe(finding: &Finding) -> Value {
 		("column", number(finding.column)),
 		("callers", number(finding.callers)),
 		("passedAt", Value::Array(finding.passed_at.iter().map(|place| text(place)).collect())),
+		("neverPassed", text(finding.never_passed)),
 		("advice", text(&finding.advice)),
 		("status", text(finding.status.name())),
 	])

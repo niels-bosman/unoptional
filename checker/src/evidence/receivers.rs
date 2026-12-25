@@ -175,8 +175,13 @@ pub fn receiver_of(function: N, scene: &Scene) -> DeclaredReceiver {
 	}
 }
 
-fn names_own_type(annotation: N) -> bool {
-	contains(annotation, &|node| matches!(node.kind(), Kind::TypeReference | Kind::TypeLiteral | Kind::ImportType))
+fn can_hold_a_candidate(annotation: N) -> bool {
+	contains(annotation, &|node| {
+		matches!(
+			node.kind(),
+			Kind::TypeReference | Kind::TypeLiteral | Kind::ImportType | Kind::NullKeyword | Kind::UndefinedKeyword
+		)
+	})
 }
 
 pub fn can_be_evidence(function: N, scene: &Scene) -> bool {
@@ -186,6 +191,6 @@ pub fn can_be_evidence(function: N, scene: &Scene) -> bool {
 		|| function.parameters().iter().any(|parameter| {
 			parameter.question_token().is_some()
 				|| parameter.initializer().is_some()
-				|| parameter.type_node().is_some_and(names_own_type)
+				|| parameter.type_node().is_some_and(can_hold_a_candidate)
 		})
 }

@@ -2,7 +2,7 @@ use tsrs_ast::{self as ast, Kind};
 
 use crate::syntax::*;
 
-fn is_literal_value(node: N) -> bool {
+pub fn is_literal_value(node: N) -> bool {
 	is_function(node)
 		|| matches!(
 			node.kind(),

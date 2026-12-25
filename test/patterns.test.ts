@@ -15,7 +15,7 @@ describe('reports what every caller supplies in code from real apps', () => {
 			'a default from an enum',
 			`enum Size { Small, Large }\nconst pad = (size = Size.Small) => size // ← size\npad(Size.Large)`,
 		],
-		['a default of null', `const pad = (text: string | null = null) => text // ← text\npad('a')`],
+		['a default of null', `const pad = (text: string | null = null) => text // ← text, text\npad('a')`],
 		['a default of undefined', `const pad = (text: string | undefined = undefined) => text // ← text\npad('a')`],
 		[
 			'a call in a template',
@@ -23,11 +23,11 @@ describe('reports what every caller supplies in code from real apps', () => {
 		],
 		[
 			'a value narrowed by an early return',
-			`const pad = (text?: string) => text // ← text\nexport const run = (text: string | undefined) => { if (!text) return; pad(text) }\nrun('a')`,
+			`const pad = (text?: string) => text // ← text\nexport const run = (text: string | undefined) => { if (!text) return; pad(text) }\nrun('a')\nrun(undefined)`,
 		],
 		[
 			'a value with a fallback',
-			`const pad = (text?: string) => text // ← text\nexport const run = (text: string | undefined) => pad(text ?? 'a')\nrun('a')`,
+			`const pad = (text?: string) => text // ← text\nexport const run = (text: string | undefined) => pad(text ?? 'a')\nrun('a')\nrun(undefined)`,
 		],
 		[
 			'a function whose type is used too',
