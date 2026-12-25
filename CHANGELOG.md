@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/niels-bosman/unoptional/compare/v0.4.1...v0.5.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* `--json` prints `{ summary, findings }` instead of a list. The option `runExternalCode` of `findUnnecessaryOptionals` is gone.
+
+### Features
+
+* check Vue projects without --runExternalCode ([#23](https://github.com/niels-bosman/unoptional/issues/23)) ([d124ae7](https://github.com/niels-bosman/unoptional/commit/d124ae71d55fd720ec5553678e98e26a5d2d59f2))
+* report like ESLint, with who owns and who passes each value ([#25](https://github.com/niels-bosman/unoptional/issues/25)) ([d386c79](https://github.com/niels-bosman/unoptional/commit/d386c793b9305cb19a1f56179e44271c0caf1a32))
+
 ## [0.4.1](https://github.com/niels-bosman/unoptional/compare/v0.4.0...v0.4.1) (2026-12-25)
 
 

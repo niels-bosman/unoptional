@@ -1,6 +1,6 @@
 {
 	"name": "unoptional",
-	"version": "0.4.1",
+	"version": "0.5.0",
 	"description": "Find and fix TypeScript optionals that every caller already passes. They lower code quality, and coding agents keep repeating them.",
 	"keywords": [
 		"typescript",
