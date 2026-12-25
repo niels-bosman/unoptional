@@ -5,7 +5,7 @@ use tsrs_contentmapper::{
 	Error, Host, HostOptions, Mapper, OptionDiagnostic, ProcessSpawner, Project, ProjectSpec, Request,
 	TransformResultFiles, new_host_with_options,
 };
-use tsrs_core::{Locale, P, context::Context};
+use tsrs_core::{Locale, P, context::Context, tspath};
 use tsrs_tsoptions::ParsedCommandLine;
 use tsrs_vfs::FS;
 
@@ -62,7 +62,7 @@ impl Mappers {
 	pub fn watch(&self, root: &str) {
 		let watched = self.project.as_ref().and_then(|project| project.watched_files().ok());
 		for file in watched.into_iter().flatten() {
-			read(&file);
+			read(&tspath::normalize_slashes(&file));
 		}
 		let mut folder = root;
 		while !folder.is_empty() {
