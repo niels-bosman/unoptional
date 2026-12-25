@@ -1,6 +1,6 @@
 use tsrs_core::json::{JsonMap, Value, marshal, unmarshal};
 
-use crate::finding::{Finding, Suppressions};
+use crate::finding::{Answer, Finding, Suppressions};
 
 pub struct Settings {
 	pub root: String,
@@ -73,18 +73,22 @@ fn describe(finding: &Finding) -> Value {
 	object([
 		("kind", text(finding.kind)),
 		("name", text(finding.name)),
+		("owner", text(finding.owner)),
 		("file", text(&finding.file)),
 		("line", number(finding.line)),
 		("column", number(finding.column)),
 		("callers", number(finding.callers)),
+		("passedAt", Value::Array(finding.passed_at.iter().map(|place| text(place)).collect())),
 		("advice", text(&finding.advice)),
 		("status", text(finding.status.name())),
 	])
 }
 
-pub fn write(answer: Result<Vec<Finding>, String>) -> String {
+pub fn write(answer: Result<Answer, String>) -> String {
 	let answer = match answer {
-		Ok(findings) => object([("findings", Value::Array(findings.iter().map(describe).collect()))]),
+		Ok(Answer { findings, files }) => {
+			object([("files", number(files)), ("findings", Value::Array(findings.iter().map(describe).collect()))])
+		}
 		Err(message) => object([("error", text(&message))]),
 	};
 	marshal(&answer).expect("an answer without numbers that JSON lacks")

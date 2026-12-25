@@ -97,7 +97,7 @@ describe('leaves for a person', () => {
 			'a default whose type is not plain to see',
 			main(`const pad = (sizes = [1]) => sizes.length\npad([2])`),
 			[],
-			'parameter `sizes`: replace the default by a type, the only caller passes it',
+			'error  `sizes` of `pad`: replace the default by a type, the only caller passes it  parameter (by hand)',
 		],
 		[
 			'a default that gets its type from elsewhere',
@@ -111,7 +111,7 @@ describe('leaves for a person', () => {
 				`import { z } from 'zod'\nexport const Book = z.object({ title: z.string().optional() })\ntype Book = z.infer<typeof Book>\nconst show = (book: Book) => book.title\nshow({ title: 'a' })`,
 			),
 			['--schemas'],
-			'schema `title`: remove `optional`, the only place passes it',
+			'error  `title` of `Book`: remove `optional`, the only place passes it  schema (by hand)',
 		],
 	])('%s', async (_, files, args, line) => {
 		const { code, fixed, output } = await fixAndExpectNothingLeft(files, args)
@@ -119,7 +119,7 @@ describe('leaves for a person', () => {
 		expect(fixed).toEqual(files)
 		expect(output).toContain(line)
 		expect(output).not.toContain('--fix')
-		expect(code).toBe(output.startsWith('No ') ? 0 : 1)
+		expect(code).toBe(output.startsWith('✔ No ') ? 0 : 1)
 	})
 })
 
@@ -132,7 +132,7 @@ test('does not touch what must stay optional', async () => {
 		code: 0,
 		errors: '',
 		fixed: files,
-		output: 'No unnecessary optionals found.\n',
+		output: '✔ No unnecessary optionals found.\nChecked 1 file in 0.1s.\n',
 	})
 })
 
@@ -140,12 +140,14 @@ test('reports what it fixed and what is left', async () => {
 	const files = main(`const pad = (sizes = [1], width?: number) => [sizes, width]\npad([2], 1)`)
 	const { code, output } = await fixAndExpectNothingLeft(files)
 
-	expect(output).toBe(`src/main.ts:1:14  parameter \`sizes\`: replace the default by a type, the only caller passes it
+	expect(output).toBe(`src/main.ts
+  1:14  error  \`sizes\` of \`pad\`: replace the default by a type, the only caller passes it  parameter (by hand)
 
-Fixed 1 unnecessary optional.
-Found 1 unnecessary optional. Change by hand.
-If one must stay optional, put \`// unoptional-ignore\` on the line above it.
-A fallback for a required value, such as \`?? 1\`, is never used and can go.
+✔ Fixed 1 unnecessary optional in 1 file.
+✖ 1 unnecessary optional in 1 file (1 by hand)
+  If one must stay optional, put \`// unoptional-ignore\` on the line above it.
+  A fallback for a required value, such as \`?? 1\`, is never used and can go.
+Checked 1 file in 0.1s.
 `)
 	expect(code).toBe(1)
 })

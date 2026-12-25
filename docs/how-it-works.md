@@ -54,6 +54,35 @@ Name files or folders to report and fix only those: `npx unoptional src/billing`
 
 For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. So only check a project whose dependencies you trust.
 
+## JSON
+
+`--json` prints one object:
+
+```json
+{
+	"summary": { "files": 8, "fixable": 1, "manual": 0, "fixed": 0, "suppressed": 0 },
+	"findings": [
+		{
+			"kind": "parameter",
+			"name": "currency",
+			"owner": "formatPrice",
+			"file": "src/price.ts",
+			"line": 1,
+			"column": 38,
+			"callers": 2,
+			"passedAt": ["src/cart.ts:12:3", "src/invoice.ts:40:9"],
+			"advice": "remove the `?`",
+			"status": "fixable"
+		}
+	]
+}
+```
+
+- `kind` is `parameter`, `prop`, `field` or `schema`.
+- `owner` is the function, class, type or component that it belongs to. It is empty when that has no name.
+- `callers` counts all places that pass the value, and `passedAt` lists the first ten.
+- `status` is `fixable`, `manual` for what you have to change by hand, or `fixed` after `--fix`. Accepted findings are only counted, as `suppressed`.
+
 ## Exit codes
 
 | Code | Meaning                                           |

@@ -6,13 +6,16 @@ use crate::crew::Crew;
 use crate::disk::seen;
 use crate::evidence::{Judgement, Verdict, investigate};
 use crate::facts::{Key, Set};
-use crate::finding::{Finding, Status, suppress};
+use crate::finding::{Answer, Finding, Status, suppress};
 use crate::fix::apply_fixes;
 use crate::loading::Loader;
 use crate::protocol::Settings;
 use crate::recall::Store;
 use crate::threads::both;
-use crate::workspace::{Listing, Workspace, World, configs_among, real_path, resolve, tests_among, watch_git};
+use crate::workspace::{
+	Listing, Workspace, World, configs_among, is_declaration_file, is_outside, real_path, resolve, tests_among,
+	watch_git,
+};
 
 fn relative<'a>(root: &str, path: &'a str) -> &'a str {
 	path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path)
@@ -29,6 +32,10 @@ fn is_within(file: &str, path: &str) -> bool {
 	file.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+fn count_own<'a>(loaded: impl Iterator<Item = &'a str>) -> usize {
+	loaded.filter(|file| !is_outside(file) && !is_declaration_file(file)).count()
+}
+
 fn covered_paths<'a, F: Iterator<Item = &'a str>>(
 	root: &str,
 	given: &[String],
@@ -37,7 +44,11 @@ fn covered_paths<'a, F: Iterator<Item = &'a str>>(
 	let paths: Vec<String> = existing(root, given)?.iter().map(|path| real_path(path)).collect();
 	let is_unread = |path: &&String| !loaded().any(|file| is_within(file, path));
 	let unread: Vec<&str> = paths.iter().filter(is_unread).map(|path| relative(root, path)).collect();
-	if unread.is_empty() { Ok(paths) } else { Err(format!("No tsconfig covers {}.", unread.join(", "))) }
+	if unread.is_empty() {
+		Ok(paths)
+	} else {
+		Err(format!("No tsconfig covers {}, so it was not checked.", unread.join(", ")))
+	}
 }
 
 fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Result<Crew, String> {
@@ -100,18 +111,19 @@ fn mark(findings: &mut [Finding], settings: &Settings, root: &str, paths: &[Stri
 	}
 }
 
-fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Result<Vec<Finding>, String>> {
+fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Result<Answer, String>> {
 	let known = cache.known()?;
-	let loaded = if settings.paths.is_empty() { Vec::new() } else { known.loaded() };
+	let loaded = known.loaded();
+	let files = count_own(loaded.iter().map(String::as_str));
 	let mut findings = known.findings;
 	let paths = covered_paths(root, &settings.paths, || loaded.iter().map(String::as_str));
 	let answer = paths.map(|paths| {
 		mark(&mut findings, settings, root, &paths);
 		findings.retain(|finding| finding.status != Status::Elsewhere);
-		findings
+		Answer { findings, files }
 	});
 	let has_work = |finding: &Finding| settings.fix && finding.status == Status::Fixable;
-	let has_work = answer.as_ref().is_ok_and(|findings| findings.iter().any(has_work));
+	let has_work = answer.as_ref().is_ok_and(|answer| answer.findings.iter().any(has_work));
 	(!has_work).then_some(answer)
 }
 
@@ -125,7 +137,7 @@ fn take_notes(crew: &'static Crew) -> JoinHandle<Notes> {
 	})
 }
 
-pub fn check(settings: &Settings) -> Result<Vec<Finding>, String> {
+pub fn check(settings: &Settings) -> Result<Answer, String> {
 	let root = real_path(&settings.root);
 	let cache = settings.uses_cache.then(|| Cache::open(settings, &root)).flatten();
 	if let Some(answer) = cache.as_ref().and_then(|cache| known_findings(settings, cache, &root)) {
@@ -161,5 +173,5 @@ pub fn check(settings: &Settings) -> Result<Vec<Finding>, String> {
 		fix(&confirm, crew, &reported, &mut findings)?;
 	}
 	findings.retain(|finding| finding.status != Status::Elsewhere);
-	Ok(findings)
+	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))) })
 }

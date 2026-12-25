@@ -79,11 +79,11 @@ describe('answers from the last run when nothing changed', () => {
 			await runCli(root)
 			plant(root, ADVICE, PLANTED)
 			expect((await runCli(root, ['src/pad.ts'])).output).toContain(PLANTED)
-			expect((await runCli(root, ['src/main.ts'])).output).toStartWith('No unnecessary optionals found.')
+			expect((await runCli(root, ['src/main.ts'])).output).toStartWith('✔ No unnecessary optionals found.')
 			await runCli(root, ['--suppress'])
-			expect((await runCli(root)).output).toStartWith('No new ones.')
-			expect((await runCli(root, ['src/nope.ts'])).errors).toStartWith('src/nope.ts does not exist.')
-			expect((await runCli(root, ['notes'])).errors).toStartWith('No tsconfig covers notes.')
+			expect((await runCli(root)).output).toStartWith('✔ No new unnecessary optionals found.')
+			expect((await runCli(root, ['src/nope.ts'])).errors).toStartWith('Error: src/nope.ts does not exist.')
+			expect((await runCli(root, ['notes'])).errors).toStartWith('Error: No tsconfig covers notes,')
 		}))
 })
 
@@ -169,7 +169,7 @@ describe('looks again after a change of', () => {
 			await runCli(root)
 			plant(root, ADVICE, PLANTED)
 			write(root, '.gitignore', 'node_modules')
-			expect((await runCli(root)).output).toBe('No unnecessary optionals found.\n')
+			expect((await runCli(root)).output).toStartWith('✔ No unnecessary optionals found.\n')
 		}))
 
 	test('the question', () =>

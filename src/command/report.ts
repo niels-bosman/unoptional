@@ -1,7 +1,17 @@
+import { styleText } from 'node:util'
 import type { Finding } from '../checker.ts'
 import { SUPPRESSIONS } from '../suppressions.ts'
 
-type Suppressed = { suppressed: number; unused: number }
+type Run = { files: number; isAccepting: boolean; suppressed: number; unused: number }
+
+const FALLBACK = 'A fallback for a required value, such as `?? 1`, is never used and can go.'
+
+const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`
+const countOptionals = (amount: number) => count(amount, 'unnecessary optional')
+const countFiles = (findings: Finding[]) => count(new Set(findings.map(({ file }) => file)).size, 'file')
+
+const good = (text: string) => `${styleText('green', '✔')} ${text}`
+const bad = (text: string) => `${styleText('red', '✖')} ${styleText('bold', text)}`
 
 const callersOf = ({ callers, kind }: Finding) => {
 	const noun = kind === 'parameter' ? 'caller' : 'place'
@@ -13,53 +23,72 @@ const callersOf = ({ callers, kind }: Finding) => {
 	return `${callers === 2 ? 'both' : `all ${callers}`} ${noun}s pass it`
 }
 
-const count = (amount: number) => `${amount} unnecessary ${amount === 1 ? 'optional' : 'optionals'}`
+const messageFor = (finding: Finding) => {
+	const { advice, name, owner } = finding
 
-const nextStep = (left: Finding[]) => {
+	return `\`${name}\`${owner === '' ? '' : ` of \`${owner}\``}: ${advice}, ${callersOf(finding)}`
+}
+
+const reportFile = ([file, findings]: [string, Finding[]]) => {
+	const rows = findings.map(finding => ({
+		kind: finding.status === 'manual' ? `${finding.kind} (by hand)` : finding.kind,
+		message: messageFor(finding),
+		place: `${finding.line}:${finding.column}`,
+	}))
+	const placeWidth = Math.max(...rows.map(({ place }) => place.length))
+	const messageWidth = Math.max(...rows.map(({ message }) => message.length))
+	const lines = rows.map(({ kind, message, place }) =>
+		[
+			`  ${styleText('dim', place.padStart(placeWidth))}`,
+			styleText('red', 'error'),
+			message.padEnd(messageWidth),
+			styleText('dim', kind),
+		].join('  '),
+	)
+
+	return [styleText('underline', file), ...lines, '']
+}
+
+const reportLeft = (left: Finding[]) => {
 	const fixable = left.filter(({ status }) => status === 'fixable').length
-
-	if (fixable === 0) {
-		return 'Change by hand.'
-	}
+	const manual = left.length - fixable
+	const parts = [...(fixable > 0 ? [`${fixable} fixable`] : []), ...(manual > 0 ? [`${manual} by hand`] : [])]
 	const pronoun = left.length === 1 ? 'it' : 'them'
 
-	return `Add --fix to make ${fixable < left.length ? `${fixable} of them` : pronoun} required.`
+	return [
+		bad(`${countOptionals(left.length)} in ${countFiles(left)} (${parts.join(', ')})`),
+		...(fixable > 0 ? [`  Run with --fix to make ${manual > 0 ? `${fixable} of them` : pronoun} required.`] : []),
+		'  If one must stay optional, put `// unoptional-ignore` on the line above it.',
+	]
 }
 
-const lineFor = (finding: Finding) => {
-	const { advice, column, file, kind, line, name } = finding
-
-	return `${file}:${line}:${column}  ${kind} \`${name}\`: ${advice}, ${callersOf(finding)}`
-}
-
-const reportLeft = (left: Finding[]) => [
-	`Found ${count(left.length)}. ${nextStep(left)}`,
-	'If one must stay optional, put `// unoptional-ignore` on the line above it.',
-]
-
-const reportSuppressed = ({ suppressed, unused }: Suppressed) => [
-	...(suppressed > 0 ? [`No new ones. ${SUPPRESSIONS} accepts ${count(suppressed)}.`] : []),
-	...(unused > 0 ? [`${SUPPRESSIONS} accepts ${unused} more than there are. Run with --suppress to lower it.`] : []),
-]
-
-const reportOutcome = (findings: Finding[], suppressed: number) => {
-	if (findings.length > 0) {
-		return ['A fallback for a required value, such as `?? 1`, is never used and can go.']
+const reportNothing = ({ isAccepting, suppressed }: Run) => {
+	if (isAccepting) {
+		return good(`Accepted ${countOptionals(suppressed)} in ${SUPPRESSIONS}. Only new ones are reported from now on.`)
 	}
 
-	return suppressed === 0 ? ['No unnecessary optionals found.'] : []
+	return good(
+		suppressed === 0
+			? 'No unnecessary optionals found.'
+			: `No new unnecessary optionals found. ${SUPPRESSIONS} accepts ${suppressed}.`,
+	)
 }
 
-export const report = (findings: Finding[], suppressed: Suppressed) => {
+export const report = (findings: Finding[], run: Run) => {
 	const fixed = findings.filter(({ status }) => status === 'fixed')
 	const left = findings.filter(({ status }) => status !== 'fixed')
+	const isOutdated = left.length === 0 && run.unused > 0
+	const seconds = (performance.now() / 1000).toFixed(1)
 
 	return [
-		...left.map(lineFor),
-		...(left.length > 0 ? [''] : []),
-		...(fixed.length > 0 ? [`Fixed ${count(fixed.length)}.`] : []),
+		...[...Map.groupBy(left, ({ file }) => file)].flatMap(reportFile),
+		...(fixed.length > 0 ? [good(`Fixed ${countOptionals(fixed.length)} in ${countFiles(fixed)}.`)] : []),
 		...(left.length > 0 ? reportLeft(left) : []),
-		...reportOutcome(findings, suppressed.suppressed),
-		...(left.length === 0 ? reportSuppressed(suppressed) : []),
+		...(findings.length > 0 ? [`  ${FALLBACK}`] : []),
+		...(left.length === 0 && (fixed.length === 0 || run.suppressed > 0) ? [reportNothing(run)] : []),
+		...(isOutdated
+			? [`  ${SUPPRESSIONS} accepts ${run.unused} more than there are. Run with --suppress to lower it.`]
+			: []),
+		styleText('dim', `Checked ${count(run.files, 'file')} in ${seconds}s.`),
 	].join('\n')
 }

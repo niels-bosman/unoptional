@@ -49,6 +49,7 @@ fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, 
 	let candidate = Candidate {
 		key: source.key,
 		name: name_of(source.node),
+		owner: "",
 		start: 0,
 		role,
 		proof,

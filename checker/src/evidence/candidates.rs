@@ -29,6 +29,7 @@ pub enum Role {
 pub struct Candidate {
 	pub key: Key,
 	pub name: &'static str,
+	pub owner: &'static str,
 	pub start: u32,
 	pub role: Role,
 	pub proof: Proof,

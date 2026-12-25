@@ -104,7 +104,10 @@ impl Loader {
 
 	pub fn load(&self, listed: &[Planned]) -> Result<Vec<Project>, String> {
 		if listed.is_empty() {
-			return Err(format!("No tsconfig.json with files found in {}.", self.root));
+			return Err(format!(
+				"No tsconfig.json with files found in {}. Run it in your TypeScript project.",
+				self.root
+			));
 		}
 		let texts = listed.iter().map(|listed| (strict_version_of(&listed.config), strict_text(listed)));
 		self.texts.get_or_init(|| texts.collect());

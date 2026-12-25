@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { cloneOnce } from '../test/support/clone.ts'
+import { isRecord } from '../src/json.ts'
 import { codebases, type Codebase } from './codebases.ts'
 
 const RUNS = 3
@@ -24,6 +25,15 @@ if (unknown.length > 0) {
 
 type Subject = { name: string; root: string; codebase: Codebase }
 type Run = { seconds: number; output: string }
+
+const findingsIn = (output: string): string[] => {
+	const answer: unknown = JSON.parse(output)
+	const findings = isRecord(answer) ? answer.findings : answer
+
+	return (Array.isArray(findings) ? findings : [])
+		.filter(isRecord)
+		.map(({ advice, callers, column, file, line, name }) => [file, line, column, name, callers, advice].join(' '))
+}
 
 const run = (checkout: string, { codebase, root }: Subject, args: string[] = []): Run => {
 	const start = performance.now()
@@ -82,8 +92,7 @@ const rowFor = (subject: Subject) => {
 	const first = repeat(RUNS, () => runWithoutCache(here, subject))
 	const again = repeat(RUNS, () => run(here, subject))
 	const edited = filesToEdit(subject).map(file => runAfterEdit(file, subject))
-	const outputs = new Set([...before, ...first, ...again].map(({ output }) => output))
-	const findings: unknown = JSON.parse(first[0]?.output ?? '[]')
+	const outputs = new Set([...before, ...first, ...again].map(({ output }) => findingsIn(output).join('\n')))
 	const isRight = outputs.size === 1 && edited.every(({ isRight }) => isRight)
 	const old = medianOf(others.length > 0 ? before : first)
 	const compared = (runs: Run[]) => `${medianOf(runs).toFixed(2)} s (${(old / medianOf(runs)).toFixed(1)}x)`
@@ -94,7 +103,7 @@ const rowFor = (subject: Subject) => {
 		...(others.length > 0 ? [compared(first)] : []),
 		compared(edited.map(({ cached }) => cached)),
 		compared(again),
-		isRight ? String(Array.isArray(findings) ? findings.length : 0) : 'DIFFERENT',
+		isRight ? String(findingsIn(first[0]?.output ?? '[]').length) : 'DIFFERENT',
 	]
 }
 

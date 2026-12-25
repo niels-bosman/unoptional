@@ -246,7 +246,7 @@ describe('in a monorepo large enough for several threads', () => {
 		}
 		const { code, errors } = await withFolder(files, root => runCli(root))
 
-		expect(errors).toStartWith('packages/app-3/tsconfig.json: ')
+		expect(errors).toStartWith('Error: packages/app-3/tsconfig.json: ')
 		expect(errors).toContain("'no-such-mapper' could not be resolved")
 		expect(code).toBe(2)
 	})
