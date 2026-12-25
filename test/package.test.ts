@@ -25,6 +25,6 @@ test('the published packages find the checker next to them, and say so when it i
 		const { code, errors, output } = await check()
 
 		expect(errors).toBe('')
-		expect(output).toStartWith('src/main.ts:1:14  parameter `size`')
+		expect(output).toStartWith('src/main.ts\n  1:14  error  `size` of `pad`: remove the `?`')
 		expect(code).toBe(1)
 	}))

@@ -5,7 +5,7 @@ use super::candidates::{Candidate, Edit, Rewrite, Role, stand_in_for};
 use crate::facts::{FileId, Key};
 use crate::lane::Proof;
 use crate::syntax::*;
-use crate::workspace::{Files, is_declaration_file, is_script};
+use crate::workspace::{Files, base_name, is_declaration_file, is_script};
 
 pub struct Scene<'a> {
 	pub files: &'a Files,
@@ -29,10 +29,18 @@ impl Scene<'_> {
 		self.edit(start, end).map(|edit| Rewrite { edit, text, declaration }).into_iter().collect()
 	}
 
+	fn owner_of(&self, node: N) -> &'static str {
+		let mut named = ancestors(node).filter(|&parent| !is(parent, Kind::Parameter)).map(name_of);
+		let file = self.files.name(self.id);
+		let component = if is_script(file) { "" } else { base_name(file).split('.').next().unwrap_or_default() };
+		named.find(|name| !name.is_empty() && !is_made_by_mapper(name)).unwrap_or(component)
+	}
+
 	fn candidate(&self, node: N, name: &'static str, role: Role) -> Option<Candidate> {
 		Some(Candidate {
 			key: self.key(node),
 			name,
+			owner: self.owner_of(node),
 			start: original_start(node, self.file)?,
 			role,
 			proof: Proof::OfTypes,

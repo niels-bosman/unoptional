@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import manifest from '../package.json' with { type: 'json' }
 import { runCli } from './support/cli.ts'
 import { config, withFolder, type Files } from './support/workspace.ts'
 
@@ -15,35 +14,47 @@ describe('the command', () => {
 		const { code, output } = await run(unnecessary)
 
 		expect(output).toBe(
-			`src/main.ts:1:28  parameter \`size\`: replace the default by \`: number\`, both callers pass it
+			`src/main.ts
+  1:28  error  \`size\` of \`pad\`: replace the default by \`: number\`, both callers pass it  parameter
 
-Found 1 unnecessary optional. Add --fix to make it required.
-If one must stay optional, put \`// unoptional-ignore\` on the line above it.
-A fallback for a required value, such as \`?? 1\`, is never used and can go.
+✖ 1 unnecessary optional in 1 file (1 fixable)
+  Run with --fix to make it required.
+  If one must stay optional, put \`// unoptional-ignore\` on the line above it.
+  A fallback for a required value, such as \`?? 1\`, is never used and can go.
+Checked 1 file in 0.1s.
 `,
 		)
 		expect(code).toBe(1)
 	})
 
 	test('exits with 0 when there is nothing to report', async () => {
-		expect(await run(clean)).toEqual({ code: 0, errors: '', output: 'No unnecessary optionals found.\n' })
+		expect(await run(clean)).toEqual({
+			code: 0,
+			errors: '',
+			output: '✔ No unnecessary optionals found.\nChecked 1 file in 0.1s.\n',
+		})
 	})
 
 	test('prints findings as JSON', async () => {
 		const { output } = await run(unnecessary, ['--json'])
 
-		expect(JSON.parse(output)).toEqual([
-			{
-				kind: 'parameter',
-				name: 'size',
-				file: 'src/main.ts',
-				line: 1,
-				column: 28,
-				callers: 2,
-				advice: 'replace the default by `: number`',
-				status: 'fixable',
-			},
-		])
+		expect(JSON.parse(output)).toEqual({
+			summary: { files: 1, fixable: 1, manual: 0, fixed: 0, suppressed: 0 },
+			findings: [
+				{
+					kind: 'parameter',
+					name: 'size',
+					owner: 'pad',
+					file: 'src/main.ts',
+					line: 1,
+					column: 28,
+					callers: 2,
+					passedAt: ['src/main.ts:2:1', 'src/main.ts:3:1'],
+					advice: 'replace the default by `: number`',
+					status: 'fixable',
+				},
+			],
+		})
 	})
 
 	test('reads only the tsconfig that it is given', async () => {
@@ -63,19 +74,16 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 		expect(code).toBe(0)
 	})
 
+	test.each(['--version', '-v'])('prints its version for %s', async flag => {
+		expect(await run(clean, [flag])).toEqual({ code: 0, errors: '', output: `${manifest.version}\n` })
+	})
+
 	test.each<[string, Files, string[], string]>([
-		['an unknown option', clean, ['--nope'], '--nope'],
-		['a folder without a tsconfig', { 'tsconfig.json': config({}, { files: [] }) }, [], 'No tsconfig.json'],
+		['an unknown option', clean, ['--nope'], `Error: Unknown option '--nope'. Use --fix, `],
+		['an option that it no longer has', clean, ['--no-fix'], `Error: Unknown option '--no-fix'. Use --fix, `],
+		['a value for an option', clean, ['--fix=all'], `Error: Option '--fix' does not take an argument. Use `],
+		['a folder without a tsconfig', { 'tsconfig.json': config({}, { files: [] }) }, [], 'Error: No tsconfig.json'],
 		['a tsconfig that does not exist', clean, ['nope.json'], 'nope.json'],
-		[
-			'a content mapper without permission',
-			{
-				'tsconfig.json': config({}, { contentMappers: [{ package: '@vue/content-mapper', extensions: ['.vue'] }] }),
-				'src/App.vue': '<template><i /></template>',
-			},
-			['--no-runExternalCode'],
-			'--no-runExternalCode',
-		],
 		[
 			'a content mapper that is not installed',
 			{
@@ -95,26 +103,8 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 	})
 })
 
-test('runs the code of a content mapper unless told not to', async () => {
-	const mapper = 'app/node_modules/spy-mapper'
-	const files = {
-		'app/tsconfig.json': config({}, { contentMappers: [{ package: 'spy-mapper', extensions: ['.vue'] }] }),
-		'app/App.vue': '<template><i /></template>',
-		[`${mapper}/package.json`]: `{ "name": "spy-mapper", "version": "1.0.0", "typescript": { "contentMapper": { "exec": ["node", "spy.js"] } } }`,
-		[`${mapper}/spy.js`]: `require('node:fs').writeFileSync(require('node:path').join(__dirname, 'ran'), '')`,
-	}
-	const didRun = (args: string[]) =>
-		withFolder(files, async root => {
-			await runCli(root, ['app/tsconfig.json', ...args])
-
-			return existsSync(join(root, mapper, 'ran'))
-		})
-
-	expect(await Promise.all([[], ['--runExternalCode'], ['--no-runExternalCode']].map(didRun))).toEqual([
-		true,
-		true,
-		false,
-	])
+test('still takes the flag that Vue once needed', async () => {
+	expect(await run(clean, ['--runExternalCode'])).toEqual(await run(clean))
 })
 
 test('reads a folder that is named like a source file', async () => {

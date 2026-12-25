@@ -37,9 +37,11 @@ npx unoptional
 ```
 
 ```
-src/price.ts:1:38  parameter `currency`: remove the `?`, both callers pass it
+src/price.ts
+  1:38  error  `currency` of `formatPrice`: remove the `?`, both callers pass it  parameter
 
-Found 1 unnecessary optional. Add --fix to make it required.
+✖ 1 unnecessary optional in 1 file (1 fixable)
+  Run with --fix to make it required.
 ```
 
 Let it fix what it finds:
@@ -81,9 +83,10 @@ Too many findings to start with? See [existing projects](#existing-projects).
 
 ### CI
 
-Run it after your dependencies are installed, because it reads their types. It exits with 1 when it finds something, which fails the check. In GitHub Actions:
+Run it after your dependencies are installed, because it reads their types. It exits with 1 when it finds something, which fails the check. In GitHub Actions, `setup-node` also turns the findings into annotations:
 
 ```yaml
+- uses: actions/setup-node@v7
 - run: npm ci
 - run: npm run unoptional
 ```
@@ -115,7 +118,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 - **React and Vue props**, functions, constructors, interfaces and type aliases.
 - **Monorepos.** It follows calls between packages.
 - **Fast.** It checks on all your cores, in Rust, with [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler. VS Code takes 5 seconds, and next to nothing when [nothing changed](docs/how-it-works.md#the-cache).
-- **Made for people and agents.** Each line says where, what to change and why.
+- **Made for people and agents.** The report looks like that of ESLint and says where, what to change and why. [`--json`](docs/how-it-works.md#json) gives the same as data, with the places that pass each value.
 
 ## Existing projects
 
@@ -157,14 +160,15 @@ Without this, `.vue` files are not checked. Install `@vue/content-mapper` and ad
 
 ## Options
 
-| Option                 | What it does                                     |
-| ---------------------- | ------------------------------------------------ |
-| `--fix`                | Fix what is safe to fix                          |
-| `--suppress`           | Accept current findings and report only new ones |
-| `--schemas`            | Also check TypeBox, Zod and Valibot schemas      |
-| `--json`               | Print the findings as JSON                       |
-| `--no-cache`           | Check everything again                           |
-| `--no-runExternalCode` | Do not run the content mapper that Vue needs     |
+| Option       | What it does                                     |
+| ------------ | ------------------------------------------------ |
+| `--fix`      | Fix what is safe to fix                          |
+| `--suppress` | Accept current findings and report only new ones |
+| `--schemas`  | Also check TypeBox, Zod and Valibot schemas      |
+| `--json`     | Print the result as JSON                         |
+| `--no-cache` | Check everything again                           |
+| `--version`  | Print the version                                |
+| `--help`     | Print all options, with examples                 |
 
 Want to know more? Read [how it works](docs/how-it-works.md), including what it does not report.
 

@@ -44,7 +44,7 @@ test('--fix changes only what is named', () =>
 	withFolder(files, async root => {
 		const { code, output } = await runCli(root, ['--fix', 'src/lib/pad.ts'])
 
-		expect(output).toContain('Fixed 1 unnecessary optional.')
+		expect(output).toContain('✔ Fixed 1 unnecessary optional in 1 file.')
 		expect(code).toBe(0)
 		expect(readFileSync(join(root, 'src/lib/pad.ts'), 'utf8')).toBe('export const pad = (size: number) => size\n')
 		expect(await foundIn(root, [])).toEqual([CUT, TRIM])
@@ -64,7 +64,7 @@ test('--fix leaves alone what only works together with a change elsewhere', () =
 		const { code, output } = await runCli(root, ['--fix', 'src/base.ts'])
 
 		expect(readFileSync(join(root, 'src/base.ts'), 'utf8')).toBe(base)
-		expect(output).toContain('Found 1 unnecessary optional. Change by hand.')
+		expect(output).toContain('✖ 1 unnecessary optional in 1 file (1 by hand)')
 		expect(code).toBe(1)
 	})
 })
@@ -74,15 +74,23 @@ test('knows accepted findings outside of what is named', () =>
 		await runCli(root, ['--suppress'])
 		const { code, output } = await runCli(root, ['src/lib/pad.ts'])
 
-		expect(output).toBe('No new ones. unoptional-suppressions.json accepts 3 unnecessary optionals.\n')
+		expect(output).toStartWith('✔ No new unnecessary optionals found. unoptional-suppressions.json accepts 3.\n')
 		expect(code).toBe(0)
 	}))
 
 test.each<[string, string[], string]>([
-	['a file that does not exist', ['src/nope.ts'], 'src/nope.ts does not exist.\n'],
-	['a file that no tsconfig covers', ['src/lib', 'vite.config.ts'], 'No tsconfig covers vite.config.ts.\n'],
-	['a folder that no tsconfig covers', ['docs'], 'No tsconfig covers docs.\n'],
-	['--suppress, which would forget the rest', ['--suppress', 'src/lib'], '--suppress accepts all findings at once.'],
+	['a file that does not exist', ['src/nope.ts'], 'Error: src/nope.ts does not exist.\n'],
+	[
+		'a file that no tsconfig covers',
+		['src/lib', 'vite.config.ts'],
+		'Error: No tsconfig covers vite.config.ts, so it was not checked.\n',
+	],
+	['a folder that no tsconfig covers', ['docs'], 'Error: No tsconfig covers docs, so it was not checked.\n'],
+	[
+		'--suppress, which would forget the rest',
+		['--suppress', 'src/lib'],
+		'Error: --suppress accepts all findings at once.',
+	],
 ])('exits with 2 for %s', (_, args, message) =>
 	withFolder({ ...files, 'docs/a.md': '# A\n', 'vite.config.ts': 'export default {}\n' }, async root => {
 		const { code, errors } = await runCli(root, args)

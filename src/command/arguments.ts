@@ -3,34 +3,44 @@ import { UsageError } from '../errors.ts'
 
 export const HELP = `Finds and fixes optional parameters, props and fields that every caller already passes.
 
-Usage: unoptional [file, folder or tsconfig.json …] [options]
+Usage: unoptional [options] [file, folder or tsconfig.json …]
 
-Checks the current folder. Without a tsconfig, it reads every tsconfig.json in it.
+Checks every tsconfig.json in the current folder, or only the ones that you name.
 Name files or folders to report and fix only those. It still looks for callers everywhere.
 
-  --fix                Make the findings required in your files, where that is safe
-  --suppress           Accept all current findings, so that only new ones are reported
-  --schemas            Also check optional properties of TypeBox, Zod and Valibot schemas
-  --json               Print the findings as JSON
-  --no-cache           Check everything again, without the results of earlier runs
-  --no-runExternalCode Do not run content mappers from your dependencies (needed for Vue)
-  --help               Show this text
+Options:
+  --fix          Make the findings required in your files, where that is safe
+  --suppress     Accept all current findings, so that only new ones are reported
+  --schemas      Also check optional properties of TypeBox, Zod and Valibot schemas
+  --json         Print the result as JSON
+  --no-cache     Check everything again, without the results of earlier runs
+  -v, --version  Print the version
+  -h, --help     Print this text
+
+Examples:
+  unoptional                    Check the whole project
+  unoptional --fix              Fix what is safe to fix
+  unoptional src/billing --fix  Fix one folder
+
+To keep a value optional, put \`// unoptional-ignore\` on the line above it.
 
 Exit codes: 0 nothing new to change, 1 something found, 2 the check could not run.`
+
+const OPTIONS = 'Use --fix, --suppress, --schemas, --json, --no-cache, --version or --help.'
 
 const parse = (args: string[]) =>
 	parseArgs({
 		args,
-		allowNegative: true,
 		allowPositionals: true,
 		options: {
-			cache: { type: 'boolean', default: true },
 			fix: { type: 'boolean', default: false },
 			help: { type: 'boolean', short: 'h', default: false },
 			json: { type: 'boolean', default: false },
-			runExternalCode: { type: 'boolean', default: true },
+			'no-cache': { type: 'boolean', default: false },
+			runExternalCode: { type: 'boolean' },
 			schemas: { type: 'boolean', default: false },
 			suppress: { type: 'boolean', default: false },
+			version: { type: 'boolean', short: 'v', default: false },
 		},
 	})
 
@@ -38,7 +48,9 @@ const parseOrExplain = (args: string[]) => {
 	try {
 		return parse(args)
 	} catch (error) {
-		throw new UsageError(error instanceof Error ? error.message : String(error))
+		const [problem = ''] = String(error instanceof Error ? error.message : error).split('. ')
+
+		throw new UsageError(`${problem}. ${OPTIONS}`)
 	}
 }
 
@@ -53,5 +65,5 @@ export const readArguments = (args: string[]) => {
 		throw new UsageError('--suppress accepts all findings at once. Run it without files or folders.')
 	}
 
-	return { ...values, configs, paths }
+	return { ...values, cache: !values['no-cache'], configs, paths }
 }

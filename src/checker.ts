@@ -10,13 +10,17 @@ import { isRecord, parseJson } from './json.ts'
 export type Finding = {
 	kind: 'parameter' | 'prop' | 'field' | 'schema'
 	name: string
+	owner: string
 	file: string
 	line: number
 	column: number
 	callers: number
+	passedAt: string[]
 	advice: string
 	status: 'fixable' | 'fixed' | 'manual' | 'suppressed'
 }
+
+export type Report = { files: number; findings: Finding[] }
 
 export type Suppressions = Record<string, Record<string, number>>
 
@@ -25,7 +29,6 @@ export type Settings = {
 	configs: string[]
 	paths: string[]
 	schemas: boolean
-	runExternalCode: boolean
 	fix: boolean
 	cache: boolean
 	suppressions: Suppressions
@@ -62,7 +65,7 @@ const findProgram = () => {
 	}
 }
 
-const isFindings = (value: unknown): value is Finding[] => Array.isArray(value)
+const isReport = (value: unknown): value is Report => isRecord(value) && Array.isArray(value.findings)
 
 const ask = async (program: string, settings: Settings) => {
 	const { promise: answer, resolve: finish } = Promise.withResolvers<string>()
@@ -94,16 +97,25 @@ const ask = async (program: string, settings: Settings) => {
 	return parseJson(await answer)
 }
 
-export const check = async (settings: Settings): Promise<Finding[]> => {
+const check = async (settings: Settings): Promise<Report> => {
 	const answer = await ask(findProgram(), settings).catch(() => null)
 
 	if (isRecord(answer) && typeof answer.error === 'string') {
 		throw new UsageError(answer.error)
 	}
 
-	if (!isRecord(answer) || !isFindings(answer.findings)) {
+	if (!isReport(answer)) {
 		throw new UsageError(CRASHED)
 	}
 
-	return answer.findings
+	return answer
+}
+
+export const checkAndFix = async (settings: Settings, fixedBefore: Finding[] = []): Promise<Report> => {
+	const { files, findings } = await check(settings)
+	const fixed = findings.filter(({ status }) => status === 'fixed')
+
+	return fixed.length === 0
+		? { files, findings: [...fixedBefore, ...findings] }
+		: checkAndFix(settings, [...fixedBefore, ...fixed])
 }

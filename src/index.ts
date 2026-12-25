@@ -1,4 +1,4 @@
-import { check, type Finding, type Settings, type Suppressions } from './checker.ts'
+import { checkAndFix, type Finding, type Settings, type Suppressions } from './checker.ts'
 
 export { UsageError } from './errors.ts'
 export type { Finding, Suppressions }
@@ -8,7 +8,6 @@ export type Options = {
 	configs?: string[]
 	paths?: string[]
 	schemas?: boolean
-	runExternalCode?: boolean
 	fix?: boolean
 	cache?: boolean
 	suppressions?: Suppressions
@@ -20,19 +19,12 @@ const completeOptions = ({
 	fix = false,
 	paths = [],
 	root,
-	runExternalCode = true,
 	schemas = false,
 	suppressions = {},
-}: Options): Settings => ({ cache, configs, fix, paths, root, runExternalCode, schemas, suppressions })
+}: Options): Settings => ({ cache, configs, fix, paths, root, schemas, suppressions })
 
-const checkUntilNothingIsFixed = async (settings: Settings, fixedBefore: Finding[]): Promise<Finding[]> => {
-	const findings = await check(settings)
-	const fixed = findings.filter(({ status }) => status === 'fixed')
+export const findUnnecessaryOptionals = async (options: Options): Promise<Finding[]> => {
+	const { findings } = await checkAndFix(completeOptions(options))
 
-	return fixed.length === 0
-		? [...fixedBefore, ...findings]
-		: checkUntilNothingIsFixed(settings, [...fixedBefore, ...fixed])
+	return findings
 }
-
-export const findUnnecessaryOptionals = (options: Options): Promise<Finding[]> =>
-	checkUntilNothingIsFixed(completeOptions(options), [])

@@ -16,7 +16,7 @@ pub enum Known {
 
 pub struct Judgement {
 	pub candidate: &'static Candidate,
-	pub callers: usize,
+	pub callers: Vec<Key>,
 	pub is_only_markup: bool,
 }
 
@@ -129,13 +129,13 @@ pub fn judge(
 		.collect();
 	let judge = Judge { index, ledger, world, known, exposed, exposed_receivers };
 	let distrusted = judge.distrusted_types();
-	let count = |relation, key| related(relation, key).count();
 	asked
 		.iter()
 		.filter(|candidate| judge.is_unnecessary(candidate, &distrusted, schemas))
 		.map(|&candidate| {
-			let callers = count(&ledger.suppliers_by_candidate, &candidate.key);
-			let is_only_markup = count(&ledger.markup_suppliers_by_candidate, &candidate.key) == callers;
+			let callers: Vec<Key> = related(&ledger.suppliers_by_candidate, &candidate.key).copied().collect();
+			let in_markup = related(&ledger.markup_suppliers_by_candidate, &candidate.key).count();
+			let is_only_markup = in_markup == callers.len();
 			Judgement { candidate, callers, is_only_markup }
 		})
 		.collect()

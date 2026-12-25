@@ -133,16 +133,9 @@ pub fn overlay(texts: Texts) -> Arc<dyn FS> {
 	Arc::new(bundled::wrap_fs(cachedvfs::from(Arc::new(fs))))
 }
 
-pub fn parse_config(
-	path: &str,
-	fs: &Arc<dyn FS>,
-	root: &str,
-	shared: &Arc<Shared>,
-	runs_external_code: bool,
-) -> Option<P<ParsedCommandLine>> {
+pub fn parse_config(path: &str, fs: &Arc<dyn FS>, root: &str, shared: &Arc<Shared>) -> Option<P<ParsedCommandLine>> {
 	let host = ConfigHost { fs: Arc::clone(fs), cwd: root.into() };
-	let run_external_code = if runs_external_code { Tristate::True } else { Tristate::Unknown };
-	let forced = CompilerOptions { run_external_code, checkers: Some(1), ..Default::default() };
+	let forced = CompilerOptions { run_external_code: Tristate::True, checkers: Some(1), ..Default::default() };
 	let (config, _) =
 		tsrs_tsoptions::get_parsed_command_line_of_config_file(path, Some(&forced), None, &host, Some(&**shared));
 	config.map(P::new)

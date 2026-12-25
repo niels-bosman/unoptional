@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { styleText } from 'node:util'
 import { runCommand } from './command/index.ts'
 import { UsageError } from './errors.ts'
 
@@ -8,6 +9,8 @@ try {
 	console.log(output)
 	process.exitCode = exitCode
 } catch (error) {
-	console.error(error instanceof UsageError ? error.message : error)
+	const prefix = styleText('red', 'Error:', { stream: process.stderr })
+
+	console.error(...(error instanceof UsageError ? [prefix, error.message] : [error]))
 	process.exitCode = 2
 }

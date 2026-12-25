@@ -238,17 +238,16 @@ describe('in a monorepo large enough for several threads', () => {
 		))
 
 	test('reports a usage error from another thread', async () => {
-		const mapped = config({}, { contentMappers: [{ package: '@vue/content-mapper', extensions: ['.vue'] }] })
+		const mapped = config({}, { contentMappers: [{ package: 'no-such-mapper', extensions: ['.vue'] }] })
 		const files = {
 			...large,
 			'packages/app-3/tsconfig.json': mapped,
 			'packages/app-3/src/App.vue': '<template><i /></template>',
 		}
-		const { code, errors } = await withFolder(files, root => runCli(root, ['--no-runExternalCode']))
+		const { code, errors } = await withFolder(files, root => runCli(root))
 
-		expect(errors).toBe(
-			'packages/app-3/tsconfig.json uses content mappers, which run code from your dependencies. Leave out --no-runExternalCode to allow that.\n',
-		)
+		expect(errors).toStartWith('Error: packages/app-3/tsconfig.json: ')
+		expect(errors).toContain("'no-such-mapper' could not be resolved")
 		expect(code).toBe(2)
 	})
 })
