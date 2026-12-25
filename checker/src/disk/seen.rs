@@ -62,6 +62,10 @@ impl Seen {
 		self.is_watching.store(true, Ordering::Relaxed);
 	}
 
+	pub fn is_watching(&self) -> bool {
+		self.is_watching.load(Ordering::Relaxed)
+	}
+
 	pub fn give_up(&self) {
 		self.contradicts.store(true, Ordering::Relaxed);
 	}
@@ -75,7 +79,7 @@ impl Seen {
 	}
 
 	fn remember<V: Clone>(&self, map: &SyncMap<String, V>, path: &str, value: V, is_same: impl Fn(&V, &V) -> bool) {
-		if !self.is_watching.load(Ordering::Relaxed) {
+		if !self.is_watching() {
 			return;
 		}
 		let known = map.load(path).unwrap_or_else(|| {

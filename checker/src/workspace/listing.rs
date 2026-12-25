@@ -47,7 +47,7 @@ pub fn configs_among(files: &[String]) -> Vec<String> {
 pub fn tests_among(root: &str, files: &[String]) -> Vec<String> {
 	let is_checked_test = |file: &&String| {
 		let path = file.strip_prefix(root).unwrap_or(file);
-		is_type_script(file) && is_test_path(path) && !is_sample(path) && is_file(file)
+		is_type_script(file) && is_test_path(path) && !is_sample(path)
 	};
 	files.iter().filter(is_checked_test).cloned().collect()
 }

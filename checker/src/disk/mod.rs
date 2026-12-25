@@ -1,3 +1,4 @@
+mod folders;
 mod seen;
 mod stamp;
 
@@ -47,7 +48,7 @@ pub fn look_at(path: &str) -> Answer {
 }
 
 fn kind_of(path: &str) -> Kind {
-	let answer = look_at(path);
+	let answer = folders::recall(path).unwrap_or_else(|| look_at(path));
 	seen().answer(path, answer);
 	answer.kind
 }
@@ -74,12 +75,12 @@ pub fn exists(path: &str) -> bool {
 }
 
 pub fn read(path: &str) -> Option<String> {
-	let stamp = Stamp::of(path);
+	let stamp = if seen().is_watching() { Stamp::of(path) } else { None };
 	let text = osvfs::fs().read_file(path);
 	match &text {
-		Some(text) => seen().read(path, Read { stamp, print: print_of(text) }),
+		Some(text) if seen().is_watching() => seen().read(path, Read { stamp, print: print_of(text) }),
 		None if kind_of(path) == Kind::File => seen().give_up(),
-		None => {}
+		_ => {}
 	}
 	text
 }
@@ -97,6 +98,7 @@ pub fn print_of_entries(entries: &Entries) -> u128 {
 pub fn entries(path: &str) -> Entries {
 	let entries = osvfs::fs().get_accessible_entries(path);
 	seen().listed(path, &entries);
+	folders::remember(path, &entries);
 	entries
 }
 
