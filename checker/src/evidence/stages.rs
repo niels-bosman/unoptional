@@ -14,7 +14,9 @@ use super::survey::Survey;
 use super::trust::record_mentions;
 use super::visits::{Inputs, Stage};
 use crate::crew::Crew;
-use crate::facts::{FileId, Relation, Set, relate, related, words_in, words_in_code_blocks, words_outside_inline_code};
+use crate::facts::{
+	FileId, Relation, Set, merge, relate, related, words_in, words_in_code_blocks, words_outside_inline_code,
+};
 use crate::lane::{MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
 use crate::recall::Facts;
 use crate::threads::{parallel, threads};
@@ -124,13 +126,12 @@ impl Case<'_> {
 		let callers = Callers::of(index, self.crew);
 		let others = index.candidates.values().filter(|candidate| !candidate.is_parameter());
 		let names: Set<&'static str> = others.map(|candidate| candidate.name).collect();
-		let may_supply =
-			|survey: &Survey| files.has(survey.id) && !(survey.literals.is_empty() && survey.changes.is_empty());
+		let parts_of = |survey: &Survey| self.parts_that_may_supply(survey, index, files);
 		self.visit(
 			(MICROS_BEFORE_TYPES, MICROS_PER_KB_SCREENED),
 			|member, survey| {
 				let is_asked = !index.holds_sources || index.asks_tests == survey.is_test;
-				is_asked && (callers.may_be_in(member, survey) || may_supply(survey))
+				is_asked && (callers.may_be_in(member, survey) || !parts_of(survey).is_empty())
 			},
 			Inputs {
 				stage: Stage::Supplies,
@@ -138,19 +139,17 @@ impl Case<'_> {
 				write: &|to, member, survey| {
 					to.number(u64::from(index.holds_sources));
 					callers.write_names(to, member, survey);
-					to.number(u64::from(may_supply(survey)));
-					if may_supply(survey) {
-						write_parts(to, survey, files);
-					}
+					write_parts(to, parts_of(survey));
 				},
 				still_holds: &|_| true,
 			},
 			|lane, member, survey, ledger| {
 				callers.record(lane, member, survey, ledger);
-				if may_supply(survey) {
-					let parts = files.parts_of(survey);
+				let parts = parts_of(survey);
+				if !parts.is_empty() {
 					record_supplies(lane, survey, index, &names, &parts, ledger);
 					record_removals(lane, survey, index, &names, &parts, ledger);
+					merge(&mut ledger.offers, lane.take_offers());
 				}
 			},
 		)

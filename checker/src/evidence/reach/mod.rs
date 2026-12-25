@@ -35,6 +35,10 @@ pub enum Parts {
 }
 
 impl Parts {
+	pub fn is_empty(&self) -> bool {
+		matches!(self, Parts::Statements(statements) if statements.is_empty())
+	}
+
 	pub fn shared_with(self, other: Parts) -> Parts {
 		match (self, other) {
 			(Parts::Whole, parts) | (parts, Parts::Whole) => parts,

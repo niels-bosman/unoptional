@@ -148,6 +148,7 @@ pub fn record_supplies(
 	ledger: &mut Ledger,
 ) {
 	for &literal in survey.literals.iter().filter(|&&literal| parts.has(literal, survey)) {
+		lane.note_offers_at(survey.place_of(literal));
 		if !is_supplier(lane, literal, survey) {
 			continue;
 		}

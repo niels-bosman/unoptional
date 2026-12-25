@@ -71,7 +71,10 @@ impl Lane {
 			let t = self.type_at(layer);
 			let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
 			let members = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-			found.extend(members.into_iter().flat_map(|member| self.properties_among(member, names)));
+			for member in members {
+				self.note_offers(member);
+				found.extend(self.properties_among(member, names));
+			}
 		}
 		found
 	}
@@ -85,6 +88,9 @@ impl Lane {
 		let t = self.without_null_or_promise(expected);
 		if t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial") {
 			return Vec::new();
+		}
+		for &member in if t.is_union() { parts_of(t) } else { std::slice::from_ref(&t) } {
+			self.note_offers(member);
 		}
 		let members = self.members_that_fit(literal, t, names);
 		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()

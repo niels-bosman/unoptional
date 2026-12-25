@@ -14,6 +14,7 @@ mod links;
 mod modules;
 mod names;
 mod namespaces;
+mod offers;
 mod outline;
 mod overview;
 mod places;

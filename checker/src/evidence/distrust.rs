@@ -43,7 +43,7 @@ impl Case<'_> {
 					callers.write_names(to, member, survey);
 					to.number(u64::from(may_fill(survey)));
 					if may_fill(survey) {
-						write_parts(to, survey, &reached);
+						write_parts(to, reached.parts_of(survey));
 						to.number(u64::from(workspace.is_published(files.name(survey.id))));
 					}
 				},
