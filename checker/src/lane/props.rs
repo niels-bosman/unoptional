@@ -7,9 +7,7 @@ use crate::syntax::*;
 impl Lane {
 	fn component_and_its_markup(&mut self, attributes: N) -> Option<(T, T)> {
 		let opened = attributes.parent()?;
-		if text_of(Some(opened.tag_name())).starts_with(|c: char| c.is_ascii_lowercase())
-			|| !opened.type_arguments().is_empty()
-		{
+		if text_of(Some(opened.tag_name())).starts_with(|c: char| c.is_ascii_lowercase()) {
 			return None;
 		}
 		let component = self.type_at(opened.tag_name());
