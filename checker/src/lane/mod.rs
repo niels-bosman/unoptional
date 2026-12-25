@@ -1,4 +1,5 @@
 mod apart;
+mod arguments;
 mod contents;
 mod copies;
 mod definitions;
@@ -149,6 +150,7 @@ impl Lane {
 
 	fn expected_at(&mut self, node: N) -> Option<T> {
 		self.note(node);
-		self.checker.get_contextual_type_exported(node, ContextFlags::None)
+		let known = self.parameter_type_for(node);
+		known.or_else(|| self.checker.get_contextual_type_exported(node, ContextFlags::None))
 	}
 }
