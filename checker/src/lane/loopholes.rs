@@ -11,6 +11,8 @@ const PICKS_BY_NAME: &str = "pick";
 
 const FORMS: &str = "/react-hook-form/";
 
+const ENVIRONMENTS: [&str; 2] = ["ProcessEnv", "ImportMetaEnv"];
+
 fn picks_any_name(call: N) -> bool {
 	let is_written = |&name: &N| is(name, Kind::StringLiteral);
 	callee_name(callee_of(call)) == PICKS_BY_NAME
@@ -28,8 +30,16 @@ fn reads_a_form(call: N, declaration: N) -> bool {
 	matches!(callee_name(callee_of(call)), "getValues" | "useWatch" | "watch") && is_declared_by_forms(declaration)
 }
 
-pub(super) fn is_of_a_form(property: P<Symbol>) -> bool {
-	property.name() == "value" && property.declarations().iter().any(|&declaration| is_declared_by_forms(declaration))
+fn is_declared_by_environments(declaration: N) -> bool {
+	declaration
+		.parent()
+		.is_some_and(|holder| is(holder, Kind::InterfaceDeclaration) && ENVIRONMENTS.contains(&name_of(holder)))
+}
+
+pub(super) fn is_filled_unchecked(property: P<Symbol>) -> bool {
+	property.declarations().iter().any(|&declaration| {
+		is_declared_by_environments(declaration) || (property.name() == "value" && is_declared_by_forms(declaration))
+	})
 }
 
 fn is_unknown(t: T) -> bool {
@@ -82,7 +92,7 @@ impl Lane {
 	pub(super) fn is_looked_up(&mut self, holder: N, name: &str) -> bool {
 		let t = self.type_at(holder);
 		match self.checker.get_property_of_type(t, name) {
-			Some(property) => is_of_a_form(property),
+			Some(property) => is_filled_unchecked(property),
 			None => !self.checker.get_index_infos_of_type_exported(t).is_empty(),
 		}
 	}

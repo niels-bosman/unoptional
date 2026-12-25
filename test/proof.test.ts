@@ -25,6 +25,14 @@ const HIDDEN: Array<[string, string]> = [
 	['a cast of an object that is still empty', `${SHOP}\nconst store = { shop: {} as Shop }\npick(store.shop.id)`],
 	['a name that a record may lack', `declare const ids: Record<string, string>\npick(ids['a'] as string)`],
 	[
+		'an environment variable that the project calls always set',
+		`declare global { namespace NodeJS { interface ProcessEnv { ID: string } } }\ndeclare const process: { env: NodeJS.ProcessEnv }\npick(process.env.ID)`,
+	],
+	[
+		'an environment variable taken out by name',
+		`interface ImportMetaEnv { ID: string }\ndeclare const env: ImportMetaEnv\nconst { ID } = env\npick(ID)`,
+	],
+	[
 		'a variable that is filled later with any',
 		`declare const load: () => any\nexport const run = () => { let id = ''; id = load().id; pick(id) }`,
 	],

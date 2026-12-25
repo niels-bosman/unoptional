@@ -1,7 +1,7 @@
 use tsrs_ast::{Kind, SymbolFlags};
 use tsrs_checker::TypeFlags;
 
-use super::loopholes::is_of_a_form;
+use super::loopholes::is_filled_unchecked;
 use super::{Lane, T, is_any};
 use crate::syntax::*;
 
@@ -59,7 +59,7 @@ impl Lane {
 	pub fn surely_holds(&mut self, holder: N, name: &str) -> bool {
 		let t = self.type_at(holder);
 		let Some(property) = self.checker.get_property_of_type(t, name) else { return false };
-		if property.flags().intersects(SymbolFlags::Optional) || is_of_a_form(property) {
+		if property.flags().intersects(SymbolFlags::Optional) || is_filled_unchecked(property) {
 			return false;
 		}
 		let t = self.checker.get_type_of_symbol(property);
