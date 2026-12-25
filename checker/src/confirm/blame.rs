@@ -34,8 +34,12 @@ impl Confirm {
 		if is_unused(problem) {
 			return self.users_in(problem, candidates).pop().into_iter().collect();
 		}
-		let named = self.named_in(problem, candidates);
-		if named.len() == 1 { named } else { Candidates::new() }
+		let missing = problem.missing.iter().map(|name| self.only_named(std::slice::from_ref(name), problem, candidates));
+		let missing: Option<Candidates> = missing.collect();
+		missing
+			.filter(|missing| !missing.is_empty())
+			.or_else(|| self.only_named(&problem.names, problem, candidates).map(|named| vec![named]))
+			.unwrap_or_default()
 	}
 
 	fn users_in(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {
@@ -48,12 +52,18 @@ impl Confirm {
 		candidates.iter().filter(is_user).copied().collect()
 	}
 
-	fn named_in(&self, problem: &Problem, candidates: &[&'static Candidate]) -> Candidates {
+	fn only_named(
+		&self,
+		names: &[String],
+		problem: &Problem,
+		candidates: &[&'static Candidate],
+	) -> Option<&'static Candidate> {
 		let is_named = |candidate: &&&'static Candidate| {
-			problem.names.iter().any(|name| name == candidate.name)
+			names.iter().any(|name| name == candidate.name)
 				&& problem.spot.file.is_none_or(|file| self.can_reach(candidate, file))
 		};
-		candidates.iter().filter(is_named).copied().collect()
+		let mut named = candidates.iter().filter(is_named).copied();
+		named.next().filter(|_| named.next().is_none())
 	}
 
 	pub(super) fn blamed_for(&self, problems: &[Problem], suspects: &[&'static Candidate]) -> Candidates {

@@ -28,6 +28,7 @@ impl Problem {
 		keep_spot(self.spot, to, marks);
 		to.all(self.places.iter(), |to, &place| keep_spot(place, to, marks));
 		to.all(self.names.iter(), |to, name| to.text(name));
+		to.all(self.missing.iter(), |to, name| to.text(name));
 	}
 
 	fn recall(from: &mut Reader, marks: &Marks) -> Option<Problem> {
@@ -37,6 +38,7 @@ impl Problem {
 			spot: recall_spot(from, marks)?,
 			places: from.all(|from| recall_spot(from, marks))?,
 			names: from.all(|from| from.text().map(str::to_owned))?,
+			missing: from.all(|from| from.text().map(str::to_owned))?,
 		})
 	}
 }
