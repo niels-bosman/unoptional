@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/niels-bosman/unoptional/compare/v0.4.0...v0.4.1) (2026-12-25)
+
+
+### Continuous Integration
+
+* release without waiting for Apple Silicon ([#20](https://github.com/niels-bosman/unoptional/issues/20)) ([1d6e0c3](https://github.com/niels-bosman/unoptional/commit/1d6e0c339cb8dd799c7c22068673286e600f7dae))
+
 ## [0.4.0](https://github.com/niels-bosman/unoptional/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 
