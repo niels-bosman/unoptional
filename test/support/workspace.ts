@@ -8,6 +8,7 @@ export type Files = Record<string, string>
 
 const HIDDEN_FOLDER = '.unoptional-'
 const DEPENDENCIES = resolve(import.meta.dirname, '../../node_modules')
+const TRIES = 50
 const MARKER = /\/\/ ← ([\w$ ,]+?)(?: \/\/ .*)?$/
 
 export const config = (compilerOptions: object = {}, rest: object = {}) =>
@@ -75,6 +76,18 @@ export const replaceFiles = (root: string, before: Files, after: Files) => {
 	)
 }
 
+export const removeFolder = async (root: string, triesLeft = TRIES): Promise<void> => {
+	try {
+		rmSync(root, { recursive: true, force: true })
+	} catch (error) {
+		if (triesLeft === 0) {
+			throw error
+		}
+		await Bun.sleep(100)
+		await removeFolder(root, triesLeft - 1)
+	}
+}
+
 export const withFolder = async <Result>(files: Files, use: (root: string) => Promise<Result>) => {
 	const root = mkdtempSync(join(tmpdir(), HIDDEN_FOLDER))
 
@@ -84,7 +97,7 @@ export const withFolder = async <Result>(files: Files, use: (root: string) => Pr
 
 		return await use(root)
 	} finally {
-		rmSync(root, { recursive: true })
+		await removeFolder(root)
 	}
 }
 

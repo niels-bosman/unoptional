@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runCli } from './support/cli.ts'
-import { linkDependencies } from './support/workspace.ts'
+import { linkDependencies, removeFolder } from './support/workspace.ts'
 
 const CODEBASES = resolve(import.meta.dirname, 'codebases')
 const ARGS = ['--json', '--runExternalCode']
@@ -46,7 +46,7 @@ describe.each(readdirSync(CODEBASES))('the cache changes nothing about %s after'
 				}
 				expect(changed).toBeGreaterThan(0)
 			} finally {
-				rmSync(root, { recursive: true })
+				await removeFolder(root)
 			}
 		},
 		300_000,

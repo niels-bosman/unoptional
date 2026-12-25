@@ -1,9 +1,9 @@
 import { expect, describe, test } from 'bun:test'
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { findingsIn, runCli } from './support/cli.ts'
-import { config, linkDependencies, withFolder, type Files } from './support/workspace.ts'
+import { config, linkDependencies, removeFolder, withFolder, type Files } from './support/workspace.ts'
 
 const fixAndExpectNothingLeft = (files: Files, args: string[] = []) =>
 	withFolder(files, async root => {
@@ -207,6 +207,6 @@ test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of
 		expect(await new Response(tsc.stdout).text()).toBe('')
 		expect(await tsc.exited).toBe(0)
 	} finally {
-		rmSync(root, { recursive: true })
+		await removeFolder(root)
 	}
 })
