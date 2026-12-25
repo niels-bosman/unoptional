@@ -103,3 +103,30 @@ describe('keeps the rest when an instance of a class lacks some fields', () => {
 		expect(await partsIn(files, ['--tests'])).toEqual(['1 width: remove the `?`'])
 	})
 })
+
+describe('knows that TypeScript wants optional parameters last', () => {
+	const PADS = `const pad = (left?: number, right?: number, top?: number) => [left, right, top] // ← left, right, top\npad(1, 1, 1)`
+
+	test.each<[string, string]>([
+		['the first one', `${PADS}\npad(undefined, 1, 1)`],
+		['the first one in a branch', `${PADS}\nexport const run = (left?: number) => pad(left, 1, 1)`],
+	])('stays silent about the ones behind %s that stays optional', (_, code) =>
+		expectSilencedBy(inApp(PADS), inApp(code)),
+	)
+
+	test.each<[string, string]>([
+		['that stays', `const pad = (left?: number, right?: number) => [left, right] // ← left\npad(1)\npad(1, 1)`],
+		[
+			'behind a default that stays',
+			`const pad = (left = 1, right?: number) => [left, right] // ← right\npad(undefined, 1)\npad(1, 1)`,
+		],
+		[
+			'behind undefined that stays',
+			`const pad = (left: number | undefined, right?: number) => [left, right] // ← right\npad(undefined, 1)\npad(1, 1)`,
+		],
+		[
+			'in another function',
+			`const pad = (left?: number, right?: number) => [left, right]\nconst box = (left?: number, right?: number) => [left, right] // ← left, right\npad(undefined, 1)\nbox(1, 1)`,
+		],
+	])('still reports one %s', (_, code) => expectMarked(inApp(code)))
+})

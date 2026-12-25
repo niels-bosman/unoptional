@@ -1,5 +1,7 @@
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { findingsIn } from './support/cli.ts'
+import { findingsIn, namesOf } from './support/cli.ts'
 import { expectMarked, expectSilencedBy, track, withFolder } from './support/workspace.ts'
 
 const CHIP = {
@@ -67,6 +69,19 @@ describe('reads the tests that no tsconfig covers', () => {
 		return withFolder({ ...project, ...untracked }, async root => {
 			track(root, ['package.json', 'tsconfig.json', 'src'])
 			expect(await findingsIn(root)).toEqual([])
+		})
+	})
+
+	test('and reports it again when that one is deleted, before git knows', () => {
+		const test = 'test/load.test.ts'
+		const tested = { ...project, '.gitignore': 'node_modules', [test]: `import { load } from '../src/load'\nload('a')` }
+
+		return withFolder(tested, async root => {
+			track(root, ['.'])
+			expect(await findingsIn(root)).toEqual([])
+			rmSync(join(root, test))
+			expect(namesOf(await findingsIn(root))).toEqual(['src/load.ts:1 times'])
+			expect(namesOf(await findingsIn(root, ['--no-cache']))).toEqual(['src/load.ts:1 times'])
 		})
 	})
 
