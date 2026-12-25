@@ -24,9 +24,18 @@ An optional that nobody leaves out hides mistakes and adds safety checks that ne
   formatPrice(25, 'GBP')
 ```
 
-Coding agents often add a `?` to be safe, then copy the ones they find. unoptional stops that from spreading.
+It does the same for a `| null` or `| undefined` that nobody passes:
 
-Most lint rules look at one file at a time, so they cannot see callers in other files. [Knip](https://knip.dev) finds code that nobody uses. [Fallow](https://fallow.tools/docs/rules/constant-parameter/) can find a parameter default that no call needs, if you turn on that rule and its type-aware analysis. unoptional also checks `?`, props and fields, and can fix what it finds.
+```diff
+- const greet = (name: string | null) => …
++ const greet = (name: string) => …
+
+  greet('Ada')
+```
+
+Coding agents often add these to be safe, then copy the ones they find. unoptional stops that from spreading.
+
+Most lint rules look at one file at a time, so they cannot see callers in other files. [Knip](https://knip.dev) finds code that nobody uses. [Fallow](https://fallow.tools/docs/rules/constant-parameter/) can find a parameter default that no call needs, if you turn on that rule and its type-aware analysis. unoptional also checks `?`, `| null`, props and fields, and can fix what it finds.
 
 ## Getting started
 
@@ -117,6 +126,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 - To avoid false alarms, it stays silent when it cannot see every caller, and tests changes with TypeScript first.
 - It checks React and Vue props, functions, constructors, interfaces and type aliases.
 - In a monorepo, it follows calls between packages.
+- With `--tests`, it also warns about [optionals that only tests need](docs/how-it-works.md#optionals-that-only-tests-need).
 - It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler, and uses all your cores. Checking VS Code takes [5 seconds on an Apple M5 Pro](docs/how-it-works.md#speed), and next to nothing when [nothing changed](docs/how-it-works.md#the-cache).
 - The report is for people and agents. It looks like that of ESLint and says where, what to change and why. [`--json`](docs/how-it-works.md#json) gives the same as data, with the places that pass each value.
 
@@ -165,6 +175,7 @@ unoptional skips `.vue` files until you install `@vue/content-mapper` and add it
 | `--fix`      | Fix what is safe to fix                          |
 | `--suppress` | Accept current findings and report only new ones |
 | `--schemas`  | Also check TypeBox, Zod and Valibot schemas      |
+| `--tests`    | Also warn about optionals that only tests need   |
 | `--json`     | Print the result as JSON                         |
 | `--no-cache` | Check everything again                           |
 | `--version`  | Print the version                                |

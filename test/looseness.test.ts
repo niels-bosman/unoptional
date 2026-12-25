@@ -8,7 +8,9 @@ const form = (code: string, mark = ' // ← label'): Files => ({
 
 describe('stays silent when a key that is not written out can set undefined', () => {
 	const update = (value: string, body: string) =>
-		form(`export const update = (form: Form, field: string, value: ${value}): Form => ${body}\nupdate(full, 'id', 'c')`)
+		form(
+			`export const update = (form: Form, field: string, value: ${value}): Form => ${body}\ndeclare const given: ${value}\nupdate(full, 'id', given)`,
+		)
 
 	test.each<[string, string]>([
 		['a computed key', `({ ...form, [field]: value })`],

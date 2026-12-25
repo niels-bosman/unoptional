@@ -1,6 +1,6 @@
 use rustc_hash::FxHashMap;
 
-use super::candidates::Candidate;
+use super::candidates::{ByDeclaration, Candidate};
 use super::ledger::Ledger;
 use super::receivers::{DeclaredReceiver, Receiver};
 use super::survey::Survey;
@@ -18,7 +18,7 @@ pub struct Link {
 
 #[derive(Default)]
 pub struct Index {
-	pub candidates: FxHashMap<Key, &'static Candidate>,
+	pub candidates: ByDeclaration,
 	pub receivers: FxHashMap<Key, Receiver>,
 	pub receivers_by_declaration: Relation<Key, Key>,
 	pub receiver_names: Set<&'static str>,
@@ -78,7 +78,7 @@ impl Index {
 
 	pub fn of_others(&self, candidates: &[&'static Candidate], receivers: &[DeclaredReceiver]) -> Index {
 		let mut index = Index {
-			candidates: candidates.iter().map(|&candidate| (candidate.key, candidate)).collect(),
+			candidates: candidates.iter().copied().collect(),
 			namespace_names: self.namespace_names.clone(),
 			links: self.links.clone(),
 			holds_sources: true,
@@ -90,7 +90,7 @@ impl Index {
 	}
 
 	pub fn add(&mut self, survey: &Survey, files: &Files, ledger: &mut Ledger) {
-		self.candidates.extend(survey.candidates.iter().map(|&candidate| (candidate.key, candidate)));
+		self.candidates.extend(survey.candidates.iter().copied());
 		self.declare(&survey.receivers, ledger);
 		for (node, declared) in &survey.callbacks {
 			if is_handwritten(*node, survey.file) {
@@ -115,7 +115,7 @@ impl Index {
 	}
 
 	pub fn absorb(&mut self, other: Index) {
-		self.candidates.extend(other.candidates);
+		self.candidates.extend(other.candidates.iter());
 		self.receivers.extend(other.receivers);
 		merge(&mut self.receivers_by_declaration, other.receivers_by_declaration);
 		self.receiver_names.extend(other.receiver_names);
@@ -169,7 +169,7 @@ impl Index {
 		let links: Vec<Link> = self.links.iter().filter(leads_to_wanted).cloned().collect();
 		names.extend(links.iter().map(|link| link.name));
 		Index {
-			candidates: candidates.iter().map(|&candidate| (candidate.key, candidate)).collect(),
+			candidates: candidates.iter().copied().collect(),
 			receivers,
 			receivers_by_declaration: self
 				.receivers_by_declaration

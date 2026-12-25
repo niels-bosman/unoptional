@@ -66,8 +66,9 @@ fn write_all(file: &str, content: Writer) -> Option<()> {
 impl Cache {
 	pub fn open(settings: &Settings, root: &str) -> Option<Cache> {
 		let build = xxhash_rust::xxh3::xxh3_128(&std::fs::read(std::env::current_exe().ok()?).ok()?);
-		let asked = [root, if settings.schemas { "schemas" } else { "" }];
-		let name = print_of_all(asked.into_iter().chain(settings.configs.iter().map(String::as_str)));
+		let schemas = if settings.schemas { "schemas" } else { "" };
+		let tests = if settings.tests { "tests" } else { "" };
+		let name = print_of_all([root, schemas, tests].into_iter().chain(settings.configs.iter().map(String::as_str)));
 		let file = format!("{}/{name:032x}", folder_for(root)?);
 		Some(Cache { root: root.to_owned(), file, build })
 	}

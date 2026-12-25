@@ -4,6 +4,7 @@ import { expectMarked, expectSilencedBy } from './support/workspace.ts'
 const app = (code: string) => ({ 'src/app.tsx': `import { pick } from './pick'\n${code}` })
 const pick = (parameter: string) => ({ 'src/pick.ts': `export const pick = (${parameter}) => id // ← id` })
 const OPTIONAL = { ...pick('id?: string'), ...app(`pick('a')`) }
+const NULLABLE = { ...pick('id: string | null'), ...app(`pick('a')`) }
 const DEFAULT = { ...pick(`id = 'a'`), ...app(`pick('b')`) }
 const SHOP = `type Shop = { id: string; meta: { id: string } }\ndeclare const shop: Shop`
 
@@ -24,6 +25,14 @@ const HIDDEN: Array<[string, string]> = [
 	],
 	['a cast of an object that is still empty', `${SHOP}\nconst store = { shop: {} as Shop }\npick(store.shop.id)`],
 	['a name that a record may lack', `declare const ids: Record<string, string>\npick(ids['a'] as string)`],
+	[
+		'an environment variable that the project calls always set',
+		`declare global { namespace NodeJS { interface ProcessEnv { ID: string } } }\ndeclare const process: { env: NodeJS.ProcessEnv }\npick(process.env.ID)`,
+	],
+	[
+		'an environment variable taken out by name',
+		`interface ImportMetaEnv { ID: string }\ndeclare const env: ImportMetaEnv\nconst { ID } = env\npick(ID)`,
+	],
 	[
 		'a variable that is filled later with any',
 		`declare const load: () => any\nexport const run = () => { let id = ''; id = load().id; pick(id) }`,
@@ -55,6 +64,12 @@ describe('stays silent when the type hides that the value can be missing', () =>
 	test.each(HIDDEN)('through %s', (_, code) => expectSilencedBy(OPTIONAL, app(code)))
 
 	test.each(HIDDEN)('and keeps the default, through %s', (_, code) => expectSilencedBy(DEFAULT, app(code)))
+
+	test.each(HIDDEN)('and keeps null, through the same for null as %s', (_, code) => {
+		const withNull = code.replaceAll('undefined', 'null').replaceAll('id?: string', 'id: string | null')
+
+		return expectSilencedBy(NULLABLE, app(withNull))
+	})
 })
 
 describe('follows a value back through the code that passes it on', () => {

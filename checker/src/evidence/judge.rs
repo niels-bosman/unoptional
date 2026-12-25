@@ -3,6 +3,7 @@ use super::index::Index;
 use super::ledger::Ledger;
 use super::receivers::Receiver;
 use crate::facts::{Key, Set, follow_all, related};
+use crate::protocol::Settings;
 use crate::workspace::World;
 
 const IGNORE: &str = "unoptional-ignore";
@@ -17,6 +18,7 @@ pub enum Known {
 pub struct Judgement {
 	pub candidate: &'static Candidate,
 	pub callers: Vec<Key>,
+	pub needed_at: Vec<Key>,
 	pub is_only_markup: bool,
 }
 
@@ -25,6 +27,7 @@ struct Judge<'a> {
 	ledger: &'a Ledger,
 	world: &'a World,
 	known: Known,
+	settings: &'a Settings,
 	exposed: Set<Key>,
 	exposed_receivers: Set<Key>,
 }
@@ -81,7 +84,7 @@ impl Judge<'_> {
 		follow_all(starts.copied(), &ledger.mentions_by_type)
 	}
 
-	fn may_change(&self, candidate: &Candidate, distrusted: &Set<Key>, schemas: bool) -> bool {
+	fn may_change(&self, candidate: &Candidate, distrusted: &Set<Key>) -> bool {
 		match &candidate.role {
 			Role::Parameter { receiver, .. } => self.index.receivers.get(receiver).is_some_and(|known| {
 				known.is_traceable
@@ -90,7 +93,7 @@ impl Judge<'_> {
 					&& !(known.is_member && self.ledger.members_named_aside.contains(known.name))
 			}),
 			Role::Property { owners } => !owners.iter().any(|owner| distrusted.contains(owner)),
-			Role::Schema => schemas && !self.is_published(candidate.key),
+			Role::Schema => self.settings.schemas && !self.is_published(candidate.key),
 		}
 	}
 
@@ -102,12 +105,13 @@ impl Judge<'_> {
 		text[from..to].contains(IGNORE)
 	}
 
-	fn is_unnecessary(&self, candidate: &Candidate, distrusted: &Set<Key>, schemas: bool) -> bool {
+	fn is_unnecessary(&self, candidate: &Candidate, distrusted: &Set<Key>) -> bool {
 		let is_supplied = self.known == Known::Names || self.ledger.suppliers_by_candidate.contains_key(&candidate.key);
 		is_supplied
 			&& !self.ledger.omitted_candidates.contains(&candidate.key)
+			&& (self.settings.tests || !self.ledger.omitted_by_tests.contains_key(&candidate.key))
 			&& self.world.files.is_source(candidate.key.file)
-			&& self.may_change(candidate, distrusted, schemas)
+			&& self.may_change(candidate, distrusted)
 			&& !(self.known == Known::Everything && self.is_ignored(candidate))
 	}
 }
@@ -118,7 +122,7 @@ pub fn judge(
 	ledger: &Ledger,
 	world: &World,
 	known: Known,
-	schemas: bool,
+	settings: &Settings,
 ) -> Vec<Judgement> {
 	let exposed = follow_all(ledger.open_modules.iter().copied(), &ledger.reexports_by_file);
 	let exposed_receivers = index
@@ -127,16 +131,17 @@ pub fn judge(
 		.filter(|(declaration, _)| exposed.contains(declaration))
 		.flat_map(|(_, receivers)| receivers.iter().copied())
 		.collect();
-	let judge = Judge { index, ledger, world, known, exposed, exposed_receivers };
+	let judge = Judge { index, ledger, world, known, settings, exposed, exposed_receivers };
 	let distrusted = judge.distrusted_types();
 	asked
 		.iter()
-		.filter(|candidate| judge.is_unnecessary(candidate, &distrusted, schemas))
+		.filter(|candidate| judge.is_unnecessary(candidate, &distrusted))
 		.map(|&candidate| {
 			let callers: Vec<Key> = related(&ledger.suppliers_by_candidate, &candidate.key).copied().collect();
 			let in_markup = related(&ledger.markup_suppliers_by_candidate, &candidate.key).count();
 			let is_only_markup = in_markup == callers.len();
-			Judgement { candidate, callers, is_only_markup }
+			let needed_at = related(&ledger.omitted_by_tests, &candidate.key).copied().collect();
+			Judgement { candidate, callers, needed_at, is_only_markup }
 		})
 		.collect()
 }

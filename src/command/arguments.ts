@@ -12,6 +12,7 @@ Options:
   --fix          Make the findings required in your files, where that is safe
   --suppress     Accept all current findings, so that only new ones are reported
   --schemas      Also check optional properties of TypeBox, Zod and Valibot schemas
+  --tests        Also warn about optionals that only tests need
   --json         Print the result as JSON
   --no-cache     Check everything again, without the results of earlier runs
   -v, --version  Print the version
@@ -26,7 +27,7 @@ To keep a value optional, put \`// unoptional-ignore\` on the line above it.
 
 Exit codes: 0 nothing new to change, 1 something found, 2 the check could not run.`
 
-const OPTIONS = 'Use --fix, --suppress, --schemas, --json, --no-cache, --version or --help.'
+const OPTIONS = 'Use --fix, --suppress, --schemas, --tests, --json, --no-cache, --version or --help.'
 
 const parse = (args: string[]) =>
 	parseArgs({
@@ -40,6 +41,7 @@ const parse = (args: string[]) =>
 			runExternalCode: { type: 'boolean' },
 			schemas: { type: 'boolean', default: false },
 			suppress: { type: 'boolean', default: false },
+			tests: { type: 'boolean', default: false },
 			version: { type: 'boolean', short: 'v', default: false },
 		},
 	})

@@ -11,12 +11,27 @@ An optional is reported only when all of this holds:
 
 Removing a `?` never changes what your code does, but removing a default can. So for a default, the type of a value is not enough: unoptional follows the value back through your own functions, to see where it comes from. A default also stays when only a test needs it, because the test passes an incomplete stand-in.
 
+### `| null` and `| undefined`
+
+These are checked in the same way on parameters, props and fields, each on its own. So one value can be reported twice: `id?: string | null` once for the `?` and once for the `| null`. For `null`, only a value that can be `null` counts against it. Leaving the value out does not, because that gives `undefined`. A `| undefined` next to a `?` or a default is not reported, because it adds nothing there.
+
+### Optionals that only tests need
+
+Tests count as callers, so an optional that only a test leaves out is not reported. `--tests` shows those as warnings, with the places in the tests that need them:
+
+```
+src/price.ts
+  1:38  warning  `currency` of `formatPrice`: remove the `?`, only tests leave it out, as in src/price.test.ts:4:1  parameter
+```
+
+A warning means that production code is kept loose for its tests. The production code is held to the same rules as for any other finding. TypeScript then tries the change on that code alone, because the tests are what has to change. Warnings never fail the check, and `--fix` and `--suppress` leave them alone. Pass the value in those tests, and it becomes a normal finding that `--fix` can fix.
+
 ## What it does not report
 
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
 
 - **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, also when it only reaches your callback, or code under `@ts-ignore`, and every type inside it. One untyped part is enough, such as a function in an object that returns `any`. The types of a TanStack query or mutation do count, because its own function is checked against them.
-- **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, that a form of React Hook Form holds, or that has a spare without it, as in `box ?? { width: 1 }`. The code then knows something that the type does not say.
+- **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, that comes from `process.env` or `import.meta.env`, that a form of React Hook Form holds, or that has a spare without it, as in `box ?? { width: 1 }`. The code then knows something that the type does not say.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
 - **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.
 - **Other people's code:** exports of a package without `"private": true`, or with it but also with `files` or `publishConfig`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
@@ -28,12 +43,14 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
 - Values that contradict their type can fool it, for example from a wrong `.d.ts` file.
 - It does not see that a value is taken away by React's `cloneElement`.
+- A `null` or `undefined` is only found where it is written. It is not found behind the name of a type, as in `type Id = string | null`, or in a property of a class.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 
 ## What `--fix` leaves to you
 
 - **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
 - **Schemas.** Clients outside your repository may leave the value out, and only you can know.
+- **A type with a comment in the part that has to go**, as in `string /* the id */ | null`, so that the comment is not lost.
 - **Safety checks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used. [Oxlint finds these](../README.md#use-with-oxlint).
 
 If a file changes during the check, it stops before writing.
@@ -60,7 +77,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ```json
 {
-	"summary": { "files": 8, "fixable": 1, "manual": 0, "fixed": 0, "suppressed": 0 },
+	"summary": { "files": 8, "fixable": 1, "manual": 0, "warnings": 0, "fixed": 0, "suppressed": 0 },
 	"findings": [
 		{
 			"kind": "parameter",
@@ -71,6 +88,8 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 			"column": 38,
 			"callers": 2,
 			"passedAt": ["src/cart.ts:12:3", "src/invoice.ts:40:9"],
+			"neverPassed": "",
+			"neededAt": [],
 			"advice": "remove the `?`",
 			"status": "fixable"
 		}
@@ -81,13 +100,15 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `kind` is `parameter`, `prop`, `field` or `schema`.
 - `owner` is the function, class, type or component that it belongs to. It is empty when that has no name.
 - `callers` counts all places that pass the value, and `passedAt` lists the first ten.
-- `status` is `fixable`, `manual` for what you have to change by hand, or `fixed` after `--fix`. Accepted findings are only counted, as `suppressed`.
+- `neverPassed` is `null` or `undefined` when that is what nobody passes. It is empty when the finding is about a `?` or a default.
+- `neededAt` lists the first ten places in tests that need the optional. Only a warning has them.
+- `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
 
 ## Exit codes
 
 | Code | Meaning                                           |
 | ---- | ------------------------------------------------- |
-| 0    | Nothing new to change                             |
+| 0    | Nothing new to change, or only warnings           |
 | 1    | Something to change                               |
 | 2    | The check could not run, and the message says why |
 

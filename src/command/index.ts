@@ -15,17 +15,24 @@ const readVersion = () => {
 
 const describe = (findings: Finding[], files: number, suppressed: number) => {
 	const count = (wanted: Finding['status']) => findings.filter(({ status }) => status === wanted).length
-	const summary = { files, fixable: count('fixable'), manual: count('manual'), fixed: count('fixed'), suppressed }
+	const summary = {
+		files,
+		fixable: count('fixable'),
+		manual: count('manual'),
+		warnings: count('warning'),
+		fixed: count('fixed'),
+		suppressed,
+	}
 
 	return JSON.stringify({ summary, findings }, null, 2)
 }
 
 const check = async (root: string, options: ReturnType<typeof readArguments>) => {
-	const { cache, configs, fix, json, paths, schemas, suppress } = options
+	const { cache, configs, fix, json, paths, schemas, suppress, tests } = options
 	const suppressions = suppress ? {} : readSuppressions(root)
-	const { files, findings } = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions })
+	const { files, findings } = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
 	const visible = findings.filter(({ status }) => status !== 'suppressed')
-	const left = visible.filter(({ status }) => status !== 'fixed')
+	const left = visible.filter(({ status }) => status !== 'fixed' && status !== 'warning')
 
 	if (suppress) {
 		writeSuppressions(root, left)

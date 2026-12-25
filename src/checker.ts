@@ -16,8 +16,10 @@ export type Finding = {
 	column: number
 	callers: number
 	passedAt: string[]
+	neverPassed: 'null' | 'undefined' | ''
+	neededAt: string[]
 	advice: string
-	status: 'fixable' | 'fixed' | 'manual' | 'suppressed'
+	status: 'fixable' | 'fixed' | 'manual' | 'warning' | 'suppressed'
 }
 
 export type Report = { files: number; findings: Finding[] }
@@ -29,6 +31,7 @@ export type Settings = {
 	configs: string[]
 	paths: string[]
 	schemas: boolean
+	tests: boolean
 	fix: boolean
 	cache: boolean
 	suppressions: Suppressions

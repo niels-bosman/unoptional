@@ -23,7 +23,14 @@ use draft::Drafts;
 
 type Candidates = Vec<&'static Candidate>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Checked {
+	Everything,
+	EverythingButTests,
+}
+
 pub struct Confirm {
+	checked: Checked,
 	crew: &'static Crew,
 	verdict: &'static Verdict,
 	drafts: &'static Drafts,
@@ -41,9 +48,10 @@ fn without(candidates: &[&'static Candidate], left: &Set<Key>) -> Candidates {
 }
 
 impl Confirm {
-	pub fn new(crew: &'static Crew, verdict: &'static Verdict) -> Confirm {
+	pub fn new(crew: &'static Crew, verdict: &'static Verdict, checked: Checked) -> Confirm {
 		let baselines = || crew.members.iter().map(|_| Baseline::default()).collect();
 		Confirm {
+			checked,
 			crew,
 			verdict,
 			drafts: Box::leak(Box::default()),

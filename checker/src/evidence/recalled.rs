@@ -1,10 +1,12 @@
+use rustc_hash::FxHashMap;
+
 use super::candidates::{Candidate, Role};
 use super::index::Index;
 use super::ledger::Ledger;
 use super::reach::{Parts, Reached};
 use super::receivers::Receiver;
 use super::survey::Survey;
-use crate::facts::{Key, Relation, Set, related};
+use crate::facts::{Key, Set};
 use crate::lane::{Definition, Proof};
 use crate::recall::{Facts, Kept, Marks, Reader, Writer};
 use crate::syntax::N;
@@ -37,6 +39,7 @@ kept_fields!(
 	reexports_by_file,
 	fed_by_source,
 	omitted_candidates,
+	omitted_by_tests,
 	exported_receivers,
 	passed_around_receivers,
 	leaked_receivers,
@@ -54,13 +57,20 @@ kept_fields!(
 
 fn describe_candidate(candidate: &Candidate, to: &mut Writer, marks: &Marks) {
 	candidate.key.keep(to, marks);
-	to.number(u64::from(candidate.proof == Proof::OfValues));
+	candidate.declaration.keep(to, marks);
+	to.number(match candidate.proof {
+		Proof::OfTypes => 0,
+		Proof::OfValues => 1,
+		Proof::AgainstNull => 2,
+	});
 	if let Role::Parameter { index, .. } = candidate.role {
 		to.number(index as u64);
 	}
 }
 
-fn describe_receiver(receiver: &Receiver, parameters: &Relation<Key, Key>, index: &Index, marks: &Marks) -> Writer {
+type Parameters = FxHashMap<Key, Vec<&'static Candidate>>;
+
+fn describe_receiver(receiver: &Receiver, parameters: &Parameters, marks: &Marks) -> Writer {
 	let Receiver { key, name, root, is_traceable, is_component, is_member } = receiver;
 	let mut fact = Writer::default();
 	key.keep(&mut fact, marks);
@@ -69,27 +79,28 @@ fn describe_receiver(receiver: &Receiver, parameters: &Relation<Key, Key>, index
 	for mark in [*is_traceable, *is_component, *is_member] {
 		fact.number(u64::from(mark));
 	}
-	let mut own: Vec<&Key> = related(parameters, key).collect();
-	own.sort_unstable();
-	for candidate in own {
-		describe_candidate(index.candidates[candidate], &mut fact, marks);
+	for candidate in parameters.get(key).into_iter().flatten() {
+		describe_candidate(candidate, &mut fact, marks);
 	}
 	fact
 }
 
 pub fn facts_in(index: &Index, marks: &Marks) -> Facts {
 	let mut facts = Facts::default();
-	let mut parameters: Relation<Key, Key> = Relation::default();
-	for candidate in index.candidates.values() {
+	let mut parameters = Parameters::default();
+	for candidate in index.candidates.iter() {
 		if let Role::Parameter { receiver, .. } = candidate.role {
-			parameters.entry(receiver).or_default().insert(candidate.key);
+			parameters.entry(receiver).or_default().push(candidate);
 		} else {
 			let mut fact = Writer::default();
 			describe_candidate(candidate, &mut fact, marks);
 			facts.add(candidate.key.file, &fact);
 		}
 	}
-	let describe = |receiver: &Receiver| describe_receiver(receiver, &parameters, index, marks);
+	for own in parameters.values_mut() {
+		own.sort_unstable_by_key(|candidate| candidate.key);
+	}
+	let describe = |receiver: &Receiver| describe_receiver(receiver, &parameters, marks);
 	for receiver in index.receivers.values() {
 		facts.add(receiver.key.file, &describe(receiver));
 	}

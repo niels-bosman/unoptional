@@ -63,6 +63,21 @@ describe('makes required', () => {
 			`const run = (job: (size: number) => number) => job(1)\nrun(n => n)`,
 		],
 		[
+			'null and undefined that nobody passes',
+			`const run = (a: string | null, b: null | string, c: null | undefined | string, d?: string | null) => [a, b, c, d]\nrun('a', 'b', 'c', 'd')`,
+			`const run = (a: string, b: string, c: string, d: string) => [a, b, c, d]\nrun('a', 'b', 'c', 'd')`,
+		],
+		[
+			'null on a line of its own',
+			`const run = (\n\ta:\n\t\t| 'a'\n\t\t| null\n\t\t| 'b',\n) => a\nrun('a')`,
+			`const run = (\n\ta:\n\t\t| 'a'\n\t\t| 'b',\n) => a\nrun('a')`,
+		],
+		[
+			'null after a default that goes away',
+			`const run = (a: string | null = null) => a\nrun('a')`,
+			`const run = (a: string) => a\nrun('a')`,
+		],
+		[
 			'what only shows after another fix',
 			`const inner = (size?: number) => size\nconst outer = (size?: number) => inner(size)\nouter(1)`,
 			`const inner = (size: number) => size\nconst outer = (size: number) => inner(size)\nouter(1)`,
@@ -98,6 +113,12 @@ describe('leaves for a person', () => {
 			main(`const pad = (sizes = [1]) => sizes.length\npad([2])`),
 			[],
 			'error  `sizes` of `pad`: replace the default by a type, the only caller passes it  parameter (by hand)',
+		],
+		[
+			'a comment in the part that has to go',
+			main(`const pad = (size: number /* in pixels */ | null) => size\npad(1)`),
+			[],
+			'error  `size` of `pad`: remove `| null`, nobody passes `null`  parameter (by hand)',
 		],
 		[
 			'a default that gets its type from elsewhere',
