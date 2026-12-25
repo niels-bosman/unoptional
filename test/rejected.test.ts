@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { check, expectSilencedBy, type Files } from './support/workspace.ts'
+import { check, config, expectMarked, expectSilencedBy, type Files } from './support/workspace.ts'
 
 const inApp = (code: string) => ({ 'src/main.ts': `${code}\nexport {}` })
 
@@ -23,6 +23,53 @@ describe('stays silent about all that one piece of code lacks', () => {
 			`class Crate {}\ntype Box = { height?: number }\ntype Lid = { size?: number }\n${SHELF}\nshow({ height: 1 })\nshow(new Crate())\nexport const lid: Lid = { size: 1 }\nexport const lids: Lid[] = [new Crate()]`,
 		],
 	])('%s', (_, before, after) => expectSilencedBy(inApp(before), inApp(after)))
+})
+
+describe('stays silent when the change makes a comment about an error needless', () => {
+	const box = (rest: string) =>
+		inApp(
+			`type Box = { size?: number }${rest.includes('@ts') ? '' : ' // ← size'}\nconst show = (box: Box) => box\n${rest}`,
+		)
+	const EXPECTED = '// @ts-expect-error'
+	const NEXT = `export const next = (box: Box): number =>`
+
+	test.each<[string, string, string]>([
+		['above the code', `show({ size: 1 })`, `show({ size: 1 })\n${EXPECTED}\n${NEXT} box.size`],
+		['inside the code', `show({ size: 1 })`, `show({ size: 1 })\n${NEXT}\n${EXPECTED}\nbox.size`],
+		['inside the code before it', `show({ size: 1 })`, `show({ size: 1 ${EXPECTED}\n}); ${NEXT} box.size`],
+	])('%s', (_, before, after) => expectSilencedBy(box(before), box(after)))
+})
+
+test('still finds something next to a comment about another error', () =>
+	expectMarked(
+		inApp(
+			`type Box = { size?: number } // ← size\nconst show = (box: Box) => box\nshow({ size: 1 })\n// @ts-expect-error\nexport const wrong: number = 'a'`,
+		),
+	))
+
+describe('when TypeScript rejects unused names', () => {
+	const strict = { 'tsconfig.json': config({ noUnusedLocals: true, noUnusedParameters: true }) }
+
+	test.each<[string, string]>([
+		['null goes away', `const pick = (id: string | null) => id // ← id\nexport const name = pick('a')`],
+		['undefined goes away', `const pick = (id: string | undefined) => id // ← id\nexport const name = pick('a')`],
+		['a default without a name goes away', `const pick = (id = 'b') => id // ← id\nexport const name = pick('a')`],
+		[
+			'a default with a name that is still used goes away',
+			`const NAME = 'b'\nconst pick = (id = NAME) => id // ← id\nexport const name = pick(NAME)`,
+		],
+	])('still reports it when %s', (_, code) => expectMarked({ ...strict, ...inApp(code) }))
+
+	test.each<[string, string]>([
+		[
+			'the only use of a variable',
+			`const NAME = 'b'\nconst pick = (id = NAME) => id // ← id\nexport const name = pick('a')`,
+		],
+		[
+			'the only use of a parameter',
+			`export const name = (other: string) => { const pick = (id = other) => id; return pick('a') } // ← id`,
+		],
+	])('stays silent when a default is %s', (_, code) => expectSilencedBy(inApp(code), strict))
 })
 
 describe('keeps the rest when an instance of a class lacks some fields', () => {
