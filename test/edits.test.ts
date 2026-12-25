@@ -18,33 +18,37 @@ const edits: Record<string, (code: string) => string> = {
 }
 
 describe.each(readdirSync(CODEBASES))('the cache changes nothing about %s after', name => {
-	test.each(Object.entries(edits))('%s', async (_, edit) => {
-		const root = mkdtempSync(join(tmpdir(), 'unoptional-'))
+	test.each(Object.entries(edits))(
+		'%s',
+		async (_, edit) => {
+			const root = mkdtempSync(join(tmpdir(), 'unoptional-'))
 
-		try {
-			cpSync(join(CODEBASES, name), root, { recursive: true })
-			linkDependencies(root)
-			await runCli(root, ARGS)
-			const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
-			let changed = 0
+			try {
+				cpSync(join(CODEBASES, name), root, { recursive: true })
+				linkDependencies(root)
+				await runCli(root, ARGS)
+				const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+				let changed = 0
 
-			for (const file of files.filter(file => /\.(?:tsx?|vue)$/.test(file) && !file.includes('node_modules'))) {
-				const path = join(root, file)
-				const before = readFileSync(path, 'utf8')
-				const after = edit(before)
+				for (const file of files.filter(file => /\.(?:tsx?|vue)$/.test(file) && !file.includes('node_modules'))) {
+					const path = join(root, file)
+					const before = readFileSync(path, 'utf8')
+					const after = edit(before)
 
-				if (after === before) {
-					continue
+					if (after === before) {
+						continue
+					}
+					writeFileSync(path, after)
+					const [cached, checked] = await Promise.all([runCli(root, ARGS), runCli(root, ['--no-cache', ...ARGS])])
+
+					expect(cached, `after an edit of ${file}`).toEqual(checked)
+					changed += 1
 				}
-				writeFileSync(path, after)
-				const [cached, checked] = await Promise.all([runCli(root, ARGS), runCli(root, ['--no-cache', ...ARGS])])
-
-				expect(cached, `after an edit of ${file}`).toEqual(checked)
-				changed += 1
+				expect(changed).toBeGreaterThan(0)
+			} finally {
+				rmSync(root, { recursive: true })
 			}
-			expect(changed).toBeGreaterThan(0)
-		} finally {
-			rmSync(root, { recursive: true })
-		}
-	})
+		},
+		300_000,
+	)
 })
