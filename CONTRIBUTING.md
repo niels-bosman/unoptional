@@ -39,7 +39,7 @@ npm run benchmark -- --against ../before            # all of them
 npm run benchmark -- excalidraw --against ../before # only one
 ```
 
-It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
+It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. The timed runs pass `--no-cache`, so they measure a cold check; a `Warm` column measures the same codebase once the cache is filled, and a run that does not answer exactly like a cold one shows `DIFFERENT`. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
 
 ## Commit messages
 
@@ -71,6 +71,8 @@ A folder in `src` is one module. Its `index.ts` is the only file that others may
 | `compiler/`       | The TypeScript API: types, batching, open projects, edits in memory           |
 | `evidence/`       | Who calls, who supplies, which types can be trusted, and the decision from it |
 | `crew/`           | Workers, how work is shared, and finding what TypeScript rejects              |
+| `cache.ts`        | Reusing the last run when every watched file is unchanged                     |
+| `cache-file.ts`   | The file under `node_modules/.cache`, its key, and reading it safely          |
 | `fix.ts`          | Writing the changes, or nothing at all if a file is not as it was             |
 | `suppressions.ts` | The file with accepted findings, and which findings it covers                 |
 
@@ -79,6 +81,8 @@ A run has three steps, and workers share each of them:
 1. **Survey.** Read every file once and list what is optional, who can receive it, and which files depend on which.
 2. **Investigate.** Three stages, from cheap to expensive: `link` follows the names of types, `screen` finds who calls and who supplies, and `trust` looks for values that TypeScript did not check. Each stage in `evidence/stages.ts` first drops every candidate that already has a reason to stay, so it only looks at what is left and at the files it can reach.
 3. **Confirm.** Make the findings required in memory, and let TypeScript check the files that a change can reach.
+
+A run whose workspace is unchanged skips all three steps. `cache.ts` hashes every source, `tsconfig.json`, manifest and lock file, and reuses the stored findings only when that whole set is unchanged and the key matches. The key covers the options and the stamps of the tool's own files, so a rebuilt checker never reuses older findings. Any change runs everything again, on purpose: running only the projects that loaded a changed file loses findings, because which project claims a file depends on which projects are open. The findings it hands back are the stored ones, so the output is the same bytes as a full run.
 
 Opening a project costs the most. So `crew/share.ts` plans the work once: a worker keeps its files through every step, and only a project that is too large for one worker is split. Projects with equal settings and equal global types are opened as one (`compiler/programs.ts`), and questions to TypeScript go in batches. `test/reach.test.ts` holds a case for every way in which a type can reach another file. The findings may never depend on how the work was divided.
 

@@ -21,8 +21,8 @@ compare() {
 
 	cd "$folder"
 	hyperfine --warmup 1 --runs "$runs" --style basic --ignore-failure=1 --export-markdown "$work/table.md" \
-		--command-name 'Before' "node '$base/src/cli.ts'" \
-		--command-name 'This PR' "node '$pr/src/cli.ts'" >&2
+		--command-name 'Before' "node '$base/src/cli.ts' --no-cache" \
+		--command-name 'This PR' "node '$pr/src/cli.ts' --no-cache" >&2
 
 	printf '\n**%s**\n\n' "$title"
 	cat "$work/table.md"

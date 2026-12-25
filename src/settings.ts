@@ -8,5 +8,6 @@ export type Settings = {
 	runExternalCode: boolean
 	compiler: CompilerName
 	fix: boolean
+	cache: boolean
 	suppressions: Suppressions
 }

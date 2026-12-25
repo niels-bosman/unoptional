@@ -13,6 +13,7 @@ Checks the current folder. Without a tsconfig, it reads every tsconfig.json in i
   --schemas            Also check optional properties of TypeBox, Zod and Valibot schemas
   --runExternalCode    Let content mappers from your dependencies run (needed for Vue)
   --compiler <name>    tsrs (default, fastest) or typescript
+  --no-cache           Check everything again, instead of reusing the last run
   --json               Print the findings as JSON
   --help               Show this text
 
@@ -23,8 +24,10 @@ const isCompiler = (name: string): name is CompilerName => COMPILERS.some(compil
 const parse = (args: string[]) =>
 	parseArgs({
 		args,
+		allowNegative: true,
 		allowPositionals: true,
 		options: {
+			cache: { type: 'boolean', default: true },
 			compiler: { type: 'string', default: 'tsrs' },
 			fix: { type: 'boolean', default: false },
 			help: { type: 'boolean', short: 'h', default: false },
