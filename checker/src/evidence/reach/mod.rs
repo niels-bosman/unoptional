@@ -3,7 +3,7 @@ mod hub;
 mod marks;
 mod names;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use rustc_hash::FxHashMap;
 
@@ -25,13 +25,15 @@ struct Map {
 	hub: OnceLock<Hub>,
 }
 
+type LateMap = LazyLock<Map, Box<dyn FnOnce() -> Map + Send>>;
+
 pub struct Reach {
-	map: Arc<Map>,
+	map: Arc<LateMap>,
 	scripts: Arc<Set<FileId>>,
 }
 
 pub struct Reached {
-	map: Arc<Map>,
+	map: Arc<LateMap>,
 	scripts: Arc<Set<FileId>>,
 	seen: Marks,
 	files: Set<FileId>,
@@ -160,7 +162,8 @@ impl Reach {
 		for (file, outline) in outlines {
 			by_file[file.index()] = Some(outline);
 		}
-		let map = Arc::new(Map { graph: Graph::new(&by_file), hub: OnceLock::new() });
+		let draw = move || Map { graph: Graph::new(&by_file), hub: OnceLock::new() };
+		let map: Arc<LateMap> = Arc::new(LazyLock::new(Box::new(draw)));
 		let ahead = Arc::clone(&map);
 		std::thread::spawn(move || _ = ahead.hub());
 		Reach { map, scripts: Arc::new(scripts) }

@@ -29,7 +29,7 @@ pub struct Crew {
 	pub recall: Option<Recall>,
 }
 
-fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
+pub fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
 	let mut taken: Set<&str> = Set::default();
 	let listed: Vec<Set<&str>> = projects
 		.iter()
@@ -51,11 +51,10 @@ fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
 }
 
 impl Crew {
-	pub fn new(world: World, projects: Vec<Project>, memory: usize, store: Option<Store>) -> Crew {
+	pub fn new(world: World, members: Vec<(Project, Vec<P<SourceFile>>)>, memory: usize, store: Option<Store>) -> Crew {
 		let files = world.files;
-		let programs: Vec<_> = projects.iter().map(|project| project.program).collect();
-		let claimed = claim(&projects);
-		let members = projects.into_iter().zip(claimed).map(|(project, claimed)| Member {
+		let programs: Vec<_> = members.iter().map(|(project, _)| project.program).collect();
+		let members = members.into_iter().map(|(project, claimed)| Member {
 			loaded: project.own.iter().map(|&file| files.id(file)).collect(),
 			claimed,
 			project,
@@ -123,8 +122,8 @@ impl Crew {
 			self.homes[file].store(place.lane, Ordering::Relaxed);
 			self.pace.record(place.queue, place.lane, file, micros(item), start.elapsed().as_micros() as u64);
 		};
-		let measured: Vec<u64> =
-			(0..items.len()).map(|member| self.pace.micros_to_warm_up_so_far(member).max(micros_to_warm_up)).collect();
+		let measured = |member| self.pace.micros_to_warm_up_so_far(member).unwrap_or_default().max(micros_to_warm_up);
+		let measured: Vec<u64> = (0..items.len()).map(measured).collect();
 		let micros_before_work =
 			|member: usize, is_new_lane| if is_new_lane { measured[member] } else { micros_to_warm_up };
 		spread(blocks.collect(), &self.lanes, micros_before_work, visit, |_, _| {})

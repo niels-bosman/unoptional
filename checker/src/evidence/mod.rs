@@ -80,7 +80,11 @@ pub fn investigate(crew: &Crew, settings: &Settings) -> Verdict {
 	index.follow_links();
 	let files = crew.world.files;
 	let mut asked: Vec<&'static Candidate> = index.candidates.iter().collect();
-	asked.sort_by_key(|candidate| (files.name(candidate.key.file), candidate.start, candidate.key.pos));
+	let owners: Set<FileId> = asked.iter().map(|candidate| candidate.key.file).collect();
+	let mut owners: Vec<FileId> = owners.into_iter().collect();
+	owners.sort_by_key(|&file| files.name(file));
+	let place: FxHashMap<FileId, usize> = owners.into_iter().zip(0..).collect();
+	asked.sort_by_key(|candidate| (place[&candidate.key.file], candidate.start, candidate.key.pos));
 	let reach = Reach::new(outlines, files);
 	let mut case = Case { crew, surveys, index, ledger, reach, asked, settings };
 	case.link();

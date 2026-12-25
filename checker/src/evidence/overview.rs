@@ -12,7 +12,7 @@ use super::survey::Survey;
 use crate::crew::Crew;
 use crate::facts::{FileId, Set};
 use crate::lane::MICROS_BEFORE_NAMES;
-use crate::threads::{parallel, threads};
+use crate::threads::{both, parallel, threads};
 use crate::workspace::Files;
 
 struct Described {
@@ -67,15 +67,13 @@ fn unclaimed_declarations(crew: &Crew) -> Vec<Vec<P<SourceFile>>> {
 fn globals_by_member(crew: &Crew, described: &[Vec<Described>], declarations: &[Vec<Described>]) -> Vec<Globals> {
 	let declared: FxHashMap<FileId, &Outline> =
 		declarations.iter().flatten().map(|described| (described.survey.id, &described.outline)).collect();
-	let members = crew.members.iter().zip(described);
-	members
-		.map(|(member, own)| {
-			let files = member.project.declarations.iter().map(|&file| crew.world.files.id(file));
-			let outlines = files.filter_map(|file| declared.get(&file).copied());
-			let outlines = outlines.chain(own.iter().map(|described| &described.outline));
-			Globals::new(outlines.flat_map(|outline| outline.globals.iter().copied()).collect())
-		})
-		.collect()
+	let members: Vec<_> = crew.members.iter().zip(described).collect();
+	parallel(&members, threads(), |(member, own)| {
+		let files = member.project.declarations.iter().map(|&file| crew.world.files.id(file));
+		let outlines = files.filter_map(|file| declared.get(&file).copied());
+		let outlines = outlines.chain(own.iter().map(|described| &described.outline));
+		Globals::new(outlines.flat_map(|outline| outline.globals.iter().copied()).collect())
+	})
 }
 
 fn open_namespaces(files: &Files, described: &mut [&mut Described]) {
@@ -107,13 +105,14 @@ fn can_hide_errors(survey: &Survey) -> bool {
 fn open_private_members(described: &mut [&mut Described]) {
 	let private: Set<&'static str> =
 		described.iter().flat_map(|described| described.outline.private.iter().map(|(_, member)| *member)).collect();
-	let mut open: Set<&'static str> = Set::default();
-	for Described { survey, .. } in described.iter().map(|described| &**described) {
-		open.extend(survey.texts.iter().filter(|text| private.contains(*text)));
-		if can_hide_errors(survey) {
-			open.extend(survey.names.keys().filter(|name| private.contains(*name)));
-		}
-	}
+	let surveys: Vec<&Survey> = described.iter().map(|described| &described.survey).collect();
+	let chunks: Vec<&[&Survey]> = surveys.chunks(64).collect();
+	let found = parallel(&chunks, threads(), |chunk| {
+		let hidden = chunk.iter().filter(|survey| can_hide_errors(survey)).flat_map(|survey| survey.names.keys());
+		let named = chunk.iter().flat_map(|survey| &survey.texts).chain(hidden).copied();
+		named.filter(|name| private.contains(name)).collect::<Vec<_>>()
+	});
+	let open: Set<&'static str> = found.into_iter().flatten().collect();
 	for described in described {
 		described.outline.open_private(|name| open.contains(name));
 	}
@@ -161,11 +160,16 @@ pub fn overview(crew: &Crew) -> (Vec<Vec<Survey>>, Overview) {
 		},
 	);
 	let mut whole = Overview::default();
+	let (mut indexes, mut ledgers) = (Vec::new(), Vec::new());
 	for part in found {
-		whole.index.absorb(part.index);
-		whole.ledger.absorb(part.ledger);
+		indexes.push(part.index);
+		ledgers.push(part.ledger);
 		whole.outlines.extend(part.outlines);
 	}
+	both(
+		|| indexes.into_iter().for_each(|index| whole.index.absorb(index)),
+		|| ledgers.into_iter().for_each(|ledger| whole.ledger.absorb(ledger)),
+	);
 	let surveys = described.into_iter().map(|own| own.into_iter().map(|described| described.survey).collect());
 	(surveys.collect(), whole)
 }
