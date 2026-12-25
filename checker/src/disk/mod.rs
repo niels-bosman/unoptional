@@ -2,12 +2,17 @@ mod folders;
 mod seen;
 mod stamp;
 
+use std::sync::LazyLock;
+
+use tsrs_core::collections::SyncMap;
 use tsrs_core::tspath;
 use tsrs_vfs::{Entries, FileInfo, osvfs};
 use xxhash_rust::xxh3::{Xxh3, xxh3_128};
 
 pub use seen::{Answer, Read, seen};
 pub use stamp::Stamp;
+
+static READ_EARLY: LazyLock<SyncMap<String, String>> = LazyLock::new(SyncMap::default);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -74,7 +79,17 @@ pub fn exists(path: &str) -> bool {
 	kind_of(path) != Kind::Missing
 }
 
+pub fn read_early(path: &str) -> Option<String> {
+	let text = read(path)?;
+	READ_EARLY.store(path.to_owned(), text.clone());
+	Some(text)
+}
+
 pub fn read(path: &str) -> Option<String> {
+	if let Some(text) = READ_EARLY.load(path) {
+		READ_EARLY.delete(&path.to_owned());
+		return Some(text);
+	}
 	let stamp = if seen().is_watching() { Stamp::of(path) } else { None };
 	let text = osvfs::fs().read_file(path);
 	match &text {

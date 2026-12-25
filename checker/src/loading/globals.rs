@@ -1,4 +1,4 @@
-use crate::disk::read;
+use crate::disk::read_early;
 use crate::workspace::is_declaration_file;
 
 fn lines(text: &str) -> impl Iterator<Item = &str> {
@@ -46,7 +46,7 @@ fn declares_for_others(text: &str) -> bool {
 
 pub(super) fn is_global(file: &str) -> bool {
 	is_declaration_file(file) || {
-		let text = read(file).unwrap_or_default();
+		let text = read_early(file).unwrap_or_default();
 		declares_for_others(&text) || (!is_module(&text) && declares_something(&text))
 	}
 }
