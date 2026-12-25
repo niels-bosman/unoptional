@@ -82,7 +82,9 @@ impl Confirm {
 		spread(
 			blocks,
 			&checkers,
-			|queue| self.crew.pace.micros_to_warm_up(job(queue).member),
+			|queue, is_new_lane| {
+				if is_new_lane { self.crew.pace.micros_to_warm_up(job(queue).member) } else { 0 }
+			},
 			|place, lane, (): &mut (), add| {
 				let rounds = Rounds { round: &round, add };
 				self.check(&job(place.queue), place.at, lane, &rounds);

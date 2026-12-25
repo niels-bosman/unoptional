@@ -123,6 +123,10 @@ impl Crew {
 			self.homes[file].store(place.lane, Ordering::Relaxed);
 			self.pace.record(place.queue, place.lane, file, micros(item), start.elapsed().as_micros() as u64);
 		};
-		spread(blocks.collect(), &self.lanes, |_| micros_to_warm_up, visit, |_, _| {})
+		let measured: Vec<u64> =
+			(0..items.len()).map(|member| self.pace.micros_to_warm_up_so_far(member).max(micros_to_warm_up)).collect();
+		let micros_before_work =
+			|member: usize, is_new_lane| if is_new_lane { measured[member] } else { micros_to_warm_up };
+		spread(blocks.collect(), &self.lanes, micros_before_work, visit, |_, _| {})
 	}
 }

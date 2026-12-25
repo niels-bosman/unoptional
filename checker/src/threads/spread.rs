@@ -31,7 +31,7 @@ fn wait_for_block(
 pub fn spread<L: Send, O: Default + Send>(
 	blocks: Vec<Block>,
 	lanes: &Lanes<L>,
-	micros_to_warm_up: impl Fn(usize) -> u64 + Sync,
+	micros_before_work: impl Fn(usize, bool) -> u64 + Sync,
 	work: impl Fn(&Place, &mut L, &mut O, &dyn Fn(Vec<Block>)) + Sync,
 	finished: impl Fn(usize, &dyn Fn(Vec<Block>)) + Sync,
 ) -> Vec<O> {
@@ -52,7 +52,7 @@ pub fn spread<L: Send, O: Default + Send>(
 
 	on_threads(lanes.threads, || {
 		let mut output = O::default();
-		let cost_of = |queue: usize| if lanes.has_idle(queue) { 0 } else { micros_to_warm_up(queue) };
+		let cost_of = |queue: usize| micros_before_work(queue, !lanes.has_idle(queue));
 		while let Some((block, queue, wanted)) = wait_for_block(&board, &changed, cost_of) {
 			let was_last = lanes.with(queue, wanted, |number, lane| {
 				let mut was_last = false;
