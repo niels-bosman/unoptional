@@ -13,11 +13,12 @@ mod members;
 mod offers;
 mod origins;
 mod presence;
+mod props;
 
 use std::mem::ManuallyDrop;
 
 use rustc_hash::FxHashMap;
-use tsrs_ast::{SourceFile, Symbol};
+use tsrs_ast::{Kind, SourceFile, Symbol};
 use tsrs_checker::{Checker, ContextFlags, Program, Signature, Type, TypeFlags, new_checker};
 use tsrs_core::P;
 use tsrs_core::arena::{Region, RegionScope, ScratchScope, enter_thread_arena};
@@ -51,6 +52,7 @@ pub struct Lane {
 	workspace_types: FxHashMap<T, &'static [Key]>,
 	apart: Vec<FxHashMap<(T, T), &'static [Key]>>,
 	changing: FxHashMap<(N, usize), bool>,
+	props: FxHashMap<(T, T), T>,
 	types_at: FxHashMap<N, T>,
 	visited: Option<P<SourceFile>>,
 	asked: Set<Place>,
@@ -96,6 +98,7 @@ impl Lane {
 			workspace_types: FxHashMap::default(),
 			apart: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			changing: FxHashMap::default(),
+			props: FxHashMap::default(),
 			types_at: FxHashMap::default(),
 			visited: None,
 			asked: Set::default(),
@@ -155,7 +158,12 @@ impl Lane {
 
 	fn expected_at(&mut self, node: N) -> Option<T> {
 		self.note(node);
-		let known = self.parameter_type_for(node);
+		let known = match node.parent()?.kind() {
+			Kind::CallExpression | Kind::NewExpression => self.parameter_type_for(node),
+			Kind::JsxOpeningElement | Kind::JsxSelfClosingElement => self.props_expected_by(node),
+			Kind::JsxExpression => self.prop_expected_at(node),
+			_ => None,
+		};
 		known.or_else(|| self.checker.get_contextual_type_exported(node, ContextFlags::None))
 	}
 }
