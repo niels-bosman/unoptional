@@ -1,9 +1,17 @@
-use tsrs_checker::Signature;
+use tsrs_checker::{Signature, TypeFlags};
 use tsrs_core::P;
 
 use super::{Lane, SEARCH_DEPTH, T, is_any};
 use crate::facts::Key;
 use crate::syntax::N;
+
+fn is_primitive(t: T) -> bool {
+	if t.is_union() {
+		t.alias().is_none() && t.types().iter().all(|&part| is_primitive(part))
+	} else {
+		t.flags().intersects(TypeFlags::Primitive)
+	}
+}
 
 impl Lane {
 	fn types_taken_by(&mut self, function: T, is_open: &[bool], has_open_rest: bool) -> Vec<T> {
@@ -64,19 +72,31 @@ impl Lane {
 		found.extend(self.types_loosened(&taken, &callers));
 	}
 
-	pub fn types_given_unchecked(&mut self, value: N, target: N) -> Vec<Key> {
-		let mut found = Vec::new();
-		if let Some(expected) = self.expected_at(target) {
-			let actual = self.type_at(value);
-			self.types_apart(actual, expected, SEARCH_DEPTH, &mut found);
+	pub fn types_given_unchecked(&mut self, value: N, target: N) -> &'static [Key] {
+		let actual = self.type_at(value);
+		if is_primitive(actual) {
+			return &[];
 		}
+		self.expected_at(target).map_or(&[], |expected| self.types_apart(actual, expected, SEARCH_DEPTH))
+	}
+
+	fn types_apart(&mut self, actual: T, expected: T, depth: usize) -> &'static [Key] {
+		if is_any(actual) {
+			return self.workspace_types_in(expected);
+		}
+		if let Some(known) = self.apart[depth].get(&(actual, expected)) {
+			return known;
+		}
+		let mut found = Vec::new();
+		self.collect_apart(actual, expected, depth, &mut found);
+		found.sort_unstable();
+		found.dedup();
+		let found: &'static [Key] = found.leak();
+		self.apart[depth].insert((actual, expected), found);
 		found
 	}
 
-	fn types_apart(&mut self, actual: T, expected: T, depth: usize, found: &mut Vec<Key>) {
-		if is_any(actual) {
-			return found.extend(self.workspace_types_in(expected));
-		}
+	fn collect_apart(&mut self, actual: T, expected: T, depth: usize, found: &mut Vec<Key>) {
 		self.types_between(actual, expected, found);
 		if actual == expected || depth == 0 {
 			return;
@@ -88,16 +108,16 @@ impl Lane {
 		for (signature, caller) in signatures.into_iter().zip(callers) {
 			let own = self.checker.get_return_type_of_signature(signature);
 			let wanted = self.checker.get_return_type_of_signature(caller);
-			self.types_apart(own, wanted, depth - 1, found);
+			found.extend(self.types_apart(own, wanted, depth - 1));
 		}
 		for (own, wanted) in self.arguments_of(actual).into_iter().zip(self.arguments_of(expected)) {
-			self.types_apart(own, wanted, depth - 1, found);
+			found.extend(self.types_apart(own, wanted, depth - 1));
 		}
 		for &wanted in self.checker.get_properties_of_type(expected) {
 			let own = self.checker.get_property_of_type(actual, wanted.name());
 			if let Some(own) = own.filter(|_| !self.definitions_of_symbol(wanted).is_empty()) {
 				let (own, wanted) = (self.checker.get_type_of_symbol(own), self.checker.get_type_of_symbol(wanted));
-				self.types_apart(own, wanted, depth - 1, found);
+				found.extend(self.types_apart(own, wanted, depth - 1));
 			}
 		}
 	}

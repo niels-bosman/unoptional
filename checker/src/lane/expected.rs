@@ -118,10 +118,14 @@ impl Lane {
 	}
 
 	pub fn types_filled_unchecked(&mut self, value: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
-		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let actual = self.type_at(value);
+		let is_loose = self.is_unchecked(actual);
+		if !is_loose && !self.holds_nothing(actual) {
+			return &[];
+		}
+		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let is_same = value == target && actual == expected;
-		let is_lost = !is_same && (self.is_unchecked(actual) || self.forgets_its_values(actual, expected));
+		let is_lost = !is_same && (is_loose || self.takes_any_name(expected));
 		if is_lost { self.workspace_types_in(expected) } else { &[] }
 	}
 }

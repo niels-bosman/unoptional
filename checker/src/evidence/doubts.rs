@@ -108,18 +108,31 @@ impl Case<'_> {
 		self.reach.files_naming(spots)
 	}
 
-	fn doubted_by_tests(&self, defaults: &Set<Key>) -> Vec<Key> {
+	fn sources_feeding(&self, defaults: &Set<Key>) -> (Vec<Definition>, Set<Key>) {
 		let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
 		let sources = self.ledger.sources.values().copied();
-		let sources: Vec<Definition> =
-			sources.filter(|source| !is_optional(source.node) && strict.contains(&source.key)).collect();
-		if sources.is_empty() {
-			return Vec::new();
+		(sources.filter(|source| !is_optional(source.node) && strict.contains(&source.key)).collect(), strict)
+	}
+
+	fn settle(&self, defaults: &mut Set<Key>, doubted: impl IntoIterator<Item = Key>) -> Set<Key> {
+		let settled = follow_all(doubted, &self.ledger.fed_by_source);
+		defaults.retain(|key| !settled.contains(key));
+		settled
+	}
+
+	fn doubted_by_tests(&self, mut defaults: Set<Key>) -> Set<Key> {
+		let asked = defaults.clone();
+		let (sources, strict) = self.sources_feeding(&defaults);
+		if !sources.is_empty() {
+			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict) };
+			let found = self.supplies_for(&index, &self.files_around(&sources));
+			self.settle(&mut defaults, found.into_iter().flat_map(|part| part.omitted_candidates));
 		}
-		let index = Index { asks_tests: true, ..self.index_of(&sources, &strict) };
-		let reached = self.files_around(&sources);
-		let found = self.supplies_for(&index, &reached).into_iter().flat_map(|part| part.omitted_candidates);
-		found.chain(self.faked_by_tests(&sources, &reached)).collect()
+		let (sources, _) = self.sources_feeding(&defaults);
+		if !sources.is_empty() {
+			self.settle(&mut defaults, self.faked_by_tests(&sources, &self.files_around(&sources)));
+		}
+		asked.into_iter().filter(|key| !defaults.contains(key)).collect()
 	}
 
 	pub fn doubt(&mut self) {
@@ -155,8 +168,9 @@ impl Case<'_> {
 				..Ledger::default()
 			});
 		}
-		let by_tests = follow_all(self.doubted_by_tests(&defaults), &self.ledger.fed_by_source);
-		self.ledger.omitted_candidates.extend(by_tests.intersection(&defaults));
-		self.ledger.omitted_candidates.extend(follow_all(doubted, &self.ledger.fed_by_source));
+		let mut left = defaults;
+		let settled = self.settle(&mut left, doubted);
+		let by_tests = self.doubted_by_tests(left);
+		self.ledger.omitted_candidates.extend(settled.into_iter().chain(by_tests));
 	}
 }

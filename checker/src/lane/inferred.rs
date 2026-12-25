@@ -40,20 +40,19 @@ impl Lane {
 	pub(super) fn is_given_something_invented(&mut self, node: N) -> bool {
 		let Some(call) = node.parent().filter(|&call| is_call(call)) else { return false };
 		let Some(at) = call.arguments().iter().position(|&argument| argument == node) else { return false };
-		let declaration = self.signature_of(call).declaration();
+		let declaration = self.declaration_called(call);
 		declaration.is_some_and(|declaration| invents_what_it_passes(declaration, at))
 	}
 
 	pub fn types_invented_by(&mut self, call: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
-		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
-		let declaration = self.signature_of(call).declaration();
-		if declaration.is_some_and(invents_its_result) { self.workspace_types_in(expected) } else { &[] }
+		let declaration = self.declaration_called(call);
+		if declaration.is_some_and(invents_its_result) { self.types_expected_at(target, wanted) } else { &[] }
 	}
 
 	pub fn types_made_up_by(&mut self, base: N) -> &'static [Key] {
 		let made = Some(base).filter(|&base| is(base, Kind::ExpressionWithTypeArguments));
 		let Some(call) = made.and_then(|base| base.expression()).filter(|&call| is_call(call)) else { return &[] };
-		let declaration = self.signature_of(call).declaration();
+		let declaration = self.declaration_called(call);
 		if declaration.is_some_and(invents_its_result) { self.types_named_at(base) } else { &[] }
 	}
 

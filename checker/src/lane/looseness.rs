@@ -99,12 +99,15 @@ impl Lane {
 		}
 	}
 
-	pub(super) fn forgets_its_values(&mut self, actual: T, expected: T) -> bool {
-		actual.flags().intersects(TypeFlags::Object)
-			&& self.checker.get_properties_of_type(actual).is_empty()
-			&& self.call_signatures(actual).is_empty()
-			&& self.values_of_any_name(actual).is_empty()
-			&& !self.values_of_any_name(expected).is_empty()
+	pub(super) fn takes_any_name(&mut self, t: T) -> bool {
+		!self.values_of_any_name(t).is_empty()
+	}
+
+	pub(super) fn holds_nothing(&mut self, t: T) -> bool {
+		t.flags().intersects(TypeFlags::Object)
+			&& self.checker.get_properties_of_type(t).is_empty()
+			&& self.call_signatures(t).is_empty()
+			&& !self.takes_any_name(t)
 	}
 
 	fn types_beyond(&mut self, own: T, allowed: T) -> Vec<Key> {
@@ -132,9 +135,21 @@ impl Lane {
 		found
 	}
 
+	fn changes_what_it_gets(&mut self, signature: P<Signature>, at: usize) -> bool {
+		let Some(function) = signature.declaration().filter(|function| function.body().is_some()) else { return false };
+		*self.changing.entry((function, at)).or_insert_with(|| {
+			let name = function.parameters().get(at).map_or("", |&parameter| name_of(parameter));
+			!name.is_empty() && contains(function, &|node| changes(node, name))
+		})
+	}
+
 	pub fn types_changed_by_callee(&mut self, value: N) -> Vec<Key> {
 		let Some(call) = value.parent().filter(|&call| is_call(call)) else { return Vec::new() };
 		let Some(at) = call.arguments().iter().position(|&argument| argument == value) else { return Vec::new() };
+		let offered = self.signatures_offered(call);
+		if !offered.is_empty() && !offered.iter().any(|signature| self.changes_what_it_gets(*signature, at)) {
+			return Vec::new();
+		}
 		let signature = self.signature_of(call);
 		let function = signature.declaration().filter(|function| function.body().is_some());
 		let Some((function, parameter)) =

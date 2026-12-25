@@ -30,6 +30,7 @@ pub use definitions::Definition;
 pub use doubt::Proof;
 pub use looseness::arrives_unnamed;
 use offers::Offers;
+pub use offers::Search;
 
 const SEARCH_DEPTH: usize = 4;
 pub const MICROS_BEFORE_NAMES: u64 = 5_000;
@@ -48,6 +49,8 @@ pub struct Lane {
 	doubted: FxHashMap<(N, Proof), bool>,
 	unchecked: Vec<FxHashMap<T, bool>>,
 	workspace_types: FxHashMap<T, &'static [Key]>,
+	apart: Vec<FxHashMap<(T, T), &'static [Key]>>,
+	changing: FxHashMap<(N, usize), bool>,
 	types_at: FxHashMap<N, T>,
 	visited: Option<P<SourceFile>>,
 	asked: Set<Place>,
@@ -91,6 +94,8 @@ impl Lane {
 			doubted: FxHashMap::default(),
 			unchecked: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			workspace_types: FxHashMap::default(),
+			apart: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
+			changing: FxHashMap::default(),
 			types_at: FxHashMap::default(),
 			visited: None,
 			asked: Set::default(),

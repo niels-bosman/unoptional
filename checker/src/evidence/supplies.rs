@@ -6,7 +6,7 @@ use super::ledger::Ledger;
 use super::reach::Parts;
 use super::survey::Survey;
 use crate::facts::{Key, Set, relate};
-use crate::lane::{Definition, Lane, Proof};
+use crate::lane::{Definition, Lane, Proof, Search};
 use crate::syntax::*;
 
 fn is_part_of_spread(lane: &mut Lane, node: N) -> bool {
@@ -148,7 +148,10 @@ pub fn record_supplies(
 	ledger: &mut Ledger,
 ) {
 	for &literal in survey.literals.iter().filter(|&&literal| parts.has(literal, survey)) {
-		lane.note_offers_at(survey.place_of(literal));
+		if !index.may_be_offered_at(lane, literal, Search::Supplies) {
+			continue;
+		}
+		lane.note_offers_at(survey.place_of(literal), literal, Search::Supplies);
 		if !is_supplier(lane, literal, survey) {
 			continue;
 		}

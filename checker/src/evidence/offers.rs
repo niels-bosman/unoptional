@@ -3,11 +3,18 @@ use super::reach::{Parts, Reached};
 use super::stages::Case;
 use super::survey::Survey;
 use crate::facts::Key;
+use crate::lane::{Lane, Search};
 use crate::syntax::{N, offset};
 
 impl Survey {
 	pub fn place_of(&self, node: N) -> Key {
 		Key::site(self.id, self.statement_at(offset(node.pos())) as u32)
+	}
+}
+
+impl Index {
+	pub fn may_be_offered_at(&self, lane: &mut Lane, node: N, search: Search) -> bool {
+		!self.holds_sources || lane.may_offer(node, search, &self.candidates)
 	}
 }
 
