@@ -47,7 +47,7 @@ fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Resu
 	let tracked = if given.is_empty() { configs_among(listing.tracked()) } else { given };
 	let tests = tests_among(&root, listing.tracked());
 	let load = |configs: &[String], tests: &[String]| {
-		let loader = Loader::new(&root, settings.runs_external_code);
+		let loader = Loader::new(&root);
 		loader.load(&loader.list(configs, tests))
 	};
 	let look_around = || {

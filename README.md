@@ -157,14 +157,13 @@ Without this, `.vue` files are not checked. Install `@vue/content-mapper` and ad
 
 ## Options
 
-| Option                 | What it does                                     |
-| ---------------------- | ------------------------------------------------ |
-| `--fix`                | Fix what is safe to fix                          |
-| `--suppress`           | Accept current findings and report only new ones |
-| `--schemas`            | Also check TypeBox, Zod and Valibot schemas      |
-| `--json`               | Print the findings as JSON                       |
-| `--no-cache`           | Check everything again                           |
-| `--no-runExternalCode` | Do not run the content mapper that Vue needs     |
+| Option       | What it does                                     |
+| ------------ | ------------------------------------------------ |
+| `--fix`      | Fix what is safe to fix                          |
+| `--suppress` | Accept current findings and report only new ones |
+| `--schemas`  | Also check TypeBox, Zod and Valibot schemas      |
+| `--json`     | Print the findings as JSON                       |
+| `--no-cache` | Check everything again                           |
 
 Want to know more? Read [how it works](docs/how-it-works.md), including what it does not report.
 

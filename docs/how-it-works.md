@@ -52,7 +52,7 @@ Without arguments it reads every `tsconfig.json` in the folder. You can name one
 
 Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--suppress` always accepts everything, so it takes no files or folders.
 
-For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. TypeScript itself asks for `--runExternalCode` first. To check code that you do not trust, add `--no-runExternalCode`: a project that needs a mapper then gives an error.
+For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. So only check a project whose dependencies you trust.
 
 ## Exit codes
 

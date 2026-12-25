@@ -25,7 +25,6 @@ export type Settings = {
 	configs: string[]
 	paths: string[]
 	schemas: boolean
-	runExternalCode: boolean
 	fix: boolean
 	cache: boolean
 	suppressions: Suppressions

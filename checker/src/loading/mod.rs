@@ -51,7 +51,6 @@ impl Project {
 
 pub struct Loader {
 	root: String,
-	runs_external_code: bool,
 	shared: Arc<Shared>,
 	texts: Texts,
 	fs: Arc<dyn FS>,
@@ -75,14 +74,14 @@ fn strict_text(listed: &Planned) -> String {
 }
 
 impl Loader {
-	pub fn new(root: &str, runs_external_code: bool) -> Loader {
+	pub fn new(root: &str) -> Loader {
 		let texts = Texts::default();
 		let fs = overlay(Arc::clone(&texts));
-		Loader { root: root.into(), runs_external_code, shared: Arc::default(), texts, fs }
+		Loader { root: root.into(), shared: Arc::default(), texts, fs }
 	}
 
 	fn parse(&self, config: &str) -> Option<P<ParsedCommandLine>> {
-		parse_config(config, &self.fs, &self.root, &self.shared, self.runs_external_code)
+		parse_config(config, &self.fs, &self.root, &self.shared)
 	}
 
 	pub fn list(&self, configs: &[String], tests: &[String]) -> Vec<Planned> {
@@ -120,7 +119,7 @@ impl Loader {
 		let name = listed.config.strip_prefix(&format!("{}/", self.root)).unwrap_or(&listed.config);
 		let config =
 			self.parse(&strict_version_of(&listed.config)).ok_or_else(|| format!("TypeScript cannot open {name}."))?;
-		let mappers = if self.runs_external_code { open_mappers(config, &self.fs) } else { None };
+		let mappers = open_mappers(config, &self.fs);
 		let program = create_program(config, &self.fs, &self.root, &self.shared, mappers.as_ref());
 		if let Some(mappers) = &mappers {
 			mappers.watch(&self.root);
@@ -137,20 +136,11 @@ impl Loader {
 			.copied()
 			.filter(is_own)
 			.partition(|file| is_declaration_file(file.get().file_name()));
-		let is_known =
-			|file: &P<SourceFile>| is_script(file.get().file_name()) || file.get().file_name().ends_with(".json");
-		if !self.runs_external_code && !own.iter().all(is_known) {
-			return Err(format!(
-				"{name} uses content mappers, which run code from your dependencies. Leave out --no-runExternalCode to allow that."
-			));
-		}
-		if self.runs_external_code {
-			let problems = program.get_config_file_parsing_diagnostics();
-			if let Some(problem) =
-				problems.iter().map(|problem| problem.localize()).find(|text| text.contains("content mapper"))
-			{
-				return Err(format!("{name}: {problem}"));
-			}
+		let problems = program.get_config_file_parsing_diagnostics();
+		if let Some(problem) =
+			problems.iter().map(|problem| problem.localize()).find(|text| text.contains("content mapper"))
+		{
+			return Err(format!("{name}: {problem}"));
 		}
 		Ok(Project { program, own, declarations, listed: listed.files.clone(), _mappers: mappers })
 	}

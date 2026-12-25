@@ -177,7 +177,7 @@ describe('looks again after a change of', () => {
 			await runCli(root)
 			plant(root, ADVICE, PLANTED)
 
-			for (const args of [['--schemas'], ['--no-runExternalCode'], ['tsconfig.json']]) {
+			for (const args of [['--schemas'], ['tsconfig.json']]) {
 				expect(await runCli(root, args)).toEqual(await uncached(root, args))
 			}
 			expect((await runCli(root)).output).toContain(PLANTED)

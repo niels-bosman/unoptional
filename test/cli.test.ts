@@ -1,6 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { runCli } from './support/cli.ts'
 import { config, withFolder, type Files } from './support/workspace.ts'
 
@@ -68,15 +66,6 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 		['a folder without a tsconfig', { 'tsconfig.json': config({}, { files: [] }) }, [], 'No tsconfig.json'],
 		['a tsconfig that does not exist', clean, ['nope.json'], 'nope.json'],
 		[
-			'a content mapper without permission',
-			{
-				'tsconfig.json': config({}, { contentMappers: [{ package: '@vue/content-mapper', extensions: ['.vue'] }] }),
-				'src/App.vue': '<template><i /></template>',
-			},
-			['--no-runExternalCode'],
-			'--no-runExternalCode',
-		],
-		[
 			'a content mapper that is not installed',
 			{
 				'tsconfig.json': config({}, { contentMappers: [{ package: 'no-such-mapper', extensions: ['.vue'] }] }),
@@ -95,26 +84,8 @@ A fallback for a required value, such as \`?? 1\`, is never used and can go.
 	})
 })
 
-test('runs the code of a content mapper unless told not to', async () => {
-	const mapper = 'app/node_modules/spy-mapper'
-	const files = {
-		'app/tsconfig.json': config({}, { contentMappers: [{ package: 'spy-mapper', extensions: ['.vue'] }] }),
-		'app/App.vue': '<template><i /></template>',
-		[`${mapper}/package.json`]: `{ "name": "spy-mapper", "version": "1.0.0", "typescript": { "contentMapper": { "exec": ["node", "spy.js"] } } }`,
-		[`${mapper}/spy.js`]: `require('node:fs').writeFileSync(require('node:path').join(__dirname, 'ran'), '')`,
-	}
-	const didRun = (args: string[]) =>
-		withFolder(files, async root => {
-			await runCli(root, ['app/tsconfig.json', ...args])
-
-			return existsSync(join(root, mapper, 'ran'))
-		})
-
-	expect(await Promise.all([[], ['--runExternalCode'], ['--no-runExternalCode']].map(didRun))).toEqual([
-		true,
-		true,
-		false,
-	])
+test('still takes the flag that Vue once needed', async () => {
+	expect(await run(clean, ['--runExternalCode'])).toEqual(await run(clean))
 })
 
 test('reads a folder that is named like a source file', async () => {
