@@ -7,7 +7,8 @@ use tsrs_core::P;
 use crate::facts::{FileId, Set};
 use crate::lane::Lane;
 use crate::loading::Project;
-use crate::threads::{Block, Item, Lanes, Place, checkers_that_fit, spread, threads};
+use crate::recall::{Recall, Store};
+use crate::threads::{Block, Item, Lanes, Pace, Place, spread};
 use crate::workspace::World;
 
 const NONE: u32 = u32::MAX;
@@ -24,7 +25,8 @@ pub struct Crew {
 	memory: usize,
 	lanes: Lanes<'static, Lane>,
 	homes: Vec<AtomicU32>,
-	longest: Vec<AtomicU32>,
+	pub pace: Pace,
+	pub recall: Option<Recall>,
 }
 
 fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
@@ -47,7 +49,7 @@ fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
 }
 
 impl Crew {
-	pub fn new(world: World, projects: Vec<Project>, memory: usize) -> Crew {
+	pub fn new(world: World, projects: Vec<Project>, memory: usize, store: Option<Store>) -> Crew {
 		let files = world.files;
 		let programs: Vec<_> = projects.iter().map(|project| project.program).collect();
 		let claimed = claim(&projects);
@@ -56,13 +58,15 @@ impl Crew {
 			claimed,
 			project,
 		});
-		let for_each_file = |value| files.ids().map(|_| AtomicU32::new(value)).collect();
+		let members: Vec<Member> = members.collect();
+		let homes: Vec<AtomicU32> = files.ids().map(|_| AtomicU32::new(NONE)).collect();
 		Crew {
-			members: members.collect(),
+			pace: Pace::new(homes.len(), members.len()),
+			recall: store.and_then(|store| Recall::new(store, files, programs.clone())),
+			members,
 			memory,
 			lanes: Lanes::new(memory, move |member| Lane::new(programs[member], files)),
-			homes: for_each_file(NONE),
-			longest: for_each_file(0),
+			homes,
 			world,
 		}
 	}
@@ -75,19 +79,13 @@ impl Crew {
 		self.lanes.with(member, self.home_of(file), |_, lane| lane.run(work))
 	}
 
-	pub fn checkers_that_fit(&self) -> usize {
-		checkers_that_fit(self.memory)
-	}
-
-	pub fn new_lanes<'a>(&self, make: impl Fn(usize) -> Lane + Send + Sync + 'a) -> Lanes<'a, Lane> {
-		if self.checkers_that_fit() < threads() {
-			self.lanes.close_all();
-		}
+	pub fn new_lanes<'a, L>(&self, make: impl Fn(usize) -> L + Send + Sync + 'a) -> Lanes<'a, L> {
+		self.lanes.make_room();
 		Lanes::new(self.memory, make)
 	}
 
-	pub fn longest_visit(&self, file: FileId) -> u64 {
-		u64::from(self.longest[file.index()].load(Ordering::Relaxed))
+	pub fn longest_visit(&self, member: usize, file: FileId) -> u64 {
+		self.pace.longest_visit(member, file.index())
 	}
 
 	fn blocks_of(&self, queue: usize, items: impl Iterator<Item = (FileId, u64)>) -> Vec<Block> {
@@ -107,22 +105,22 @@ impl Crew {
 		&self,
 		items: &[Vec<T>],
 		file_of: impl Fn(&T) -> FileId + Sync,
-		(micros_to_warm_up, micros): (u64, impl Fn(&T) -> u64),
+		(micros_to_warm_up, micros): (u64, impl Fn(&T) -> u64 + Sync),
 		work: impl Fn(&mut Lane, usize, &T, &mut O) + Sync,
 	) -> Vec<O> {
 		let blocks = items
 			.iter()
 			.enumerate()
 			.flat_map(|(member, own)| self.blocks_of(member, own.iter().map(|item| (file_of(item), micros(item)))));
-		let visit = |place: &Place, lane: &mut Lane, output: &mut O| {
+		let visit = |place: &Place, lane: &mut Lane, output: &mut O, _: &dyn Fn(Vec<Block>)| {
 			let start = Instant::now();
 			let item = &items[place.queue][place.at];
 			lane.run(|lane| work(lane, place.queue, item, output));
 			lane.forget_nodes();
 			let file = file_of(item).index();
 			self.homes[file].store(place.lane, Ordering::Relaxed);
-			self.longest[file].fetch_max(start.elapsed().as_micros() as u32, Ordering::Relaxed);
+			self.pace.record(place.queue, place.lane, file, micros(item), start.elapsed().as_micros() as u64);
 		};
-		spread(blocks.collect(), &self.lanes, micros_to_warm_up, visit, |_, _| {})
+		spread(blocks.collect(), &self.lanes, |_| micros_to_warm_up, visit, |_, _| {})
 	}
 }

@@ -27,6 +27,7 @@ export type Settings = {
 	schemas: boolean
 	runExternalCode: boolean
 	fix: boolean
+	cache: boolean
 	suppressions: Suppressions
 }
 
@@ -37,7 +38,7 @@ const NAME = `${SYSTEM}${platform === 'win32' ? '.exe' : ''}`
 
 export const PROGRAM = fileURLToPath(new URL(`../checker/bin/${NAME}`, import.meta.url))
 
-const MOST_MEMORY_WORTH_USING = 8e9
+const MOST_MEMORY_WORTH_USING = 12e9
 const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. If you have one of those, install unoptional again, with optional dependencies. In a clone of its repository, run \`npm run build:checker\` first.`
 const CRASHED =
 	'The checker stopped unexpectedly. Please report this at https://github.com/niels-bosman/unoptional/issues'

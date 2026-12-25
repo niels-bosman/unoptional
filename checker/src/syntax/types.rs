@@ -1,4 +1,4 @@
-use tsrs_ast::Kind;
+use tsrs_ast::{Kind, NodeFlags};
 
 use super::*;
 
@@ -31,4 +31,13 @@ pub fn bases_of(node: N) -> impl Iterator<Item = N> {
 	let clauses = node.class_like_data().and_then(|class| class.heritage_clauses.get());
 	let clauses = clauses.map_or(&[][..], |clauses| clauses.nodes());
 	clauses.iter().flat_map(|clause| clause.as_heritage_clause().types.get().nodes().iter().copied())
+}
+
+pub fn has_typed_fields(class: N) -> bool {
+	!class.flags().intersects(NodeFlags::JavaScriptFile)
+		&& class
+			.members()
+			.iter()
+			.filter(|member| is(**member, Kind::PropertyDeclaration))
+			.all(|field| field.type_node().is_some() || field.initializer().is_some())
 }

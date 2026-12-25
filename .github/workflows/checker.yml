@@ -67,6 +67,7 @@ jobs:
         runner: >-
           ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]'
           || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-26-intel", "windows-latest"]') }}
+        shard: [1, 2, 3]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     defaults:
@@ -93,8 +94,8 @@ jobs:
           path: checker/bin
           merge-multiple: true
       - run: chmod +x checker/bin/*-*
-      - run: npm test
+      - run: npm test -- --shard=${{ matrix.shard }}/3
         env:
           JOBS: 3
-      - if: ${{ !inputs.ref && runner.os != 'Windows' }}
+      - if: ${{ !inputs.ref && runner.os != 'Windows' && matrix.shard == 1 }}
         run: npm run test:open-source

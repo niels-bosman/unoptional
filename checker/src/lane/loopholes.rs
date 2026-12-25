@@ -64,7 +64,7 @@ impl Lane {
 	}
 
 	fn is_declared_present(&mut self, holder: N) -> bool {
-		let declared = match self.checker.get_symbol_at_location_exported(holder) {
+		let declared = match self.symbol_at(holder) {
 			Some(symbol) => self.checker.get_type_of_symbol(symbol),
 			None => self.type_at(holder),
 		};
@@ -73,7 +73,7 @@ impl Lane {
 
 	pub(super) fn is_declared_as_present(&mut self, name: N) -> bool {
 		let name = if is_property_access(name) { name.name().unwrap_or(name) } else { name };
-		self.checker.get_symbol_at_location_exported(name).is_some_and(|symbol| {
+		self.symbol_at(name).is_some_and(|symbol| {
 			let declared = self.checker.get_type_of_symbol(symbol);
 			!symbol.flags().intersects(SymbolFlags::Optional) && self.is_present(declared)
 		})
@@ -134,7 +134,7 @@ impl Lane {
 	}
 
 	pub fn is_invented(&mut self, call: N) -> bool {
-		let declaration = self.checker.get_resolved_signature_exported(call).declaration();
+		let declaration = self.signature_of(call).declaration();
 		picks_any_name(call)
 			|| declaration.is_some_and(|declaration| invents_its_result(declaration) || reads_a_form(call, declaration))
 	}

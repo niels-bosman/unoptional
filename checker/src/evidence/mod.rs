@@ -1,6 +1,7 @@
 mod calls;
 mod candidates;
 mod containers;
+mod distrust;
 mod doubts;
 mod dynamic_imports;
 mod escapes;
@@ -17,6 +18,7 @@ mod outline;
 mod overview;
 mod places;
 mod reach;
+mod recalled;
 mod receivers;
 mod removals;
 mod scene;
@@ -28,6 +30,7 @@ mod templates;
 mod trust;
 mod unread_lines;
 mod uses;
+mod visits;
 
 use rustc_hash::FxHashMap;
 
@@ -72,7 +75,7 @@ pub fn investigate(crew: &Crew, schemas: bool) -> Verdict {
 	let files = crew.world.files;
 	let mut asked: Vec<&'static Candidate> = index.candidates.values().copied().collect();
 	asked.sort_by_key(|candidate| (files.name(candidate.key.file), candidate.start));
-	let reach = Reach::new(outlines.into_iter().collect(), files);
+	let reach = Reach::new(outlines, files);
 	let mut case = Case { crew, surveys, index, ledger, reach, asked, schemas };
 	case.link();
 	case.screen();

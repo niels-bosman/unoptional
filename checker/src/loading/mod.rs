@@ -122,6 +122,9 @@ impl Loader {
 			self.parse(&strict_version_of(&listed.config)).ok_or_else(|| format!("TypeScript cannot open {name}."))?;
 		let mappers = if self.runs_external_code { open_mappers(config, &self.fs) } else { None };
 		let program = create_program(config, &self.fs, &self.root, &self.shared, mappers.as_ref());
+		if let Some(mappers) = &mappers {
+			mappers.watch(&self.root);
+		}
 		program.bind_source_files();
 		let is_own = |file: &P<SourceFile>| {
 			let name = file.get().file_name();

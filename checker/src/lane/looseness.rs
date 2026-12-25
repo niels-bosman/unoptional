@@ -135,7 +135,7 @@ impl Lane {
 	pub fn types_changed_by_callee(&mut self, value: N) -> Vec<Key> {
 		let Some(call) = value.parent().filter(|&call| is_call(call)) else { return Vec::new() };
 		let Some(at) = call.arguments().iter().position(|&argument| argument == value) else { return Vec::new() };
-		let signature = self.checker.get_resolved_signature_exported(call);
+		let signature = self.signature_of(call);
 		let function = signature.declaration().filter(|function| function.body().is_some());
 		let Some((function, parameter)) =
 			function.and_then(|function| Some((function, *function.parameters().get(at)?)))

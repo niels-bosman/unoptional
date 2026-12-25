@@ -1,21 +1,27 @@
+use std::thread::JoinHandle;
+
+use crate::cache::{Cache, Notes};
 use crate::confirm::Confirm;
 use crate::crew::Crew;
+use crate::disk::seen;
 use crate::evidence::{Judgement, Verdict, investigate};
 use crate::facts::{Key, Set};
 use crate::finding::{Finding, Status, suppress};
 use crate::fix::apply_fixes;
 use crate::loading::Loader;
 use crate::protocol::Settings;
+use crate::recall::Store;
 use crate::threads::both;
-use crate::workspace::{Listing, Workspace, World, configs_among, real_path, resolve, tests_among};
+use crate::workspace::{Listing, Workspace, World, configs_among, real_path, resolve, tests_among, watch_git};
+
+fn relative<'a>(root: &str, path: &'a str) -> &'a str {
+	path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path)
+}
 
 fn existing(root: &str, given: &[String]) -> Result<Vec<String>, String> {
 	let paths: Vec<String> = given.iter().map(|path| resolve(root, path)).collect();
-	let missing: Vec<&str> = paths
-		.iter()
-		.filter(|path| std::fs::metadata(path).is_err())
-		.map(|path| path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path))
-		.collect();
+	let missing: Vec<&str> =
+		paths.iter().filter(|path| std::fs::metadata(path).is_err()).map(|path| relative(root, path)).collect();
 	if missing.is_empty() { Ok(paths) } else { Err(format!("{} does not exist.", missing.join(", "))) }
 }
 
@@ -23,14 +29,18 @@ fn is_within(file: &str, path: &str) -> bool {
 	file.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-fn covered_paths(given: &[String], world: &World) -> Result<Vec<String>, String> {
-	let paths: Vec<String> = existing(&world.workspace.root, given)?.iter().map(|path| real_path(path)).collect();
-	let is_unread = |path: &&String| !world.files.loaded_ids().any(|file| is_within(world.files.name(file), path));
-	let unread: Vec<&str> = paths.iter().filter(is_unread).map(|path| world.workspace.relative(path)).collect();
+fn covered_paths<'a, F: Iterator<Item = &'a str>>(
+	root: &str,
+	given: &[String],
+	loaded: impl Fn() -> F,
+) -> Result<Vec<String>, String> {
+	let paths: Vec<String> = existing(root, given)?.iter().map(|path| real_path(path)).collect();
+	let is_unread = |path: &&String| !loaded().any(|file| is_within(file, path));
+	let unread: Vec<&str> = paths.iter().filter(is_unread).map(|path| relative(root, path)).collect();
 	if unread.is_empty() { Ok(paths) } else { Err(format!("No tsconfig covers {}.", unread.join(", "))) }
 }
 
-fn open_crew(settings: &Settings) -> Result<Crew, String> {
+fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Result<Crew, String> {
 	let listing = Listing::start(&settings.root);
 	let root = listing.root.clone();
 	let given = existing(&root, &settings.configs)?;
@@ -42,8 +52,10 @@ fn open_crew(settings: &Settings) -> Result<Crew, String> {
 	};
 	let look_around = || {
 		let files = listing.finish();
-		let configs = if settings.configs.is_empty() { configs_among(&files) } else { tracked.clone() };
-		(configs, tests_among(&root, &files), Workspace::new(root.clone(), files))
+		let configs = if settings.configs.is_empty() { configs_among(&files.files) } else { tracked.clone() };
+		let tests = tests_among(&root, &files.files);
+		let workspace = Workspace::new(root.clone(), files);
+		(configs, tests, workspace)
 	};
 	let ((configs, all_tests, workspace), mut projects) = both(look_around, || load(&tracked, &tests));
 	let listed = projects.iter().flatten().flat_map(|project| &project.listed);
@@ -53,7 +65,7 @@ fn open_crew(settings: &Settings) -> Result<Crew, String> {
 	}
 	let projects = projects?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());
-	Ok(Crew::new(World::new(workspace, loaded), projects, settings.memory))
+	Ok(Crew::new(World::new(workspace, loaded), projects, settings.memory, store()))
 }
 
 fn fix(
@@ -77,22 +89,74 @@ fn fix(
 	Ok(())
 }
 
-pub fn check(settings: &Settings) -> Result<Vec<Finding>, String> {
-	let crew: &'static Crew = Box::leak(Box::new(open_crew(settings)?));
-	let paths = covered_paths(&settings.paths, &crew.world)?;
-	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings.schemas)));
-	let confirm = Confirm::new(crew, verdict);
-	let reported = confirm.confirm(&verdict.judgements.iter().collect::<Vec<_>>());
-	let mut findings: Vec<Finding> =
-		reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
-	suppress(&mut findings, &settings.suppressions);
-	for (judgement, finding) in reported.iter().zip(&mut findings) {
-		let file = crew.world.files.name(judgement.candidate.key.file);
-		let is_asked = paths.is_empty() || paths.iter().any(|path| is_within(file, path));
+fn mark(findings: &mut [Finding], settings: &Settings, root: &str, paths: &[String]) {
+	suppress(findings, &settings.suppressions);
+	for finding in findings {
+		let file = resolve(root, &finding.file);
+		let is_asked = paths.is_empty() || paths.iter().any(|path| is_within(&file, path));
 		if !is_asked && finding.status != Status::Suppressed {
 			finding.status = Status::Elsewhere;
 		}
 	}
+}
+
+fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Result<Vec<Finding>, String>> {
+	let known = cache.known()?;
+	let loaded = if settings.paths.is_empty() { Vec::new() } else { known.loaded() };
+	let mut findings = known.findings;
+	let paths = covered_paths(root, &settings.paths, || loaded.iter().map(String::as_str));
+	let answer = paths.map(|paths| {
+		mark(&mut findings, settings, root, &paths);
+		findings.retain(|finding| finding.status != Status::Elsewhere);
+		findings
+	});
+	let has_work = |finding: &Finding| settings.fix && finding.status == Status::Fixable;
+	let has_work = answer.as_ref().is_ok_and(|findings| findings.iter().any(has_work));
+	(!has_work).then_some(answer)
+}
+
+fn take_notes(crew: &'static Crew) -> JoinHandle<Notes> {
+	let World { workspace, files, .. } = &crew.world;
+	std::thread::spawn(|| {
+		if workspace.is_from_git {
+			watch_git(&workspace.root, workspace.listed.iter().copied());
+		}
+		Notes::take(workspace.listing, files.loaded_ids().map(|file| files.name(file)).collect())
+	})
+}
+
+pub fn check(settings: &Settings) -> Result<Vec<Finding>, String> {
+	let root = real_path(&settings.root);
+	let cache = settings.uses_cache.then(|| Cache::open(settings, &root)).flatten();
+	if let Some(answer) = cache.as_ref().and_then(|cache| known_findings(settings, cache, &root)) {
+		return answer;
+	}
+	if cache.is_some() {
+		seen().watch();
+	}
+	let crew = std::thread::scope(|scope| {
+		let store = scope.spawn(|| cache.as_ref().map(Cache::store));
+		open_crew(settings, || store.join().expect("a panic ends the program"))
+	});
+	let crew: &'static Crew = Box::leak(Box::new(crew?));
+	if let Some(recall) = &crew.recall {
+		std::thread::spawn(|| recall.look());
+	}
+	let files = crew.world.files;
+	let paths = covered_paths(&root, &settings.paths, || files.loaded_ids().map(|file| files.name(file)))?;
+	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings.schemas)));
+	let notes = cache.as_ref().map(|_| take_notes(crew));
+	let confirm = Confirm::new(crew, verdict);
+	let reported = confirm.confirm(&verdict.judgements.iter().collect::<Vec<_>>());
+	let mut findings: Vec<Finding> =
+		reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
+	if let Some((cache, notes)) = cache.zip(notes) {
+		cache.save(&findings, notes.join().expect("a panic ends the program"));
+		if let Some(recall) = &crew.recall {
+			cache.save_steps(&recall.store);
+		}
+	}
+	mark(&mut findings, settings, &root, &paths);
 	if settings.fix {
 		fix(&confirm, crew, &reported, &mut findings)?;
 	}

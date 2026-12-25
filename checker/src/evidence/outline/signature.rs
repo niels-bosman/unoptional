@@ -3,15 +3,6 @@ use tsrs_ast::{Kind, NodeFlags};
 use super::exposed::hides_its_body;
 use crate::syntax::*;
 
-pub(super) fn has_typed_fields(class: N) -> bool {
-	!class.flags().intersects(NodeFlags::JavaScriptFile)
-		&& class
-			.members()
-			.iter()
-			.filter(|member| is(**member, Kind::PropertyDeclaration))
-			.all(|field| field.type_node().is_some() || field.initializer().is_some())
-}
-
 fn can_end_by_type(node: N) -> bool {
 	let is_optional_call = is(node, Kind::ExpressionStatement)
 		&& node.expression().is_some_and(|call| call.flags().intersects(NodeFlags::OptionalChain));

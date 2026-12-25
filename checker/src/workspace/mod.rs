@@ -1,18 +1,21 @@
 mod files;
 mod listing;
 mod paths;
+mod watched;
 
 use rustc_hash::FxHashMap;
 use tsrs_ast::SourceFile;
 use tsrs_core::P;
 
+use crate::disk::is_file;
 use crate::facts::{FileId, Set};
 use crate::threads::parallel;
 
 pub use files::Files;
 use listing::read_manifest;
-pub use listing::{Listing, configs_among, tests_among};
+pub use listing::{Listed, Listing, configs_among, tests_among};
 pub use paths::*;
+pub use watched::watch_git;
 
 pub struct World {
 	pub workspace: Workspace,
@@ -43,14 +46,17 @@ pub struct Workspace {
 	pub root: String,
 	pub sources: Vec<&'static str>,
 	pub listed: Set<&'static str>,
+	pub listing: u128,
+	pub is_from_git: bool,
 	package_names: Vec<String>,
 	manifests: FxHashMap<String, bool>,
 	modules: FxHashMap<&'static str, Vec<&'static str>>,
 }
 
 impl Workspace {
-	pub fn new(root: String, listed: Vec<String>) -> Workspace {
-		let listed: &'static [String] = listed.leak();
+	pub fn new(root: String, listed: Listed) -> Workspace {
+		let (listing, is_from_git) = (listed.print(), listed.is_from_git);
+		let listed: &'static [String] = listed.files.leak();
 		let chunks: Vec<&[String]> = listed.chunks(1024).collect();
 		let files: Vec<&'static str> = parallel(&chunks, 8, |chunk| {
 			chunk.iter().filter(|file| is_file(file)).map(String::as_str).collect::<Vec<_>>()
@@ -68,7 +74,16 @@ impl Workspace {
 		for module in sources.iter().map(|file| module_of(file)) {
 			modules.entry(base_name(module)).or_default().push(module);
 		}
-		Workspace { root, sources, listed: files.into_iter().collect(), package_names, manifests, modules }
+		Workspace {
+			root,
+			sources,
+			listed: files.into_iter().collect(),
+			listing,
+			is_from_git,
+			package_names,
+			manifests,
+			modules,
+		}
 	}
 
 	pub fn relative<'a>(&self, file: &'a str) -> &'a str {

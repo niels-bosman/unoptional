@@ -1,6 +1,8 @@
+mod cache;
 mod check;
 mod confirm;
 mod crew;
+mod disk;
 mod evidence;
 mod facts;
 mod finding;
@@ -8,6 +10,7 @@ mod fix;
 mod lane;
 mod loading;
 mod protocol;
+mod recall;
 mod syntax;
 mod threads;
 mod workspace;

@@ -22,6 +22,7 @@ tsrs_scanner = "=7.1.0"
 tsrs_spanmap = "=7.1.0"
 tsrs_tsoptions = "=7.1.0"
 tsrs_vfs = "=7.1.0"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [profile.release]
 codegen-units = 1

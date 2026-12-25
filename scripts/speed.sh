@@ -21,8 +21,12 @@ compare() {
 
 	cd "$folder"
 	hyperfine --warmup 1 --runs "$runs" --style basic --ignore-failure=1 --export-markdown "$work/table.md" \
+		--prepare 'rm -rf node_modules/.cache/unoptional' \
 		--command-name 'Before' "node '$base/src/cli.ts'" \
-		--command-name 'This PR' "node '$pr/src/cli.ts'" >&2
+		--prepare 'rm -rf node_modules/.cache/unoptional' \
+		--command-name 'This PR' "node '$pr/src/cli.ts'" \
+		--prepare "node '$pr/src/cli.ts' || true" \
+		--command-name 'This PR, when nothing changed' "node '$pr/src/cli.ts'" >&2
 
 	printf '\n**%s**\n\n' "$title"
 	cat "$work/table.md"

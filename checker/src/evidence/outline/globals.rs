@@ -5,26 +5,7 @@ use crate::evidence::names::Name;
 use crate::syntax::*;
 
 pub(super) fn names_bound_by(declaration: N) -> Vec<Name> {
-	let Some(name) = declaration.name() else { return Vec::new() };
-	let elements = children(name).into_iter().filter(|&child| is(child, Kind::BindingElement));
-	named(text_of(Some(name))).into_iter().chain(elements.flat_map(names_bound_by)).collect()
-}
-
-pub(super) fn is_declaration(node: N) -> bool {
-	matches!(
-		node.kind(),
-		Kind::FunctionDeclaration
-			| Kind::ClassDeclaration
-			| Kind::InterfaceDeclaration
-			| Kind::TypeAliasDeclaration
-			| Kind::EnumDeclaration
-			| Kind::ModuleDeclaration
-	)
-}
-
-pub(super) fn is_augmentation(node: N) -> bool {
-	is(node, Kind::ModuleDeclaration)
-		&& node.name().is_some_and(|name| is(name, Kind::StringLiteral) || name.text() == "global")
+	names_declared_by(declaration).into_iter().map(Name::Text).collect()
 }
 
 pub(super) fn named(text: &'static str) -> Vec<Name> {

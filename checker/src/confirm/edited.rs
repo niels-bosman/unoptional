@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Node, SourceFile};
 use tsrs_checker::Program as Checked;
@@ -6,30 +8,41 @@ use tsrs_core::{CompilerOptions, ModuleKind, P, ResolutionMode, tspath::Path};
 use tsrs_module::{ModeAwareCache, ResolvedModule};
 use tsrs_tsoptions::{ParsedCommandLine, SourceOutputAndProjectReference};
 
-pub struct Edited {
-	base: &'static Program,
+use super::draft::Drafts;
+use crate::evidence::Edit;
+
+type Edits = FxHashMap<P<SourceFile>, Vec<Edit>>;
+
+struct Made {
 	files: &'static [P<SourceFile>],
 	swapped: FxHashMap<Path, P<SourceFile>>,
 }
 
+pub struct Edited {
+	base: &'static Program,
+	drafts: &'static Drafts,
+	pub edits: Edits,
+	made: OnceLock<Made>,
+}
+
 impl Edited {
-	pub fn new(base: &'static Program, edits: &FxHashMap<Path, P<SourceFile>>) -> &'static Edited {
-		let mut swapped = FxHashMap::default();
-		let files: Vec<P<SourceFile>> = base
-			.source_files()
-			.iter()
-			.map(|&f| match edits.get(f.path()) {
-				Some(&n) => {
-					swapped.insert(f.path().clone(), n);
-					n
-				}
-				None => f,
-			})
-			.collect();
-		Box::leak(Box::new(Edited { base, files: Box::leak(files.into_boxed_slice()), swapped }))
+	pub fn new(base: &'static Program, drafts: &'static Drafts, edits: Edits) -> &'static Edited {
+		Box::leak(Box::new(Edited { base, drafts, edits, made: OnceLock::new() }))
 	}
+
+	fn made(&self) -> &Made {
+		self.made.get_or_init(|| {
+			let copies = self.edits.iter().map(|(&file, edits)| (file, self.drafts.copy_of(file, edits)));
+			let copies: FxHashMap<P<SourceFile>, P<SourceFile>> = copies.collect();
+			let latest = |file: &P<SourceFile>| copies.get(file).copied().unwrap_or(*file);
+			let files: Vec<P<SourceFile>> = self.base.source_files().iter().map(latest).collect();
+			let swapped = copies.iter().map(|(file, copy)| (file.get().path().clone(), *copy)).collect();
+			Made { files: files.leak(), swapped }
+		})
+	}
+
 	pub fn latest(&self, file: P<SourceFile>) -> P<SourceFile> {
-		self.swapped.get(file.path()).copied().unwrap_or(file)
+		self.made().swapped.get(file.path()).copied().unwrap_or(file)
 	}
 }
 
@@ -38,7 +51,7 @@ impl Checked for Edited {
 		self.base.options()
 	}
 	fn source_files(&self) -> &'static [P<SourceFile>] {
-		self.files
+		self.made().files
 	}
 	fn bind_source_files(&self) {
 		Checked::bind_source_files(self.base)

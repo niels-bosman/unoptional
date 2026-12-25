@@ -12,7 +12,7 @@ npm run test:open-source    # two real apps from GitHub, cloned on the first run
 
 Build the checker again after each change in `checker/`. `PROFILE=fast npm run build:checker` does that in seconds. The tests run in Bun, which `npm install` brings along.
 
-CI tests a pull request on Linux, and `main` on macOS and Windows as well.
+CI tests a pull request on Linux and Windows, and `main` on macOS as well.
 
 ## Speed
 
@@ -27,7 +27,7 @@ npm run benchmark -- --against ../before            # all of them
 npm run benchmark -- excalidraw --against ../before # only one
 ```
 
-It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
+It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. For your version, it also shows the time after a small edit and the time when nothing changed. Each edit runs with and without the cache, because both must find the same. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
 
 ## Commit messages
 
@@ -39,7 +39,7 @@ A missed optional costs nothing. A wrong one costs trust. When in doubt, the cod
 
 Tests go through the command only, so the inside can change freely. There are four kinds:
 
-- **Small cases** (`test/*.test.ts`). `expectMarked` takes files in which a line that must be reported ends in `// ← name`. Nothing else may be reported. `expectSilencedBy` proves that a twist hides a finding: the example must be reported without the twist, and must be silent with it. A test can then never pass because the example did not work at all.
+- **Small cases** (`test/*.test.ts`). `expectMarked` takes files in which a line that must be reported ends in `// ← name`. Nothing else may be reported. `expectSilencedBy` proves that a twist hides a finding: the example must be reported without the twist, and must be silent with it. A test can then never pass because the example did not work at all. It makes the twist, takes it away and makes it again in one folder, so each of these cases also proves that the cache sees that change.
 - **Known gaps** (`test/gaps.test.ts`). What the checker still misses or gets wrong. Bun tells you when one of them starts to work, and then it moves to a normal test.
 - **Example codebases** (`test/codebases`). Complete small apps. Every optional in them is either marked as a finding or says why it stays, as `// kept: reason`. A line with neither fails. Add a folder to add an app.
 - **Real apps** (`test/open-source/apps.ts`). Pinned commits, with every finding checked by hand.
@@ -64,6 +64,9 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 | `protocol.rs` | Settings as JSON from standard input, and the answer as one line of JSON       |
 | `workspace/`  | Git, tsconfig files, packages, paths, and what counts as a test                |
 | `loading/`    | Opening all projects at once, and reading a file that they share only once     |
+| `disk/`       | Reading files, and noting everything that a run asked about them               |
+| `cache/`      | The last answer, and whether anything changed since                            |
+| `recall/`     | Which files can see a change, and what earlier runs learned about the others   |
 | `threads/`    | How work is shared. A thread without work takes over half of the busiest one's |
 | `evidence/`   | Who calls, who supplies, which types can be trusted, and the decision from it  |
 | `confirm/`    | Trying the changes in memory, and finding what TypeScript rejects              |
@@ -78,6 +81,18 @@ A run has three steps:
 A change to a parameter reaches every call and stops there, unless the result of the function can depend on it. A change to a private member stays inside its class, unless something reads it by name from outside. `test/reach.test.ts` and `test/reach-functions.test.ts` hold a case for every way in which a type can still reach another file.
 
 The findings may never depend on how the work was divided.
+
+## The cache
+
+There are two, both in `node_modules/.cache/unoptional`. `cache/` holds the last answer, for when nothing changed. `recall/` holds what each step learned about each file, for when something did.
+
+`recall/` gives each file a print: a hash of all that an answer about it can depend on. It reads which names each top-level statement leads to (`mentions.rs`, `table.rs`), links those names between files (`net.rs`), and adds up the content of every file that can be reached (`groups.rs`, `shape.rs`). An answer is used again only when the print is still the same. So a missed link hides a finding or keeps a wrong one, and one link too many only costs time. When in doubt, add the link.
+
+- An answer may depend on something that is not in the files, such as the names that other files use. It must then be in the print as well: see `write` and `facts` in `evidence/visits.rs`.
+- A question about code in another file goes through `Lane::type_at`, `definitions_at`, `symbol_at`, `signature_of` or `expected_at`. They note it, and the answer is used again only when that code still sees the same.
+- Read files through `disk/` only. It notes what was read, and what was not there.
+
+`test/cache-steps.test.ts` holds a case for every way in which a change can or cannot be seen through a file. `test/edits.test.ts` edits every file of the example codebases, and compares each answer with a run without the cache.
 
 ## Code style
 

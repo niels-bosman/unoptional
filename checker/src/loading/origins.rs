@@ -1,4 +1,5 @@
-use crate::workspace::{folder_of, read, with_slashes};
+use crate::disk::{exists, read, real_path};
+use crate::workspace::folder_of;
 
 fn package_folder(folder: &str, name: &str) -> Option<String> {
 	let types_name = match name.strip_prefix('@').and_then(|scoped| scoped.split_once('/')) {
@@ -8,8 +9,8 @@ fn package_folder(folder: &str, name: &str) -> Option<String> {
 	let mut folder = folder;
 	loop {
 		let places = [format!("{folder}/node_modules/@types/{types_name}"), format!("{folder}/node_modules/{name}")];
-		if let Some(found) = places.iter().find_map(|place| std::fs::canonicalize(place).ok()) {
-			return Some(with_slashes(&found));
+		if let Some(found) = places.iter().find(|place| exists(place)) {
+			return Some(real_path(found));
 		}
 		if folder.is_empty() {
 			return None;

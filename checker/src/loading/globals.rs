@@ -1,4 +1,5 @@
-use crate::workspace::{is_declaration_file, read};
+use crate::disk::read;
+use crate::workspace::is_declaration_file;
 
 fn lines(text: &str) -> impl Iterator<Item = &str> {
 	text.lines().map(str::trim_start)

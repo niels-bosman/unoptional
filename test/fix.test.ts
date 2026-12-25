@@ -1,9 +1,9 @@
 import { expect, describe, test } from 'bun:test'
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { findingsIn, runCli } from './support/cli.ts'
-import { config, withFolder, type Files } from './support/workspace.ts'
+import { config, linkDependencies, withFolder, type Files } from './support/workspace.ts'
 
 const fixAndExpectNothingLeft = (files: Files, args: string[] = []) =>
 	withFolder(files, async root => {
@@ -190,7 +190,7 @@ test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of
 
 	try {
 		cpSync(resolve(import.meta.dirname, 'codebases', name), root, { recursive: true })
-		symlinkSync(resolve(import.meta.dirname, '../node_modules'), join(root, 'node_modules'), 'junction')
+		linkDependencies(root)
 		const found = await findingsIn(root, ['--runExternalCode'])
 		const after = await findingsIn(root, ['--runExternalCode', '--fix'])
 		const fixable = found.filter(({ status }) => status === 'fixable')

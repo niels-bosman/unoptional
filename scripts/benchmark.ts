@@ -1,17 +1,21 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { cloneOnce } from '../test/support/clone.ts'
 import { codebases, type Codebase } from './codebases.ts'
 
 const RUNS = 3
+const EDITS = 5
+const CACHE = 'node_modules/.cache/unoptional'
+const ADDED = '\nexport const addedByTheBenchmark = (size?: number) => size\n'
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
 	options: { against: { type: 'string', default: '' } },
 })
+const here = resolve(import.meta.dirname, '..')
 const others = values.against === '' ? [] : [resolve(values.against)]
-const checkouts = [...others, resolve(import.meta.dirname, '..')]
 const unknown = positionals.filter(name => !Object.hasOwn(codebases, name))
 
 if (unknown.length > 0) {
@@ -19,17 +23,14 @@ if (unknown.length > 0) {
 }
 
 type Subject = { name: string; root: string; codebase: Codebase }
+type Run = { seconds: number; output: string }
 
-const runOnce = (checkout: string, { codebase, root }: Subject) => {
+const run = (checkout: string, { codebase, root }: Subject, args: string[] = []): Run => {
 	const start = performance.now()
 	const { status, stderr, stdout } = spawnSync(
 		process.execPath,
-		[join(checkout, 'src/cli.ts'), '--json', ...codebase.args],
-		{
-			cwd: root,
-			encoding: 'utf8',
-			maxBuffer: 1 << 28,
-		},
+		[join(checkout, 'dist/cli.js'), '--json', ...codebase.args, ...args],
+		{ cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
 	)
 
 	if (status !== 0 && status !== 1) {
@@ -39,25 +40,61 @@ const runOnce = (checkout: string, { codebase, root }: Subject) => {
 	return { seconds: (performance.now() - start) / 1000, output: stdout }
 }
 
-const measure = (checkout: string, subject: Subject) => {
-	const runs = Array.from({ length: RUNS }, () => runOnce(checkout, subject))
-	const [fastest = 0, median = fastest] = runs.map(({ seconds }) => seconds).toSorted((a, b) => a - b)
+const medianOf = (runs: Run[]) => runs.map(({ seconds }) => seconds).toSorted((a, b) => a - b)[runs.length >> 1] ?? 0
 
-	return { median, outputs: runs.map(({ output }) => output) }
+const repeat = <Result>(times: number, once: (at: number) => Result) =>
+	Array.from({ length: times }, (_, at) => once(at))
+
+const runWithoutCache = (checkout: string, subject: Subject) => {
+	rmSync(join(subject.root, CACHE), { recursive: true, force: true })
+
+	return run(checkout, subject)
+}
+
+const filesToEdit = ({ root }: Subject) => {
+	const { stdout } = spawnSync('git', ['ls-files', '*.ts', '*.tsx'], {
+		cwd: root,
+		encoding: 'utf8',
+		maxBuffer: 1 << 28,
+	})
+	const files = stdout.split('\n').filter(file => file !== '' && !/\.d\.ts$|test|spec|node_modules/.test(file))
+
+	return repeat(EDITS, at => join(root, files[Math.floor(((at + 0.5) / EDITS) * files.length)] ?? '')).filter(
+		existsSync,
+	)
+}
+
+const runAfterEdit = (file: string, subject: Subject) => {
+	const code = readFileSync(file)
+
+	try {
+		writeFileSync(file, `${code.toString()}${ADDED}`)
+		const cached = run(here, subject)
+
+		return { cached, isRight: cached.output === run(here, subject, ['--no-cache']).output }
+	} finally {
+		writeFileSync(file, code)
+	}
 }
 
 const rowFor = (subject: Subject) => {
-	const measured = checkouts.map(checkout => measure(checkout, subject))
-	const times = measured.map(({ median }) => median)
-	const [output = '[]', ...rest] = new Set(measured.flatMap(({ outputs }) => outputs))
-	const findings: unknown = JSON.parse(output)
-	const [before = 0, after = before] = times
+	const before = others.flatMap(checkout => repeat(RUNS, () => runWithoutCache(checkout, subject)))
+	const first = repeat(RUNS, () => runWithoutCache(here, subject))
+	const again = repeat(RUNS, () => run(here, subject))
+	const edited = filesToEdit(subject).map(file => runAfterEdit(file, subject))
+	const outputs = new Set([...before, ...first, ...again].map(({ output }) => output))
+	const findings: unknown = JSON.parse(first[0]?.output ?? '[]')
+	const isRight = outputs.size === 1 && edited.every(({ isRight }) => isRight)
+	const old = medianOf(others.length > 0 ? before : first)
+	const compared = (runs: Run[]) => `${medianOf(runs).toFixed(2)} s (${(old / medianOf(runs)).toFixed(1)}x)`
 
 	return [
 		subject.name,
-		...times.map(seconds => `${seconds.toFixed(2)} s`),
-		...(others.length > 0 ? [`${(before / after).toFixed(1)}x`] : []),
-		rest.length > 0 ? 'DIFFERENT' : String(Array.isArray(findings) ? findings.length : 0),
+		`${old.toFixed(2)} s`,
+		...(others.length > 0 ? [compared(first)] : []),
+		compared(edited.map(({ cached }) => cached)),
+		compared(again),
+		isRight ? String(Array.isArray(findings) ? findings.length : 0) : 'DIFFERENT',
 	]
 }
 
@@ -66,7 +103,19 @@ const print = (cells: string[]) => {
 }
 
 const wanted = Object.entries(codebases).filter(([name]) => positionals.length === 0 || positionals.includes(name))
-const header = ['Codebase', ...others.map(() => 'Before'), 'Now', ...others.map(() => 'Faster'), 'Findings']
+const header = [
+	'Codebase',
+	...(others.length > 0 ? ['Before', 'First run'] : ['First run']),
+	'After an edit',
+	'Nothing changed',
+	'Findings',
+]
+
+for (const checkout of [here, ...others]) {
+	if (spawnSync('npm run build', { cwd: checkout, shell: true }).status !== 0) {
+		throw new Error(`${checkout} does not build. Run npm run build there.`)
+	}
+}
 
 const subjects: Subject[] = []
 

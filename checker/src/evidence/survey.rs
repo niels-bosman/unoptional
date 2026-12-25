@@ -184,8 +184,7 @@ impl Survey {
 	}
 
 	pub fn statement_at(&self, position: u32) -> usize {
-		let statements = self.file.get().statements().nodes();
-		statements.partition_point(|statement| end_of(*statement) <= position)
+		statement_at(self.file, position)
 	}
 
 	pub fn key(&self, node: N) -> Key {

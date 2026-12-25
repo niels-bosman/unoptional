@@ -9,6 +9,15 @@ pub fn key_in(file: FileId, node: N) -> Key {
 	Key { file, kind: node.kind() as u16, pos: offset(node.pos()), end: end_of(node) }
 }
 
+pub fn node_at(file: P<SourceFile>, key: Key) -> Option<N> {
+	let mut node = file.get().as_node();
+	while key_in(key.file, node) != key {
+		let holds = |child: &N| offset(child.pos()) <= key.pos && key.end <= end_of(*child);
+		node = children(node).into_iter().find(holds)?;
+	}
+	Some(node)
+}
+
 pub fn file_of(node: N) -> P<SourceFile> {
 	ast::get_source_file_of_node(node).expect("every parsed node is in a file")
 }
@@ -45,4 +54,8 @@ pub fn is_handwritten(node: N, file: P<SourceFile>) -> bool {
 
 pub fn is_any_layer_handwritten(node: N, file: P<SourceFile>) -> bool {
 	file.get().span_map().is_none() || layers_of(node).any(|layer| is_handwritten(layer, file))
+}
+
+pub fn statement_at(file: P<SourceFile>, position: u32) -> usize {
+	file.get().statements().nodes().partition_point(|statement| end_of(*statement) <= position)
 }

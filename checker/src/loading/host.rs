@@ -11,6 +11,7 @@ use tsrs_tsoptions::{ExtendedConfigCache, ExtendedConfigCacheEntry, ParseConfigH
 use tsrs_vfs::{FS, bundled, cachedvfs, osvfs, wrapvfs};
 
 use super::mappers::Mappers;
+use crate::disk;
 
 pub type Texts = Arc<OnceLock<FxHashMap<String, String>>>;
 
@@ -108,11 +109,11 @@ pub fn overlay(texts: Texts) -> Arc<dyn FS> {
 	let fs = wrapvfs::wrap(
 		osvfs::fs(),
 		wrapvfs::Replacements {
-			file_exists: Some(Box::new(move |path| a(path).is_some() || osvfs::fs().file_exists(path))),
-			read_file: Some(Box::new(move |path| b(path).or_else(|| osvfs::fs().read_file(path)))),
+			file_exists: Some(Box::new(move |path| a(path).is_some() || disk::is_file(path))),
+			read_file: Some(Box::new(move |path| b(path).or_else(|| disk::read(path)))),
 			stat: Some(Box::new(move |path| {
 				c(path).map_or_else(
-					|| osvfs::fs().stat(path),
+					|| disk::stat(path),
 					|source| {
 						Some(tsrs_vfs::FileInfo {
 							name: path.into(),
@@ -123,9 +124,9 @@ pub fn overlay(texts: Texts) -> Arc<dyn FS> {
 					},
 				)
 			})),
-			realpath: Some(Box::new(
-				move |path| if d(path).is_some() { path.into() } else { osvfs::fs().realpath(path) },
-			)),
+			realpath: Some(Box::new(move |path| if d(path).is_some() { path.into() } else { disk::real_path(path) })),
+			directory_exists: Some(Box::new(disk::is_folder)),
+			get_accessible_entries: Some(Box::new(disk::entries)),
 			..Default::default()
 		},
 	);

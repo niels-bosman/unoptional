@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex};
 use super::Candidates;
 use super::edited::Edited;
 use super::errors::Errors;
+use super::problems::Problem;
+use super::search::{Question, Search};
 use crate::facts::{FileId, Key, Set};
 use crate::threads::{Block, Item};
 
@@ -11,6 +13,14 @@ pub struct FileCheck {
 	pub file: FileId,
 	pub statements: Option<Vec<Range<usize>>>,
 	pub micros: u64,
+	pub print: Option<u128>,
+	pub known: Option<Vec<Problem>>,
+}
+
+pub enum Purpose {
+	Confirm,
+	Search(Arc<Search>),
+	Answer(Arc<Question>, usize),
 }
 
 pub struct Job {
@@ -19,6 +29,7 @@ pub struct Job {
 	pub candidates: Candidates,
 	pub edited: &'static Edited,
 	pub errors: Mutex<Errors>,
+	pub purpose: Purpose,
 }
 
 pub struct Progress {
@@ -27,11 +38,29 @@ pub struct Progress {
 	pub is_busy: bool,
 }
 
+#[derive(Default)]
 pub struct Round {
 	pub jobs: Vec<Arc<Job>>,
-	pub jobs_that_search: usize,
 	pub progress: Vec<Progress>,
 	pub breaking: Set<Key>,
+}
+
+pub struct Rounds<'a> {
+	pub round: &'a Mutex<Round>,
+	pub add: &'a dyn Fn(Vec<Block>),
+}
+
+pub struct Outdated {
+	pub member: usize,
+	pub changed: Candidates,
+	pub rest: Candidates,
+	pub failing: Set<FileId>,
+}
+
+impl FileCheck {
+	pub fn new(file: FileId, statements: Option<Vec<Range<usize>>>, micros: u64) -> FileCheck {
+		FileCheck { file, statements, micros, print: None, known: None }
+	}
 }
 
 impl Job {
@@ -41,14 +70,8 @@ impl Job {
 	}
 }
 
-pub struct Outdated {
-	pub member: usize,
-	pub changed: Candidates,
-	pub rest: Candidates,
-}
-
 impl Round {
-	pub fn take_outdated(&mut self) -> Vec<Outdated> {
+	fn take_outdated(&mut self) -> Vec<Outdated> {
 		let breaking = &self.breaking;
 		let idle = self.progress.iter_mut().enumerate().filter(|(_, progress)| !progress.is_busy);
 		let outdated = idle.filter_map(|(member, progress)| {
@@ -59,18 +82,46 @@ impl Round {
 			}
 			progress.is_busy = true;
 			progress.applied.clone_from(&rest);
-			Some(Outdated { member, changed, rest })
+			Some(Outdated { member, changed, rest, failing: std::mem::take(&mut progress.failing) })
 		});
 		outdated.collect()
 	}
+}
 
-	pub fn start(&mut self, member: usize, job: Option<Job>) -> Vec<Block> {
-		self.progress[member].is_busy = job.is_some();
-		let block = job.map(|job| {
-			let block = job.block(self.jobs.len());
-			self.jobs.push(Arc::new(job));
-			block
-		});
-		block.into_iter().collect()
+impl Rounds<'_> {
+	pub fn job(&self, queue: usize) -> Arc<Job> {
+		Arc::clone(&self.round.lock().unwrap().jobs[queue])
+	}
+
+	pub fn add(&self, jobs: Vec<Job>) {
+		let mut round = self.round.lock().unwrap();
+		let first = round.jobs.len();
+		let blocks = jobs.iter().enumerate().map(|(at, job)| job.block(first + at)).collect();
+		round.jobs.extend(jobs.into_iter().map(Arc::new));
+		drop(round);
+		(self.add)(blocks);
+	}
+
+	pub fn start(&self, member: usize, job: Option<Job>) {
+		self.round.lock().unwrap().progress[member].is_busy = job.is_some();
+		self.add(job.into_iter().collect());
+	}
+
+	pub fn leave_out(&self, breaking: Set<Key>, idle: Option<usize>) {
+		let mut round = self.round.lock().unwrap();
+		round.breaking.extend(breaking);
+		if let Some(member) = idle {
+			round.progress[member].is_busy = false;
+		}
+	}
+
+	pub fn fail(&self, member: usize, files: impl Iterator<Item = FileId>) {
+		let progress = &mut self.round.lock().unwrap().progress[member];
+		progress.failing.extend(files);
+		progress.is_busy = false;
+	}
+
+	pub fn take_outdated(&self) -> Vec<Outdated> {
+		self.round.lock().unwrap().take_outdated()
 	}
 }

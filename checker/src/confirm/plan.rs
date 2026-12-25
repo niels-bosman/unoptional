@@ -5,7 +5,8 @@ use tsrs_ast::SourceFile;
 use tsrs_core::{P, ScriptKind};
 
 use super::draft::can_blank;
-use super::jobs::{FileCheck, Job, Progress, Round};
+use super::jobs::{FileCheck, Job, Progress, Purpose, Round};
+use super::rounds::searching;
 use super::{Candidates, Confirm, without};
 use crate::evidence::{Candidate, Parts, Reached};
 use crate::facts::{FileId, Key, Set};
@@ -34,8 +35,14 @@ impl Confirm {
 		candidates.iter().filter(is_untestable).map(|candidate| candidate.key).collect()
 	}
 
-	pub(super) fn micros_for(&self, file: FileId, bytes: usize) -> u64 {
-		600 + self.crew.longest_visit(file) + bytes as u64 / 50
+	pub(super) fn micros_for(&self, member: usize, file: FileId, bytes: usize) -> u64 {
+		600 + self.crew.longest_visit(member, file) + bytes as u64 / 50
+	}
+
+	pub(super) fn whole(&self, member: usize, file: FileId) -> FileCheck {
+		let source = self.file_in(member, file);
+		let bytes = source.map_or(0, |source| source.get().text().len());
+		FileCheck::new(file, None, self.micros_for(member, file, bytes))
 	}
 
 	fn items_for(&self, member: usize, candidates: &Candidates, changed: &Candidates) -> Vec<FileCheck> {
@@ -50,7 +57,7 @@ impl Confirm {
 				item.micros += std::mem::take(&mut slowness);
 				items.push(item);
 			} else {
-				let longest = self.crew.longest_visit(self.crew.world.files.id(file));
+				let longest = self.crew.longest_visit(member, self.crew.world.files.id(file));
 				slowness += if longest > SLOW { longest } else { 0 };
 			}
 		}
@@ -82,30 +89,37 @@ impl Confirm {
 		shortened: &Set<FileId>,
 	) -> Option<FileCheck> {
 		let file = self.crew.world.files.id(source);
-		let whole = FileCheck { file, statements: None, micros: self.micros_for(file, source.get().text().len()) };
 		let can_be_split = !shortened.contains(&file) && self.can_be_split(member, source);
 		match self.verdict.affected_by_both(changed, rest, file) {
 			Parts::Statements(statements) if statements.is_empty() => None,
 			Parts::Statements(statements) if can_be_split => {
 				let nodes = source.get().statements().nodes();
 				let bytes = statements.iter().filter_map(|&at| nodes.get(at)).map(|&node| length_of(node)).sum();
-				Some(FileCheck { file, statements: Some(ranges_of(&statements)), micros: self.micros_for(file, bytes) })
+				Some(FileCheck::new(file, Some(ranges_of(&statements)), self.micros_for(member, file, bytes)))
 			}
-			_ => Some(whole),
+			_ => Some(self.whole(member, file)),
 		}
 	}
 
-	pub(super) fn job(&self, member: usize, candidates: Candidates, changed: &Candidates) -> Option<Job> {
+	pub(super) fn job(
+		&self,
+		member: usize,
+		candidates: Candidates,
+		changed: &Candidates,
+		failing: &Set<FileId>,
+	) -> Option<Job> {
 		if candidates.is_empty() || changed.is_empty() {
 			return None;
 		}
-		let items = self.items_for(member, &candidates, changed);
+		let mut items = self.items_for(member, &candidates, changed);
+		items.retain(|item| !failing.contains(&item.file));
+		items.extend(failing.iter().map(|&file| self.whole(member, file)));
 		(!items.is_empty()).then(|| self.job_for(member, candidates, items))
 	}
 
 	pub(super) fn job_for(&self, member: usize, candidates: Candidates, items: Vec<FileCheck>) -> Job {
 		let edited = self.edited(member, &candidates);
-		Job { member, items, candidates, edited, errors: Mutex::default() }
+		self.recalled(Job { member, items, candidates, edited, errors: Mutex::default(), purpose: Purpose::Confirm })
 	}
 
 	pub(super) fn first_round(&self, candidates: &Candidates) -> Round {
@@ -117,13 +131,13 @@ impl Confirm {
 			let present: Candidates = candidates.iter().filter(is_present).copied().collect();
 			let untestable = self.untestable_in(at, &present);
 			let applied = without(&present, &untestable);
-			(untestable, self.job(at, applied.clone(), &present), applied)
+			(untestable, self.job(at, applied.clone(), &present, &Set::default()), applied)
 		});
-		let mut round = Round { jobs: Vec::new(), jobs_that_search: 0, progress: Vec::new(), breaking: Set::default() };
+		let mut round = Round::default();
 		for (untestable, job, applied) in planned {
 			round.breaking.extend(untestable);
 			round.progress.push(Progress { applied, failing: Set::default(), is_busy: job.is_some() });
-			round.jobs.extend(job.map(Arc::new));
+			round.jobs.extend(job.map(|job| Arc::new(searching(job))));
 		}
 		round
 	}

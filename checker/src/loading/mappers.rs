@@ -5,13 +5,23 @@ use tsrs_contentmapper::{
 	Error, Host, HostOptions, Mapper, OptionDiagnostic, ProcessSpawner, Project, ProjectSpec, Request,
 	TransformResultFiles, new_host_with_options,
 };
-use tsrs_core::{Locale, P, context::Context};
+use tsrs_core::{Locale, P, context::Context, tspath};
 use tsrs_tsoptions::ParsedCommandLine;
 use tsrs_vfs::FS;
+
+use crate::disk::read;
+use crate::workspace::folder_of;
 
 type Answer = Arc<OnceLock<Result<TransformResultFiles, Error>>>;
 
 const WAITING_THREADS: usize = 8;
+const WRITTEN_BY_INSTALLS: [&str; 5] = [
+	"bun.lock",
+	"node_modules/.package-lock.json",
+	"node_modules/.pnpm/lock.yaml",
+	"node_modules/.yarn-integrity",
+	"node_modules/.yarn-state.yml",
+];
 
 struct Ahead {
 	project: Arc<dyn Project>,
@@ -46,6 +56,22 @@ impl Project for Ahead {
 pub struct Mappers {
 	_host: Arc<dyn Host>,
 	pub project: Option<Arc<dyn Project>>,
+}
+
+impl Mappers {
+	pub fn watch(&self, root: &str) {
+		let watched = self.project.as_ref().and_then(|project| project.watched_files().ok());
+		for file in watched.into_iter().flatten() {
+			read(&tspath::normalize_slashes(&file));
+		}
+		let mut folder = root;
+		while !folder.is_empty() {
+			for name in WRITTEN_BY_INSTALLS {
+				read(&format!("{folder}/{name}"));
+			}
+			folder = folder_of(folder);
+		}
+	}
 }
 
 pub fn open_mappers(config: P<ParsedCommandLine>, fs: &Arc<dyn FS>) -> Option<Mappers> {

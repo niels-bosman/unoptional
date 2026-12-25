@@ -3,11 +3,13 @@ use std::thread::JoinHandle;
 
 use tsrs_core::json::{Value, unmarshal};
 
-use super::{base_name, is_file, is_sample, is_test_path, is_type_script, read, real_path};
+use super::{base_name, is_sample, is_test_path, is_type_script, real_path};
+use crate::disk::{is_file, print_of_all, read, seen};
 
 const YARN_ITSELF: &str = ".yarn";
 
 fn walk_folder(folder: &str, found: &mut Vec<String>) {
+	seen().walked(folder);
 	for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
 		let name = entry.file_name().to_string_lossy().into_owned();
 		let path = format!("{folder}/{name}");
@@ -68,14 +70,27 @@ impl Listing {
 		self.tracked.as_deref().unwrap_or_default()
 	}
 
-	pub fn finish(self) -> Vec<String> {
+	pub fn finish(self) -> Listed {
 		let untracked = self.untracked.join().expect("a panic ends the program");
 		if let (Some(files), Some(tracked)) = (untracked, self.tracked) {
-			return [files, tracked].concat();
+			return Listed { files: [files, tracked].concat(), is_from_git: true };
 		}
-		let mut found = Vec::new();
-		walk_folder(&self.root, &mut found);
-		found
+		let mut files = Vec::new();
+		walk_folder(&self.root, &mut files);
+		Listed { files, is_from_git: false }
+	}
+}
+
+pub struct Listed {
+	pub files: Vec<String>,
+	pub is_from_git: bool,
+}
+
+impl Listed {
+	pub fn print(&self) -> u128 {
+		let mut files: Vec<&str> = self.files.iter().map(String::as_str).collect();
+		files.sort_unstable();
+		print_of_all(files)
 	}
 }
 

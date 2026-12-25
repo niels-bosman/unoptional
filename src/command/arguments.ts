@@ -13,6 +13,7 @@ Name files or folders to report and fix only those. It still looks for callers e
   --schemas            Also check optional properties of TypeBox, Zod and Valibot schemas
   --runExternalCode    Let content mappers from your dependencies run (needed for Vue)
   --json               Print the findings as JSON
+  --no-cache           Check everything again, without the results of earlier runs
   --help               Show this text
 
 Exit codes: 0 nothing new to change, 1 something found, 2 the check could not run.`
@@ -20,8 +21,10 @@ Exit codes: 0 nothing new to change, 1 something found, 2 the check could not ru
 const parse = (args: string[]) =>
 	parseArgs({
 		args,
+		allowNegative: true,
 		allowPositionals: true,
 		options: {
+			cache: { type: 'boolean', default: true },
 			fix: { type: 'boolean', default: false },
 			help: { type: 'boolean', short: 'h', default: false },
 			json: { type: 'boolean', default: false },

@@ -10,10 +10,12 @@ export type Options = {
 	schemas?: boolean
 	runExternalCode?: boolean
 	fix?: boolean
+	cache?: boolean
 	suppressions?: Suppressions
 }
 
 const completeOptions = ({
+	cache = true,
 	configs = [],
 	fix = false,
 	paths = [],
@@ -21,7 +23,7 @@ const completeOptions = ({
 	runExternalCode = false,
 	schemas = false,
 	suppressions = {},
-}: Options): Settings => ({ configs, fix, paths, root, runExternalCode, schemas, suppressions })
+}: Options): Settings => ({ cache, configs, fix, paths, root, runExternalCode, schemas, suppressions })
 
 const checkUntilNothingIsFixed = async (settings: Settings, fixedBefore: Finding[]): Promise<Finding[]> => {
 	const findings = await check(settings)

@@ -39,8 +39,8 @@ pub enum Found {
 	Nothing,
 }
 
+#[derive(Default)]
 pub struct Board {
-	micros_to_warm_up: u64,
 	blocks: Vec<Shared>,
 	open: FxHashMap<usize, usize>,
 }
@@ -58,19 +58,21 @@ impl Shared {
 
 	fn gain_of_sharing(&self, cost: u64) -> (u64, Share) {
 		let (left, current) = (self.left, self.left_of_current());
-		let half =
-			if self.block.items.len() < 2 { 0 } else { (left / 2).min((current + left / 2).saturating_sub(cost)) };
-		let all = left.min(current.saturating_sub(cost));
+		let is_worth_a_lane = |work: u64| work >= cost;
+		let half = if self.block.items.len() < 2 || !is_worth_a_lane(left / 2) {
+			0
+		} else {
+			(left / 2).min((current + left / 2).saturating_sub(cost))
+		};
+		let all = if is_worth_a_lane(left) { left.min(current.saturating_sub(cost)) } else { 0 };
 		if all > half { (all, Share::All) } else { (half, Share::Half) }
 	}
 
-	fn gain(&self, cost: u64, micros_to_warm_up: u64) -> u64 {
-		if self.block.items.is_empty() {
-			0
-		} else if self.is_taken {
+	fn gain(&self, cost: u64) -> u64 {
+		if self.is_taken {
 			self.gain_of_sharing(cost).0.saturating_sub(MICROS_WORTH_SHARING)
 		} else {
-			self.left + micros_to_warm_up + 1
+			self.left + cost + 1
 		}
 	}
 
@@ -90,10 +92,6 @@ impl Shared {
 }
 
 impl Board {
-	pub fn new(micros_to_warm_up: u64) -> Board {
-		Board { micros_to_warm_up, blocks: Vec::new(), open: FxHashMap::default() }
-	}
-
 	pub fn add(&mut self, blocks: Vec<Block>) {
 		for block in blocks.into_iter().filter(|block| !block.items.is_empty()) {
 			*self.open.entry(block.queue).or_default() += block.items.len();
@@ -101,10 +99,10 @@ impl Board {
 		}
 	}
 
-	pub fn find(&mut self, has_idle_lane: impl Fn(usize) -> bool) -> Found {
-		let micros_to_warm_up = self.micros_to_warm_up;
-		let cost_of = |queue: usize| if has_idle_lane(queue) { 0 } else { micros_to_warm_up };
-		let gain_of = |shared: &Shared| shared.gain(cost_of(shared.block.queue), micros_to_warm_up);
+	pub fn find(&mut self, cost_of: impl Fn(usize) -> u64) -> Found {
+		let gain_of = |shared: &Shared| {
+			if shared.block.items.is_empty() { 0 } else { shared.gain(cost_of(shared.block.queue)) }
+		};
 		let gains = self.blocks.iter().enumerate().map(|(at, shared)| (gain_of(shared), at));
 		let Some((_, at)) = gains.max().filter(|(gain, _)| *gain > 0) else {
 			return if self.open.is_empty() { Found::Nothing } else { Found::NothingYet };

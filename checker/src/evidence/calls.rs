@@ -6,13 +6,15 @@ use super::doubts::record_sources;
 use super::escapes::is_handed_out;
 use super::index::Index;
 use super::ledger::Ledger;
-use super::receivers::Receiver;
+use super::recalled::write_names;
+use super::receivers::{DeclaredReceiver, Receiver};
 use super::survey::Survey;
-use super::templates::Template;
+use super::templates::{Mentions, Template, record_hidden_uses};
 use super::uses::{Use, can_name_receiver, use_of};
 use crate::crew::Crew;
 use crate::facts::{Key, Set, relate};
 use crate::lane::Lane;
+use crate::recall::Writer;
 use crate::syntax::*;
 use crate::threads::{parallel, threads};
 use crate::workspace::is_story;
@@ -135,16 +137,6 @@ impl Recorder<'_> {
 	}
 }
 
-type Mentions = FxHashMap<Key, (Set<u32>, Set<&'static str>)>;
-
-fn record_hidden_uses(mentions: Mentions, template: &Template, ledger: &mut Ledger) {
-	for (receiver, (starts, names)) in mentions {
-		if !names.iter().all(|name| template.counts_every_mention(name, &starts)) {
-			ledger.passed_around_receivers.insert(receiver);
-		}
-	}
-}
-
 impl<'a> Callers<'a> {
 	pub fn of(index: &'a Index, crew: &Crew) -> Callers<'a> {
 		let mut parameters = Parameters::default();
@@ -158,7 +150,17 @@ impl<'a> Callers<'a> {
 	}
 
 	pub fn may_be_in(&self, member: usize, survey: &Survey) -> bool {
-		survey.names.keys().any(|name| self.names_by_member[member].contains(name)) || !survey.callbacks.is_empty()
+		let is_asked =
+			|(_, declared): &(N, DeclaredReceiver)| self.index.receivers.contains_key(&declared.receiver.key);
+		let names = &self.names_by_member[member];
+		survey.callbacks.iter().any(is_asked) || survey.names.keys().any(|name| names.contains(name))
+	}
+
+	pub fn write_names(&self, to: &mut Writer, member: usize, survey: &Survey) {
+		let (index, names) = (self.index, &self.names_by_member[member]);
+		let is_member = |name: &str| index.member_names.contains(name);
+		let is_namespace = |name: &str| index.namespace_names.contains(name);
+		write_names(to, survey, [&|name| names.contains(name), &is_member, &is_namespace]);
 	}
 
 	pub fn record(&self, lane: &mut Lane, member: usize, survey: &Survey, ledger: &mut Ledger) {

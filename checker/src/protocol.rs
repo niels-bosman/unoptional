@@ -11,6 +11,7 @@ pub struct Settings {
 	pub runs_external_code: bool,
 	pub schemas: bool,
 	pub suppressions: Suppressions,
+	pub uses_cache: bool,
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -50,6 +51,7 @@ pub fn read(input: &str) -> Result<Settings, String> {
 		runs_external_code: is_on("runExternalCode"),
 		schemas: is_on("schemas"),
 		suppressions: given.get("suppressions").map(suppressions_in).unwrap_or_default(),
+		uses_cache: is_on("cache"),
 	})
 }
 

@@ -64,22 +64,35 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ## Speed
 
-A small app takes less than a second. A large monorepo takes longer, because every project is type-checked twice: before and after the change.
+A small app takes less than a second. A large monorepo takes longer the first time, because every project is type-checked twice: before and after the change. After that, it only looks at [what changed](#the-cache).
 
-A cold run on an Apple M5 Pro with 18 cores, on open-source codebases:
+On an Apple M5 Pro with 18 cores, on open-source codebases:
 
-| Codebase | Time   | Memory |
-| -------- | ------ | ------ |
-| Cal.com  | 1.21 s | 2.9 GB |
-| Sentry   | 2.69 s | 4.6 GB |
-| n8n      | 3.57 s | 8.0 GB |
-| Twenty   | 3.66 s | 5.3 GB |
-| Supabase | 3.87 s | 5.6 GB |
-| VS Code  | 5.33 s | 7.3 GB |
+| Codebase | First run | After an edit | Nothing changed | Memory |
+| -------- | --------- | ------------- | --------------- | ------ |
+| Cal.com  | 1.16 s    | 0.97 s        | 0.12 s          | 2.7 GB |
+| Sentry   | 2.53 s    | 0.78 s        | 0.14 s          | 5.0 GB |
+| n8n      | 3.30 s    | 2.12 s        | 0.19 s          | 7.9 GB |
+| Twenty   | 3.39 s    | 2.02 s        | 0.17 s          | 6.7 GB |
+| Supabase | 3.58 s    | 0.96 s        | 0.15 s          | 6.1 GB |
+| VS Code  | 5.14 s    | 1.95 s        | 0.13 s          | 9.2 GB |
+
+The time after an edit is the median of five edits in different files. An edit to a file that most others use takes as long as a first run.
 
 - The checker is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), a Rust version of TypeScript that gives the same answers.
 - All projects stay open in memory during the check, and files that they share are read once. A change is tried by updating them in memory, as an editor does.
-- It plans with half of the memory that is free, and never with more than 8 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
+- It plans with half of the memory that is free, and never with more than 12 GB. With less memory it uses fewer type checkers at the same time, which takes longer but gives the same findings. This is a plan and not a hard limit: your code itself always has to fit in memory.
+
+### The cache
+
+A run keeps what it found in `node_modules/.cache/unoptional`, so the next one has less to do. It gives the same findings as a run without the cache.
+
+- **Nothing changed:** you get the last answer. To know that nothing changed, it compares every file that the last run read, also those of dependencies and every `tsconfig.json`, and every place where it looked for a file and found none. It compares their sizes and times first, and their content when those differ or are too recent to trust.
+- **Something changed:** it looks again only at files that can see the change. Those are the changed file, and each file that leads to it through the names that it uses, also through other files. It follows a name into a function only when what the function does can show in its type. A change to a dependency, to the options of a project, or to a file that adds global types can touch everything, so then it looks at everything.
+
+`--no-cache` checks everything again, and does not read or write the cache. Another version of unoptional never uses the cache of this one. Without a `node_modules` folder there is no cache. You can delete the folder at any time.
+
+On Windows, it does not see an edit that keeps both the size and the time of a file. Editors and Git never do that.
 
 ## From code
 

@@ -10,9 +10,8 @@ use tsrs_core::P;
 
 use super::names::{EVERYTHING, Name};
 use crate::facts::{FileId, Key, Set};
-use crate::syntax::N;
+use crate::syntax::{N, is_augmentation};
 use builder::{Builder, is_module_statement};
-use globals::is_augmentation;
 use private::private_names;
 
 pub struct Import {
