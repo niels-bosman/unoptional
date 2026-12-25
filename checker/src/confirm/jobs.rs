@@ -107,12 +107,12 @@ impl Rounds<'_> {
 		self.add(job.into_iter().collect());
 	}
 
-	pub fn leave_out(&self, breaking: Set<Key>, idle: Option<usize>) {
+	pub fn leave_out(&self, breaking: Set<Key>, member: usize, failing: impl Iterator<Item = FileId>, is_idle: bool) {
 		let mut round = self.round.lock().unwrap();
 		round.breaking.extend(breaking);
-		if let Some(member) = idle {
-			round.progress[member].is_busy = false;
-		}
+		let progress = &mut round.progress[member];
+		progress.failing.extend(failing);
+		progress.is_busy &= !is_idle;
 	}
 
 	pub fn fail(&self, member: usize, files: impl Iterator<Item = FileId>) {

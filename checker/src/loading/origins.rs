@@ -1,4 +1,4 @@
-use crate::disk::{exists, read, real_path};
+use crate::disk::{exists, read_early, real_path};
 use crate::workspace::folder_of;
 
 fn package_folder(folder: &str, name: &str) -> Option<String> {
@@ -40,7 +40,7 @@ fn type_reference(line: &str) -> Option<&str> {
 }
 
 pub(super) fn origins_of_globals(file: &str) -> Vec<String> {
-	let text = read(file).unwrap_or_default();
+	let text = read_early(file).unwrap_or_default();
 	let is_comment = |line: &str| {
 		line.starts_with("//") && !line[2..].strip_prefix('/').is_some_and(|rest| rest.trim_start().starts_with('<'))
 	};

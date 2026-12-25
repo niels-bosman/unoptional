@@ -3,7 +3,7 @@ use rustc_hash::FxHashMap;
 use super::candidates::{Candidate, Role};
 use super::index::Index;
 use super::ledger::Ledger;
-use super::reach::{Parts, Reached};
+use super::reach::Parts;
 use super::receivers::Receiver;
 use super::survey::Survey;
 use crate::facts::{Key, Set};
@@ -38,6 +38,7 @@ kept_fields!(
 	names_by_exported_type,
 	reexports_by_file,
 	fed_by_source,
+	offers,
 	omitted_candidates,
 	omitted_by_tests,
 	exported_receivers,
@@ -139,8 +140,8 @@ pub fn write_names<const N: usize>(to: &mut Writer, survey: &Survey, is_in: [&dy
 	to.fixed(whole.to_le_bytes());
 }
 
-pub fn write_parts(to: &mut Writer, survey: &Survey, reached: &Reached) {
-	match reached.parts_of(survey) {
+pub fn write_parts(to: &mut Writer, parts: Parts) {
+	match parts {
 		Parts::Whole => to.number(0),
 		Parts::Statements(statements) => {
 			to.number(1);

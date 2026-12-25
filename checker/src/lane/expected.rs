@@ -71,7 +71,10 @@ impl Lane {
 			let t = self.type_at(layer);
 			let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
 			let members = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-			found.extend(members.into_iter().flat_map(|member| self.properties_among(member, names)));
+			for member in members {
+				self.note_offers(member);
+				found.extend(self.properties_among(member, names));
+			}
 		}
 		found
 	}
@@ -85,6 +88,9 @@ impl Lane {
 		let t = self.without_null_or_promise(expected);
 		if t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial") {
 			return Vec::new();
+		}
+		for &member in if t.is_union() { parts_of(t) } else { std::slice::from_ref(&t) } {
+			self.note_offers(member);
 		}
 		let members = self.members_that_fit(literal, t, names);
 		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()
@@ -112,10 +118,14 @@ impl Lane {
 	}
 
 	pub fn types_filled_unchecked(&mut self, value: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
-		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let actual = self.type_at(value);
+		let is_loose = self.is_unchecked(actual);
+		if !is_loose && !self.holds_nothing(actual) {
+			return &[];
+		}
+		let Some(expected) = self.expected_among(target, wanted) else { return &[] };
 		let is_same = value == target && actual == expected;
-		let is_lost = !is_same && (self.is_unchecked(actual) || self.forgets_its_values(actual, expected));
+		let is_lost = !is_same && (is_loose || self.takes_any_name(expected));
 		if is_lost { self.workspace_types_in(expected) } else { &[] }
 	}
 }

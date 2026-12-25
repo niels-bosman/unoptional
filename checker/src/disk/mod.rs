@@ -1,12 +1,18 @@
+mod folders;
 mod seen;
 mod stamp;
 
+use std::sync::LazyLock;
+
+use tsrs_core::collections::SyncMap;
 use tsrs_core::tspath;
 use tsrs_vfs::{Entries, FileInfo, osvfs};
 use xxhash_rust::xxh3::{Xxh3, xxh3_128};
 
 pub use seen::{Answer, Read, seen};
 pub use stamp::Stamp;
+
+static READ_EARLY: LazyLock<SyncMap<String, String>> = LazyLock::new(SyncMap::default);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -47,7 +53,7 @@ pub fn look_at(path: &str) -> Answer {
 }
 
 fn kind_of(path: &str) -> Kind {
-	let answer = look_at(path);
+	let answer = folders::recall(path).unwrap_or_else(|| look_at(path));
 	seen().answer(path, answer);
 	answer.kind
 }
@@ -73,13 +79,23 @@ pub fn exists(path: &str) -> bool {
 	kind_of(path) != Kind::Missing
 }
 
+pub fn read_early(path: &str) -> Option<String> {
+	let text = read(path)?;
+	READ_EARLY.store(path.to_owned(), text.clone());
+	Some(text)
+}
+
 pub fn read(path: &str) -> Option<String> {
-	let stamp = Stamp::of(path);
+	if let Some(text) = READ_EARLY.load(path) {
+		READ_EARLY.delete(&path.to_owned());
+		return Some(text);
+	}
+	let stamp = if seen().is_watching() { Stamp::of(path) } else { None };
 	let text = osvfs::fs().read_file(path);
 	match &text {
-		Some(text) => seen().read(path, Read { stamp, print: print_of(text) }),
+		Some(text) if seen().is_watching() => seen().read(path, Read { stamp, print: print_of(text) }),
 		None if kind_of(path) == Kind::File => seen().give_up(),
-		None => {}
+		_ => {}
 	}
 	text
 }
@@ -97,6 +113,7 @@ pub fn print_of_entries(entries: &Entries) -> u128 {
 pub fn entries(path: &str) -> Entries {
 	let entries = osvfs::fs().get_accessible_entries(path);
 	seen().listed(path, &entries);
+	folders::remember(path, &entries);
 	entries
 }
 

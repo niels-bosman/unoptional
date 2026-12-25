@@ -24,12 +24,11 @@ pub struct World {
 }
 
 impl World {
-	pub fn new(workspace: Workspace, loaded: impl Iterator<Item = P<SourceFile>> + Clone) -> World {
-		let files: &'static Files = Box::leak(Box::new(Files::new(&workspace, loaded.clone())));
-		let own: Set<P<SourceFile>> = loaded.filter(|file| !is_outside(file.get().file_name())).collect();
+	pub fn new(workspace: Workspace, loaded: impl Iterator<Item = P<SourceFile>>) -> World {
+		let files: &'static Files = Box::leak(Box::new(Files::new(&workspace, loaded)));
+		let own = files.loaded().filter(|file| !is_outside(file.get().file_name()));
 		let modules_in = |file: P<SourceFile>| file.get().ambient_module_names().iter().map(move |name| (*name, file));
-		let declared_modules =
-			own.into_iter().flat_map(modules_in).map(|(name, file)| (name, files.id(file))).collect();
+		let declared_modules = own.flat_map(modules_in).map(|(name, file)| (name, files.id(file))).collect();
 		World { workspace, files, declared_modules }
 	}
 

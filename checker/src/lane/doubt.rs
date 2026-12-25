@@ -112,7 +112,7 @@ impl Lane {
 	}
 
 	fn body_behind(&mut self, call: N) -> Option<N> {
-		let declaration = self.signature_of(call).declaration();
+		let declaration = self.declaration_called(call);
 		declaration.filter(|declaration| declaration.body().is_some())
 	}
 

@@ -25,3 +25,9 @@ pub fn is_augmentation(node: N) -> bool {
 	is(node, Kind::ModuleDeclaration)
 		&& node.name().is_some_and(|name| is(name, Kind::StringLiteral) || name.text() == "global")
 }
+
+pub fn is_optional(declaration: N) -> bool {
+	let mark =
+		if is(declaration, Kind::Parameter) { declaration.question_token() } else { declaration.postfix_token() };
+	mark.is_some_and(|mark| is(mark, Kind::QuestionToken))
+}

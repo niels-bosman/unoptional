@@ -1,6 +1,8 @@
 mod apart;
+mod arguments;
 mod contents;
 mod copies;
+mod definitions;
 mod doubt;
 mod expected;
 mod exposure;
@@ -8,13 +10,15 @@ mod inferred;
 mod loopholes;
 mod looseness;
 mod members;
+mod offers;
 mod origins;
 mod presence;
+mod props;
 
 use std::mem::ManuallyDrop;
 
 use rustc_hash::FxHashMap;
-use tsrs_ast::{Kind, SourceFile, Symbol, SymbolFlags, get_source_file_of_node};
+use tsrs_ast::{Kind, SourceFile, Symbol};
 use tsrs_checker::{Checker, ContextFlags, Program, Signature, Type, TypeFlags, new_checker};
 use tsrs_core::P;
 use tsrs_core::arena::{Region, RegionScope, ScratchScope, enter_thread_arena};
@@ -23,29 +27,17 @@ use crate::facts::{Key, Set};
 use crate::recall::Place;
 use crate::syntax::*;
 use crate::workspace::{Files, is_outside};
+pub use definitions::Definition;
 pub use doubt::Proof;
 pub use looseness::arrives_unnamed;
+use offers::Offers;
+pub use offers::Search;
 
 const SEARCH_DEPTH: usize = 4;
 pub const MICROS_BEFORE_NAMES: u64 = 5_000;
 pub const MICROS_BEFORE_TYPES: u64 = 40_000;
 
 const FIRST_CHUNK: usize = 1 << 20;
-
-#[derive(Clone, Copy)]
-pub struct Definition {
-	pub key: Key,
-	pub node: N,
-}
-
-impl Definition {
-	pub fn component(&self) -> Option<Key> {
-		matches!(self.node.kind(), Kind::ExportAssignment | Kind::SourceFile).then(|| Key::component(self.key.file))
-	}
-	pub fn is_file(&self) -> bool {
-		is(self.node, Kind::SourceFile)
-	}
-}
 
 type T = P<Type>;
 
@@ -58,9 +50,13 @@ pub struct Lane {
 	doubted: FxHashMap<(N, Proof), bool>,
 	unchecked: Vec<FxHashMap<T, bool>>,
 	workspace_types: FxHashMap<T, &'static [Key]>,
+	apart: Vec<FxHashMap<(T, T), &'static [Key]>>,
+	changing: FxHashMap<(N, usize), bool>,
+	props: FxHashMap<(T, T), T>,
 	types_at: FxHashMap<N, T>,
 	visited: Option<P<SourceFile>>,
 	asked: Set<Place>,
+	offers: Offers,
 }
 
 unsafe impl Send for Lane {}
@@ -100,9 +96,13 @@ impl Lane {
 			doubted: FxHashMap::default(),
 			unchecked: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			workspace_types: FxHashMap::default(),
+			apart: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
+			changing: FxHashMap::default(),
+			props: FxHashMap::default(),
 			types_at: FxHashMap::default(),
 			visited: None,
 			asked: Set::default(),
+			offers: Offers::default(),
 		}
 	}
 
@@ -146,38 +146,6 @@ impl Lane {
 		self.checker.get_resolved_signature_exported(call)
 	}
 
-	fn definitions_of_symbol(&mut self, symbol: P<Symbol>) -> &'static [Definition] {
-		if let Some(known) = self.definitions.get(&symbol) {
-			return known;
-		}
-		let declared = symbol.declarations().iter().filter_map(|&node| {
-			let file = get_source_file_of_node(node)?;
-			(!is_outside(file.get().file_name())).then(|| Definition { key: key_in(self.files.id(file), node), node })
-		});
-		let found: &'static [Definition] = declared.collect::<Vec<_>>().leak();
-		self.definitions.insert(symbol, found);
-		found
-	}
-
-	pub fn is_known(&mut self, name: N) -> bool {
-		self.symbol_at(name).is_some()
-	}
-
-	pub fn definitions_at(&mut self, node: N) -> &'static [Definition] {
-		let shorthand = node.parent().filter(|&parent| is(parent, Kind::ShorthandPropertyAssignment));
-		let symbol = match shorthand {
-			Some(parent) => {
-				self.note(node);
-				self.checker.get_shorthand_assignment_value_symbol(Some(parent))
-			}
-			None => self.symbol_at(node),
-		};
-		let Some(symbol) = symbol else { return &[] };
-		let is_alias = symbol.flags().intersects(SymbolFlags::Alias);
-		let symbol = if is_alias { self.checker.get_aliased_symbol(symbol) } else { symbol };
-		self.definitions_of_symbol(symbol)
-	}
-
 	fn type_at(&mut self, node: N) -> T {
 		if let Some(&known) = self.types_at.get(&node) {
 			return known;
@@ -190,6 +158,12 @@ impl Lane {
 
 	fn expected_at(&mut self, node: N) -> Option<T> {
 		self.note(node);
-		self.checker.get_contextual_type_exported(node, ContextFlags::None)
+		let known = match node.parent()?.kind() {
+			Kind::CallExpression | Kind::NewExpression => self.parameter_type_for(node),
+			Kind::JsxOpeningElement | Kind::JsxSelfClosingElement => self.props_expected_by(node),
+			Kind::JsxExpression => self.prop_expected_at(node),
+			_ => None,
+		};
+		known.or_else(|| self.checker.get_contextual_type_exported(node, ContextFlags::None))
 	}
 }

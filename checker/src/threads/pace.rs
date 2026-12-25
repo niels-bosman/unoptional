@@ -39,13 +39,17 @@ impl Pace {
 		}
 	}
 
+	pub fn micros_to_warm_up_so_far(&self, team: usize) -> Option<u64> {
+		let slowest = self.teams[team].slowest_by_lane.lock().unwrap();
+		let mut overruns: Vec<u64> = slowest.values().map(|slowest| slowest.overrun).collect();
+		overruns.sort_unstable();
+		overruns.get(overruns.len() / 2).copied()
+	}
+
 	fn learned(&self, team: usize) -> &(u64, Vec<usize>) {
-		let team = &self.teams[team];
-		team.warm_up.get_or_init(|| {
-			let slowest = team.slowest_by_lane.lock().unwrap();
-			let mut overruns: Vec<u64> = slowest.values().map(|slowest| slowest.overrun).collect();
-			overruns.sort_unstable();
-			let typical = overruns.get(overruns.len() / 2).copied().unwrap_or(LEAST_MICROS_TO_WARM_UP);
+		self.teams[team].warm_up.get_or_init(|| {
+			let typical = self.micros_to_warm_up_so_far(team).unwrap_or(LEAST_MICROS_TO_WARM_UP);
+			let slowest = self.teams[team].slowest_by_lane.lock().unwrap();
 			(typical, slowest.values().map(|slowest| slowest.file).collect())
 		})
 	}

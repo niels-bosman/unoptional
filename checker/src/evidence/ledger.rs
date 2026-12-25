@@ -15,6 +15,7 @@ pub struct Ledger {
 	pub reexports_by_file: Relation<Key, Key>,
 	pub fed_by_source: Relation<Key, Key>,
 	pub sources: FxHashMap<Key, Definition>,
+	pub offers: Relation<Key, Key>,
 	pub omitted_candidates: Set<Key>,
 	pub omitted_by_tests: Relation<Key, Key>,
 	pub exported_receivers: Set<Key>,
@@ -55,6 +56,7 @@ impl Ledger {
 		merge(&mut self.reexports_by_file, other.reexports_by_file);
 		merge(&mut self.fed_by_source, other.fed_by_source);
 		self.sources.extend(other.sources);
+		merge(&mut self.offers, other.offers);
 		self.omitted_candidates.extend(other.omitted_candidates);
 		merge(&mut self.omitted_by_tests, other.omitted_by_tests);
 		self.exported_receivers.extend(other.exported_receivers);

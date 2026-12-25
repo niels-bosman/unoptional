@@ -2,7 +2,7 @@ use std::thread::JoinHandle;
 
 use crate::cache::{Cache, Notes};
 use crate::confirm::{Checked, Confirm};
-use crate::crew::Crew;
+use crate::crew::{Crew, claim};
 use crate::disk::seen;
 use crate::evidence::{Judgement, Verdict, investigate};
 use crate::facts::{Key, Set};
@@ -76,7 +76,8 @@ fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Resu
 	}
 	let projects = projects?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());
-	Ok(Crew::new(World::new(workspace, loaded), projects, settings.memory, store()))
+	let (world, claimed) = both(|| World::new(workspace, loaded), || claim(&projects));
+	Ok(Crew::new(world, projects.into_iter().zip(claimed).collect(), settings.memory, store()))
 }
 
 fn confirm_all(confirm: &Confirm, crew: &'static Crew, verdict: &'static Verdict) -> Vec<&'static Judgement> {

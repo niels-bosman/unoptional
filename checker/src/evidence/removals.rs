@@ -6,7 +6,7 @@ use super::reach::Parts;
 use super::supply::spread_in;
 use super::survey::Survey;
 use crate::facts::{Key, Set};
-use crate::lane::{Definition, Lane, Proof, arrives_unnamed};
+use crate::lane::{Definition, Lane, Proof, Search, arrives_unnamed};
 use crate::syntax::*;
 
 fn is_assignment(node: N) -> bool {
@@ -169,9 +169,17 @@ pub fn record_removals(
 	let all = Change { survey, index, names };
 	let is_read = |literal: &&N| is(**literal, Kind::ObjectLiteralExpression) && parts.has(**literal, survey);
 	for &literal in survey.literals.iter().filter(is_read) {
+		if !index.may_be_offered_at(lane, literal, Search::Removals) {
+			continue;
+		}
+		lane.note_offers_at(survey.place_of(literal), literal, Search::Removals);
 		all.unnamed(lane, literal, ledger);
 	}
 	for &change in survey.changes.iter().filter(|&&change| parts.has(change, survey)) {
+		if !index.may_be_offered_at(lane, change, Search::Removals) {
+			continue;
+		}
+		lane.note_offers_at(survey.place_of(change), change, Search::Removals);
 		if is_call(change) && callee_name(callee_of(change)) == "assign" {
 			let merged = change.arguments();
 			all.merged(lane, change, ledger);

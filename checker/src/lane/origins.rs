@@ -85,7 +85,7 @@ impl Lane {
 			},
 			Kind::AwaitExpression => bare.expression().into_iter().collect(),
 			Kind::CallExpression => {
-				let declaration = self.signature_of(bare).declaration();
+				let declaration = self.declaration_called(bare);
 				declaration.filter(|declaration| declaration.body().is_some()).map_or(Vec::new(), returned_by)
 			}
 			_ => branches_of(bare),

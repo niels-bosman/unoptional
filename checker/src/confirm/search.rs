@@ -6,16 +6,22 @@ use super::errors::Errors;
 use super::hunt::Hunt;
 use super::jobs::{FileCheck, Job, Purpose, Rounds};
 use super::problems::Problem;
-use super::{Candidates, Confirm, keys_of, without};
+use super::{Candidates, Confirm, after_an_optional, keys_of, without};
 use crate::evidence::Candidate;
 use crate::facts::{FileId, Set, words_in};
 use crate::threads::{parallel, threads};
+
+struct Broken {
+	file: FileId,
+	blamed: Candidates,
+	is_explained: bool,
+}
 
 struct Progress {
 	left: Candidates,
 	edited: &'static Edited,
 	asked: Set<FileId>,
-	broken: Vec<(FileId, Candidates)>,
+	broken: Vec<Broken>,
 	open: usize,
 	is_first: bool,
 }
@@ -116,10 +122,12 @@ impl Confirm {
 				(self.hunt(file, &tried[0], &left), self.blamed_for(&tried[0], &left))
 			}
 		};
+		let is_explained = question.tries.is_none() && self.explains(&blamed, &tried[0]);
 		if !blamed.is_empty() {
-			self.settle(search, Some((file, blamed)), rounds);
+			self.settle(search, Some(Broken { file, blamed, is_explained }), rounds);
 		} else if hunt.has_caught() {
-			self.settle(search, Some((file, hunt.suspects().to_vec())), rounds);
+			let blamed = hunt.suspects().to_vec();
+			self.settle(search, Some(Broken { file, blamed, is_explained }), rounds);
 		} else {
 			let ends = hunt.ends();
 			let programs = parallel(&ends, threads(), |&end| self.edited(search.member, hunt.up_to(end)));
@@ -127,7 +135,7 @@ impl Confirm {
 		}
 	}
 
-	fn settle(&self, search: &Arc<Search>, broken: Option<(FileId, Candidates)>, rounds: &Rounds) {
+	fn settle(&self, search: &Arc<Search>, broken: Option<Broken>, rounds: &Rounds) {
 		let mut progress = search.progress.lock().unwrap();
 		progress.broken.extend(broken);
 		progress.open -= 1;
@@ -135,11 +143,13 @@ impl Confirm {
 			return;
 		}
 		let broken = std::mem::take(&mut progress.broken);
-		let found = keys_of(&broken.iter().flat_map(|(_, found)| found).copied().collect());
+		let mut found = keys_of(&broken.iter().flat_map(|broken| &broken.blamed).copied().collect());
+		found.extend(after_an_optional(&without(&progress.left, &found)));
 		progress.left = without(&progress.left, &found);
 		progress.asked.clear();
 		let is_first = std::mem::replace(&mut progress.is_first, false);
-		let mut files: Vec<FileId> = broken.into_iter().map(|(file, _)| file).collect();
+		let (explained, unexplained): (Vec<_>, Vec<_>) = broken.iter().partition(|broken| broken.is_explained);
+		let mut files: Vec<FileId> = unexplained.into_iter().map(|broken| broken.file).collect();
 		files.retain(|&file| !self.reaching(file, &progress.left).is_empty());
 		if !files.is_empty() {
 			progress.edited = self.edited(search.member, &progress.left);
@@ -149,7 +159,7 @@ impl Confirm {
 		if !files.is_empty() {
 			self.search_rest(search, &files, rounds);
 		}
-		rounds.leave_out(found, is_first.then_some(search.member));
+		rounds.leave_out(found, search.member, explained.into_iter().map(|broken| broken.file), is_first);
 		self.check_again(rounds);
 	}
 

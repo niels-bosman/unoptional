@@ -1,7 +1,8 @@
+use std::hash::Hash;
 use std::sync::{Arc, OnceLock};
 
 use rustc_hash::FxHashMap;
-use tsrs_ast::{SourceFile, SourceFileParseOptions};
+use tsrs_ast::{Kind, SourceFile, SourceFileParseOptions};
 use tsrs_compiler::{CompilerHost, Context, Program, ProgramOptions};
 use tsrs_contentmapper as contentmapper;
 use tsrs_core::collections::SyncMap;
@@ -15,10 +16,13 @@ use crate::disk;
 
 pub type Texts = Arc<OnceLock<FxHashMap<String, String>>>;
 
+type Parsed = Arc<OnceLock<Option<P<SourceFile>>>>;
+
 #[derive(Default)]
 pub struct Shared {
 	references: SyncMap<String, Option<P<ParsedCommandLine>>>,
-	files: SyncMap<SourceFileParseOptions, Arc<OnceLock<Option<P<SourceFile>>>>>,
+	files: SyncMap<tspath::Path, Parsed>,
+	others: SyncMap<SourceFileParseOptions, Parsed>,
 	extended: SyncMap<tspath::Path, P<ExtendedConfigCacheEntry>>,
 	package_json: OnceLock<P<InfoCache>>,
 }
@@ -29,6 +33,16 @@ impl Shared {
 			.package_json
 			.get_or_init(|| P::new(tsrs_module::packagejson::new_info_cache(cwd, fs.use_case_sensitive_file_names())))
 	}
+}
+
+fn is_module_everywhere(file: P<SourceFile>) -> bool {
+	let depends_on_settings =
+		[Kind::SourceFile, Kind::JsxOpeningElement, Kind::JsxSelfClosingElement, Kind::JsxFragment];
+	file.get().external_module_indicator().is_some_and(|proof| !depends_on_settings.contains(&proof.kind()))
+}
+
+fn known_or_new<K: Clone + Eq + Hash>(known: &SyncMap<K, Parsed>, key: &K) -> Parsed {
+	known.load(key).unwrap_or_else(|| known.load_or_store(key.clone(), Parsed::default()).0)
 }
 
 impl ExtendedConfigCache for Shared {
@@ -66,9 +80,13 @@ impl CompilerHost for Host {
 		self.host.trace(msg, args);
 	}
 	fn get_source_file(&self, opts: SourceFileParseOptions) -> Option<P<SourceFile>> {
-		let files = &self.shared.files;
-		let file = files.load(&opts).unwrap_or_else(|| files.load_or_store(opts.clone(), Arc::default()).0);
-		*file.get_or_init(|| self.host.get_source_file(opts).inspect(|&file| tsrs_binder::bind_source_file(file)))
+		let parse = || self.host.get_source_file(opts.clone()).inspect(|&file| tsrs_binder::bind_source_file(file));
+		let file = (*known_or_new(&self.shared.files, &opts.path).get_or_init(parse))?;
+		let parsed = file.get().parse_options();
+		if *parsed == opts || (parsed.file_name == opts.file_name && is_module_everywhere(file)) {
+			return Some(file);
+		}
+		*known_or_new(&self.shared.others, &opts).get_or_init(parse)
 	}
 	fn get_content_mapped_source_files(
 		&self,

@@ -26,11 +26,6 @@ pub fn record_sources(sources: &[Definition], fed: Key, ledger: &mut Ledger) {
 	}
 }
 
-fn is_optional(source: N) -> bool {
-	let mark = if is(source, Kind::Parameter) { source.question_token() } else { source.postfix_token() };
-	mark.is_some_and(|mark| is(mark, Kind::QuestionToken))
-}
-
 fn scene_of(files: &Files, node: N) -> Scene<'_> {
 	let file = file_of(node);
 	Scene { files, file, id: files.id(file) }
@@ -95,7 +90,7 @@ impl Case<'_> {
 			Inputs {
 				stage: Stage::Faked,
 				facts: &|marks| facts_about(&types, marks),
-				write: &|to, _, survey| write_parts(to, survey, reached),
+				write: &|to, _, survey| write_parts(to, reached.parts_of(survey)),
 				still_holds: &|_| true,
 			},
 			|lane, _, survey, ledger| {
@@ -117,18 +112,31 @@ impl Case<'_> {
 		self.reach.files_naming(spots)
 	}
 
-	fn doubted_by_tests(&self, defaults: &Set<Key>) -> Vec<Key> {
+	fn sources_feeding(&self, defaults: &Set<Key>) -> (Vec<Definition>, Set<Key>) {
 		let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
 		let sources = self.ledger.sources.values().copied();
-		let sources: Vec<Definition> =
-			sources.filter(|source| !is_optional(source.node) && strict.contains(&source.key)).collect();
-		if sources.is_empty() {
-			return Vec::new();
+		(sources.filter(|source| !is_optional(source.node) && strict.contains(&source.key)).collect(), strict)
+	}
+
+	fn settle(&self, defaults: &mut Set<Key>, doubted: impl IntoIterator<Item = Key>) -> Set<Key> {
+		let settled = follow_all(doubted, &self.ledger.fed_by_source);
+		defaults.retain(|key| !settled.contains(key));
+		settled
+	}
+
+	fn doubted_by_tests(&self, mut defaults: Set<Key>) -> Set<Key> {
+		let asked = defaults.clone();
+		let (sources, strict) = self.sources_feeding(&defaults);
+		if !sources.is_empty() {
+			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict, Proof::OfValues) };
+			let found = self.supplies_for(&index, &self.files_around(&sources));
+			self.settle(&mut defaults, found.into_iter().flat_map(|part| part.omitted_by_tests.into_keys()));
 		}
-		let index = Index { asks_tests: true, ..self.index_of(&sources, &strict, Proof::OfValues) };
-		let reached = self.files_around(&sources);
-		let found = self.supplies_for(&index, &reached).into_iter().flat_map(|part| part.omitted_by_tests.into_keys());
-		found.chain(self.faked_by_tests(&sources, &reached)).collect()
+		let (sources, _) = self.sources_feeding(&defaults);
+		if !sources.is_empty() {
+			self.settle(&mut defaults, self.faked_by_tests(&sources, &self.files_around(&sources)));
+		}
+		asked.into_iter().filter(|key| !defaults.contains(key)).collect()
 	}
 
 	fn doubt_about(&mut self, judged: &[&Candidate], proof: Proof) {
@@ -159,13 +167,15 @@ impl Case<'_> {
 			self.ledger.absorb(Ledger {
 				fed_by_source: found.fed_by_source,
 				sources: found.sources,
+				offers: found.offers,
 				..Ledger::default()
 			});
 		}
-		let by_tests = follow_all(self.doubted_by_tests(&defaults), &self.ledger.fed_by_source);
-		self.ledger.omitted_candidates.extend(by_tests.intersection(&defaults));
-		let doubted = follow_all(doubted, &self.ledger.fed_by_source);
-		self.ledger.omitted_candidates.extend(doubted.intersection(&own));
+		let mut left = defaults;
+		let settled = self.settle(&mut left, doubted);
+		self.ledger.omitted_candidates.extend(settled.intersection(&own));
+		let by_tests = self.doubted_by_tests(left);
+		self.ledger.omitted_candidates.extend(by_tests);
 	}
 
 	pub fn doubt(&mut self) {

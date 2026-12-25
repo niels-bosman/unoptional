@@ -41,11 +41,12 @@ fn settings_of(parsed: &Parsed) -> String {
 	format!("{options:?}{origins:?}{}", if stands_alone { &parsed.config } else { "" })
 }
 
-fn group_by<T>(items: Vec<T>, key_of: impl Fn(&T) -> String) -> Vec<Vec<T>> {
+fn group_by<T: Sync>(items: Vec<T>, key_of: impl Fn(&T) -> String + Sync) -> Vec<Vec<T>> {
 	let mut places: FxHashMap<String, usize> = FxHashMap::default();
 	let mut groups: Vec<Vec<T>> = Vec::new();
-	for item in items {
-		let place = *places.entry(key_of(&item)).or_insert(groups.len());
+	let keys = parallel(&items, threads(), key_of);
+	for (item, key) in items.into_iter().zip(keys) {
+		let place = *places.entry(key).or_insert(groups.len());
 		if place == groups.len() {
 			groups.push(Vec::new());
 		}
@@ -70,16 +71,18 @@ pub(super) fn merge_programs(configs: Vec<Parsed>) -> Vec<Planned> {
 	files.dedup();
 	let chunks: Vec<&[&String]> = files.chunks(64).collect();
 	let globals = parallel(&chunks, threads(), |files| {
-		files.iter().filter(|file| is_global(file)).map(|file| (*file).clone()).collect::<Vec<_>>()
+		let globals = files.iter().filter(|file| is_global(file));
+		globals.map(|file| ((*file).clone(), origins_of_globals(file))).collect::<Vec<_>>()
 	});
-	let globals: Set<String> = globals.into_iter().flatten().collect();
+	let globals: FxHashMap<String, Vec<String>> = globals.into_iter().flatten().collect();
 	let globals_of = |parsed: &Parsed| {
-		let mut found: Vec<String> = parsed.files.iter().filter(|file| globals.contains(*file)).cloned().collect();
+		let mut found: Vec<String> = parsed.files.iter().filter(|file| globals.contains_key(*file)).cloned().collect();
 		found.sort_unstable();
 		found
 	};
 	let origins_of = |(parsed, _): &(Parsed, Vec<String>)| {
-		let mut origins: Vec<String> = globals_of(parsed).iter().flat_map(|file| origins_of_globals(file)).collect();
+		let mut origins: Vec<&str> =
+			parsed.files.iter().filter_map(|file| globals.get(file)).flatten().map(String::as_str).collect();
 		origins.sort_unstable();
 		origins.dedup();
 		origins.join("\n")

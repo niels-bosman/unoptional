@@ -58,6 +58,10 @@ impl Candidate {
 pub struct ByDeclaration(FxHashMap<Key, Vec<&'static Candidate>>);
 
 impl ByDeclaration {
+	pub fn has(&self, declaration: Key) -> bool {
+		self.0.contains_key(&declaration)
+	}
+
 	pub fn iter(&self) -> impl Iterator<Item = &'static Candidate> {
 		self.0.values().flatten().copied()
 	}

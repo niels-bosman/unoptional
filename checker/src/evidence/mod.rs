@@ -16,6 +16,7 @@ mod links;
 mod modules;
 mod names;
 mod namespaces;
+mod offers;
 mod outline;
 mod overview;
 mod places;
@@ -42,7 +43,7 @@ use crate::crew::Crew;
 use crate::facts::{FileId, Key, Set};
 use crate::protocol::Settings;
 
-pub use candidates::{Candidate, Edit, Rewrite, Role, STAND_INS};
+pub use candidates::{ByDeclaration, Candidate, Edit, Rewrite, Role, STAND_INS};
 pub use judge::Judgement;
 use judge::Known;
 use overview::{Overview, overview};
@@ -68,9 +69,9 @@ impl Verdict {
 		positions.map(|position| survey.statement_at(position)).filter(|&at| at < count).collect()
 	}
 
-	pub fn affected_by_both(&self, changed: &Reached, rest: &Reached, file: FileId) -> Parts {
+	pub fn affected_by_all(&self, reached: &[Reached], file: FileId) -> Parts {
 		let survey = &self.surveys[&file];
-		changed.parts_of(survey).shared_with(rest.parts_of(survey))
+		reached.iter().fold(Parts::Whole, |parts, reached| parts.shared_with(reached.parts_of(survey)))
 	}
 }
 
@@ -79,7 +80,11 @@ pub fn investigate(crew: &Crew, settings: &Settings) -> Verdict {
 	index.follow_links();
 	let files = crew.world.files;
 	let mut asked: Vec<&'static Candidate> = index.candidates.iter().collect();
-	asked.sort_by_key(|candidate| (files.name(candidate.key.file), candidate.start, candidate.key.pos));
+	let owners: Set<FileId> = asked.iter().map(|candidate| candidate.key.file).collect();
+	let mut owners: Vec<FileId> = owners.into_iter().collect();
+	owners.sort_by_key(|&file| files.name(file));
+	let place: FxHashMap<FileId, usize> = owners.into_iter().zip(0..).collect();
+	asked.sort_by_key(|candidate| (place[&candidate.key.file], candidate.start, candidate.key.pos));
 	let reach = Reach::new(outlines, files);
 	let mut case = Case { crew, surveys, index, ledger, reach, asked, settings };
 	case.link();
