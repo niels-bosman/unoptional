@@ -43,7 +43,9 @@ fn claim(projects: &[Project]) -> Vec<Vec<P<SourceFile>>> {
 				let name = file.get().file_name();
 				listed.contains(name) || taken.insert(name)
 			};
-			project.own.iter().filter(is_claimed).copied().collect()
+			let mut own: Vec<_> = project.own.iter().filter(is_claimed).copied().collect();
+			own.sort_by_key(|file| file.get().file_name());
+			own
 		})
 		.collect()
 }
