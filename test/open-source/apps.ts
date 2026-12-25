@@ -57,7 +57,7 @@ export const Twist = () => {
 				references: [{ path: './tsconfig.node.json' }, { path: './playwright/tsconfig.json' }],
 			}),
 		},
-		args: ['tsconfig.unoptional.json', '--runExternalCode'],
+		args: ['tsconfig.unoptional.json'],
 		reviewedFindings: [
 			'playwright/page-objects/article-detail.page-object.ts:14 position',
 			'src/plugins/marked.ts:5 markdown',

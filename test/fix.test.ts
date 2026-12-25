@@ -179,7 +179,7 @@ test('fixes a prop in a .vue file', async () => {
 		'src/App.vue': `<script setup lang="ts">\nimport Chip from './Chip.vue'\n</script>\n\n<template><Chip label="a" /></template>\n`,
 	}
 
-	expect((await fixAndExpectNothingLeft(files, ['--runExternalCode'])).fixed).toEqual({
+	expect((await fixAndExpectNothingLeft(files)).fixed).toEqual({
 		...files,
 		'src/Chip.vue': chip(''),
 	})
@@ -191,13 +191,13 @@ test.each(['books-api', 'monorepo', 'react-notes', 'vue-recipes'])('fixes all of
 	try {
 		cpSync(resolve(import.meta.dirname, 'codebases', name), root, { recursive: true })
 		linkDependencies(root)
-		const found = await findingsIn(root, ['--runExternalCode'])
-		const after = await findingsIn(root, ['--runExternalCode', '--fix'])
+		const found = await findingsIn(root)
+		const after = await findingsIn(root, ['--fix'])
 		const fixable = found.filter(({ status }) => status === 'fixable')
 
 		expect(fixable).not.toEqual([])
 		expect(after.filter(({ status }) => status === 'fixed').length).toBeGreaterThanOrEqual(fixable.length)
-		expect((await findingsIn(root, ['--runExternalCode'])).filter(({ status }) => status === 'fixable')).toEqual([])
+		expect((await findingsIn(root)).filter(({ status }) => status === 'fixable')).toEqual([])
 
 		const tsc = Bun.spawn(['node', 'node_modules/typescript/bin/tsc', '-b', '--runExternalCode'], {
 			cwd: root,

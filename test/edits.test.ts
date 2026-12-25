@@ -6,7 +6,7 @@ import { runCli } from './support/cli.ts'
 import { linkDependencies } from './support/workspace.ts'
 
 const CODEBASES = resolve(import.meta.dirname, 'codebases')
-const ARGS = ['--json', '--runExternalCode']
+const ARGS = ['--json']
 
 const edits: Record<string, (code: string) => string> = {
 	'moving every line': code => `\n${code}`,
