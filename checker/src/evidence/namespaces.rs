@@ -1,10 +1,11 @@
+use rustc_hash::FxHashMap;
 use tsrs_ast::Kind;
 
 use super::index::Index;
 use super::ledger::Ledger;
 use super::survey::Survey;
 use super::targets::files_among;
-use crate::facts::{FileId, Key, Set, related};
+use crate::facts::{FileId, Key, Relation, Set, relate, related};
 use crate::lane::Lane;
 use crate::syntax::*;
 
@@ -72,20 +73,26 @@ fn kebab_case(name: &str) -> String {
 
 pub struct Globals {
 	pub names: Set<&'static str>,
-	spellings: Vec<(&'static str, String)>,
+	by_spelling: Relation<String, &'static str>,
 }
 
 impl Globals {
 	pub fn new(names: Set<&'static str>) -> Globals {
-		let spellings = names.iter().map(|&name| (name, kebab_case(name))).collect();
-		Globals { names, spellings }
+		let mut by_spelling = Relation::default();
+		for &name in &names {
+			relate(&mut by_spelling, name.to_owned(), name);
+			relate(&mut by_spelling, kebab_case(name), name);
+		}
+		Globals { names, by_spelling }
 	}
 
 	pub fn used_in(&self, survey: &Survey) -> Vec<(&'static str, bool)> {
-		let used = self.spellings.iter().filter_map(|(name, spelling)| match survey.names.get(name) {
-			Some(uses) => Some((*name, uses.iter().any(|&node| is_only_a_name(node)))),
-			None => (survey.texts.contains(name) || survey.texts.contains(spelling.as_str())).then_some((*name, true)),
-		});
-		used.collect()
+		let named = survey.names.iter().filter(|(name, _)| self.names.contains(*name));
+		let mut used: FxHashMap<&'static str, bool> =
+			named.map(|(&name, uses)| (name, uses.iter().any(|&node| is_only_a_name(node)))).collect();
+		for name in survey.texts.iter().filter_map(|&text| self.by_spelling.get(text)).flatten() {
+			used.entry(name).or_insert(true);
+		}
+		used.into_iter().collect()
 	}
 }

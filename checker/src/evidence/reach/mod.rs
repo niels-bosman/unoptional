@@ -148,7 +148,7 @@ impl Reached {
 			}
 		}
 		let nodes = graph.first.windows(2).enumerate();
-		let reached = nodes.filter(|(_, nodes)| (nodes[0]..nodes[1]).any(|node| self.seen.has(node)));
+		let reached = nodes.filter(|(_, nodes)| self.seen.has_any(nodes[0]..nodes[1]));
 		self.files.extend(reached.map(|(file, _)| FileId(file as u32)));
 	}
 }
