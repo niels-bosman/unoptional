@@ -8,6 +8,7 @@ use crate::syntax::offset;
 const TYPE_IS_TOO_DEEP: i32 = 2589;
 const PROPERTIES_ARE_MISSING: i32 = 2739;
 const FUNCTION_IS_ALWAYS_DEFINED: i32 = 2774;
+const FIRST_OF_THE_PROPERTIES: &str = "Types of property '";
 const IS_NEVER_USED: [i32; 2] = [6133, 6196];
 
 pub type Identity = (u32, i32, String);
@@ -64,8 +65,7 @@ fn names_in(message: &str) -> Vec<String> {
 
 fn missing_in(error: P<Diagnostic>) -> Vec<String> {
 	let is_list = error.code() == PROPERTIES_ARE_MISSING;
-	let mut missing =
-		if is_list { listed(&error.localize()).map(str::to_owned).collect() } else { Vec::new() };
+	let mut missing = if is_list { listed(&error.localize()).map(str::to_owned).collect() } else { Vec::new() };
 	for part in diagnostic_message_chain(error) {
 		missing.extend(missing_in(part));
 	}
@@ -94,6 +94,10 @@ pub fn is_too_deep(problem: &Problem) -> bool {
 
 pub fn is_unused(problem: &Problem) -> bool {
 	IS_NEVER_USED.contains(&problem.identity.1)
+}
+
+pub fn may_hide_others(problem: &Problem) -> bool {
+	problem.identity.2.contains(FIRST_OF_THE_PROPERTIES)
 }
 
 fn name_at(error: P<Diagnostic>) -> Option<String> {

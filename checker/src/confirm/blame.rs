@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::problems::{Problem, is_unused};
+use super::problems::{Problem, is_unused, may_hide_others};
 use super::{Candidates, Confirm};
 use crate::evidence::Candidate;
 use crate::facts::{FileId, Key, Set, words_in};
@@ -34,7 +34,8 @@ impl Confirm {
 		if is_unused(problem) {
 			return self.users_in(problem, candidates).pop().into_iter().collect();
 		}
-		let missing = problem.missing.iter().map(|name| self.only_named(std::slice::from_ref(name), problem, candidates));
+		let missing =
+			problem.missing.iter().map(|name| self.only_named(std::slice::from_ref(name), problem, candidates));
 		let missing: Option<Candidates> = missing.collect();
 		missing
 			.filter(|missing| !missing.is_empty())
@@ -64,6 +65,10 @@ impl Confirm {
 		};
 		let mut named = candidates.iter().filter(is_named).copied();
 		named.next().filter(|_| named.next().is_none())
+	}
+
+	pub(super) fn explains(&self, blamed: &[&'static Candidate], problems: &[Problem]) -> bool {
+		problems.iter().all(|problem| !may_hide_others(problem) && !self.blame(problem, blamed).is_empty())
 	}
 
 	pub(super) fn blamed_for(&self, problems: &[Problem], suspects: &[&'static Candidate]) -> Candidates {
