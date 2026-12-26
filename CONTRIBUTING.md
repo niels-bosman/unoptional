@@ -27,7 +27,7 @@ npm run benchmark -- --against ../before            # all of them
 npm run benchmark -- excalidraw --against ../before # only one
 ```
 
-It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. For your version, it also shows the time after a small edit and the time when nothing changed. Each edit runs with and without the cache, because both must find the same. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
+It runs both versions three times on eight open-source codebases, from Excalidraw to VS Code, and shows the median time and whether the findings are equal. If they are not, it lists the ones that only one version has. For your version, it also shows the time after a small edit and the time when nothing changed. Each edit runs with and without the cache, because both must find the same. `scripts/codebases.ts` pins their commits. The first run clones them into `test/open-source/.cache`, which Git ignores. Together they take about 25 GB. Their install scripts do not run. Only n8n runs code of its dependencies: its check needs the Vue content mapper.
 
 ## Commit messages
 
@@ -40,7 +40,7 @@ A missed optional costs nothing. A wrong one costs trust. When in doubt, the cod
 Tests go through the command only, so the inside can change freely. There are four kinds:
 
 - **Small cases** (`test/*.test.ts`). `expectMarked` takes files in which a line that must be reported ends in `// ← name`. Nothing else may be reported. `expectSilencedBy` proves that a twist hides a finding: the example must be reported without the twist, and must be silent with it. A test can then never pass because the example did not work at all. It makes the twist, takes it away and makes it again in one folder, so each of these cases also proves that the cache sees that change.
-- **Known gaps** (`test/gaps.test.ts`). What the checker still misses or gets wrong. Bun tells you when one of them starts to work, and then it moves to a normal test.
+- **Known gaps** (`test/gaps.test.ts`). What the checker still misses or gets wrong, in a test that is marked as failing. The same code without the cause is next to it and must be reported, so the test shows exactly what the gap is. Bun tells you when one of them starts to work, and then it moves to a normal test. [docs/gaps](docs/gaps/README.md) has a file for each one: why it is silent, what must stay silent, and a way to fix it.
 - **Example codebases** (`test/codebases`). Complete small apps. Every optional in them is either marked as a finding or says why it stays, as `// kept: reason`. A line with neither fails. Add a folder to add an app.
 - **Real apps** (`test/open-source/apps.ts`). Pinned commits, with every finding checked by hand.
 

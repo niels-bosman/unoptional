@@ -209,6 +209,31 @@ test('a value that a function in another file gives, to more than one file', () 
 		{ 'src/sizes.ts': `export const sizes: number[] = []\n` },
 	))
 
+test.each([
+	['what gives the value', { 'src/first.ts': `const sizes: number[] = []\nexport const first = () => sizes[0]\n` }],
+	['the type of the callback', { 'src/show.ts': `\nexport type Show = (one: any) => void\n` }],
+	[
+		'what calls the callback',
+		{ 'src/each.ts': `export const each = (show: (one: number) => void) => { show(NaN as any) }\n` },
+	],
+	[
+		'what hands on the callback',
+		{ 'src/twice.ts': `export const twice = (show: (one: any) => void) => { show(1) }\n` },
+	],
+])('a value that goes through a callback, after a change of %s', (_, edit) =>
+	expectSilencedBy(
+		{
+			'src/pad.ts': `export const pad = (size = 1) => size // ← size\n`,
+			'src/show.ts': `export type Show = (one: number) => void\n`,
+			'src/first.ts': `export const first = () => 1\n`,
+			'src/each.ts': `import { first } from './first'\nimport type { Show } from './show'\nexport const each = (show: Show) => { show(first()) }\n`,
+			'src/twice.ts': `import { each } from './each'\nimport type { Show } from './show'\nexport const twice = (show: Show) => { each(show) }\n`,
+			'src/main.ts': `import { pad } from './pad'\nimport { twice } from './twice'\ntwice(one => { pad(one) })\n`,
+		},
+		edit,
+	),
+)
+
 test('a file without a tsconfig that starts to use a function', () =>
 	expectSilencedBy(
 		{

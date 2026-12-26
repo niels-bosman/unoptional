@@ -78,7 +78,7 @@ describe('with --tests, stays silent about what', () => {
 test('--tests never changes the errors, even when a warning asks more of the same source', async () => {
 	const project = {
 		'src/pick.ts': `export const pick = (id?: string) => id // ← id\nexport const name = (id = 'b') => id`,
-		'src/main.ts': `import { name, pick } from './pick'\nclass Tab { id!: string }\ntype Shop = { id: string }\nconst run = (shop: Shop) => [pick(shop.id), name(shop.id)]\nrun({ id: new Tab().id })`,
+		'src/main.ts': `import { name, pick } from './pick'\ntype Shop = { id: string }\nconst run = (shop: Shop) => [pick(shop.id), name(shop.id)]\nrun({ id: 'a' })\nexport const empty = { id: undefined }`,
 		'src/pick.test.ts': `import { name } from './pick'\nname()`,
 	}
 

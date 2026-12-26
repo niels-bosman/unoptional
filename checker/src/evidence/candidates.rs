@@ -46,6 +46,12 @@ impl Candidate {
 	pub fn is_parameter(&self) -> bool {
 		matches!(self.role, Role::Parameter { .. })
 	}
+	pub fn place(&self) -> Option<usize> {
+		match self.role {
+			Role::Parameter { index, .. } => Some(index),
+			_ => None,
+		}
+	}
 	pub fn is_property(&self) -> bool {
 		matches!(self.role, Role::Property { .. })
 	}

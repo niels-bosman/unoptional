@@ -104,7 +104,7 @@ describe('follows a value back through the code that passes it on', () => {
 		}))
 })
 
-describe('asks for more proof before it takes a default away, because that changes what the code does', () => {
+describe('stays silent about a value that is only said to be there', () => {
 	const read = `type Shop = { id: string }\nconst read = () => JSON.parse('{}') as Shop`
 	const claimed: Array<[string, string]> = [
 		['data that our own function parses', `${read}\nconst { id } = read()\npick(id)`],
@@ -113,10 +113,12 @@ describe('asks for more proof before it takes a default away, because that chang
 		['a field that is only declared', `class Shop { declare id: string }\npick(new Shop().id)`],
 	]
 
-	test.each(claimed)('and keeps it for %s', (_, code) => expectSilencedBy(DEFAULT, app(code)))
+	test.each(claimed)('and keeps the ? for %s', (_, code) => expectSilencedBy(OPTIONAL, app(code)))
 
-	test.each(claimed)('and still reports the ? for %s', (_, code) => expectMarked({ ...OPTIONAL, ...app(code) }))
+	test.each(claimed)('and keeps the default for %s', (_, code) => expectSilencedBy(DEFAULT, app(code)))
+})
 
+describe('asks for more proof before it takes a default away, because that changes what the code does', () => {
 	const log = (parameter: string, type = `export type Log = { id: string }`) => ({
 		...pick(parameter),
 		...app(`${type}\nexport const show = (log: Log) => pick(log.id)\nshow({ id: 'a' })`),

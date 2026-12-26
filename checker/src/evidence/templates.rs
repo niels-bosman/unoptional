@@ -3,7 +3,9 @@ use tsrs_ast::SourceFile;
 use tsrs_core::P;
 
 use super::ledger::Ledger;
+use super::receivers::Receiver;
 use crate::facts::{Key, Set};
+use crate::syntax::N;
 
 pub struct Template {
 	start: usize,
@@ -65,6 +67,14 @@ impl Template {
 }
 
 pub type Mentions = FxHashMap<Key, (Set<u32>, Set<&'static str>)>;
+
+pub fn note_mentions(mentions: &mut Mentions, receivers: &[Receiver], name: N, start: u32) {
+	for receiver in receivers.iter().filter(|receiver| !receiver.is_component) {
+		let (starts, spelled) = mentions.entry(receiver.key).or_default();
+		starts.insert(start);
+		spelled.insert(name.text());
+	}
+}
 
 pub fn record_hidden_uses(mentions: Mentions, template: &Template, ledger: &mut Ledger) {
 	for (receiver, (starts, names)) in mentions {

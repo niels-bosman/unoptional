@@ -61,7 +61,7 @@ impl Scene<'_> {
 		let role = role_of(declaration, empty, self).filter(|_| !name.is_empty())?;
 		let candidate = Candidate {
 			key: self.key(part),
-			proof: if empty == "null" { Proof::AgainstNull } else { Proof::OfTypes },
+			proof: if empty == "null" { Proof::AGAINST_NULL } else { Proof::OF_TYPES },
 			never_passed: empty,
 			..self.candidate(declaration, name, role)?
 		};

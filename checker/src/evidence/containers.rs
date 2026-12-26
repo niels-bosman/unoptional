@@ -14,6 +14,9 @@ const FUNCTIONS_THAT_KEEP_WHAT_THEY_GET: &str = " Array Map Set WeakMap Promise 
     useReducer memo forwardRef createContext createRef useContext useDeferredValue createSignal signal \
     BehaviorSubject ReplaySubject Subject ";
 
+const FUNCTIONS_THAT_CHECK_WHAT_THEY_GET: &str =
+	" map flatMap reduce reduceRight create createStore createWithEqualityFn ";
+
 fn is_listed(list: &str, name: &str) -> bool {
 	!name.is_empty() && list.split_whitespace().any(|known| known == name)
 }
@@ -24,6 +27,10 @@ pub fn only_holds_values(generic: &str) -> bool {
 
 pub fn keeps_what_it_gets(call: N) -> bool {
 	is_listed(FUNCTIONS_THAT_KEEP_WHAT_THEY_GET, callee_name(callee_of(call)))
+}
+
+pub fn checks_what_it_gets(call: N) -> bool {
+	is_listed(FUNCTIONS_THAT_CHECK_WHAT_THEY_GET, callee_name(callee_of(call)))
 }
 
 pub fn untyped_calls_in(value: N) -> impl Iterator<Item = N> {

@@ -10,9 +10,16 @@ pub struct Receiver {
 	pub key: Key,
 	pub name: &'static str,
 	pub root: Option<&'static str>,
+	pub owner: &'static str,
 	pub is_traceable: bool,
 	pub is_component: bool,
 	pub is_member: bool,
+}
+
+impl Receiver {
+	pub fn of_component(key: Key, name: &'static str) -> Receiver {
+		Receiver { key, name, root: None, owner: "", is_traceable: false, is_component: true, is_member: false }
+	}
 }
 
 pub struct DeclaredReceiver {
@@ -32,7 +39,7 @@ struct Host {
 	is_leaked: bool,
 }
 
-fn is_class_like(node: N) -> bool {
+pub fn is_class_like(node: N) -> bool {
 	matches!(node.kind(), Kind::ClassDeclaration | Kind::ClassExpression)
 }
 
@@ -135,14 +142,7 @@ fn host_of(function: N) -> Host {
 pub fn styled_receiver_of(component: N, scene: &Scene) -> DeclaredReceiver {
 	let host = host_of_value(component);
 	DeclaredReceiver {
-		receiver: Receiver {
-			key: scene.key(component),
-			name: host.name,
-			root: None,
-			is_traceable: false,
-			is_component: true,
-			is_member: false,
-		},
+		receiver: Receiver::of_component(scene.key(component), host.name),
 		declaration: host.declaration.map(|declaration| scene.key(declaration)),
 		is_exported: host.statement.is_some_and(|statement| has_modifier(statement, Kind::ExportKeyword)),
 		is_leaked: host.declaration.is_none(),
@@ -161,6 +161,7 @@ pub fn receiver_of(function: N, scene: &Scene) -> DeclaredReceiver {
 			key: scene.key(function),
 			name: host.name,
 			root: root_of(function),
+			owner: function.parent().filter(|&owner| is_class_like(owner)).map_or("", name_of),
 			is_traceable: host.is_traceable && !has_decorator && !starts_with_this && !is_overloaded(function),
 			is_component: is_jsx_file(scene.files.name(scene.id))
 				&& host.name.starts_with(|c: char| c.is_ascii_uppercase()),

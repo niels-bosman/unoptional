@@ -5,7 +5,7 @@ use super::doubts::record_sources;
 use super::ledger::Ledger;
 use super::survey::Survey;
 use crate::facts::{Key, relate};
-use crate::lane::{Lane, Proof};
+use crate::lane::Lane;
 use crate::syntax::*;
 
 enum Given {
@@ -41,11 +41,13 @@ impl Call {
 			Given::Value(value) if !lane.is_possibly_absent(value, candidate.proof) => {
 				if self.is_evidence {
 					relate(&mut ledger.suppliers_by_candidate, candidate.key, self.site);
+				}
+				if !survey.is_test {
 					record_sources(&lane.declarations_behind(value, candidate.proof), candidate.key, ledger);
 				}
 				return;
 			}
-			Given::Nothing if candidate.proof == Proof::AgainstNull => return,
+			Given::Nothing if candidate.proof.against_null || candidate.proof.is_inside() => return,
 			Given::Value(value) if !survey.is_test => lane.definitions_copied(value),
 			_ => &[],
 		};

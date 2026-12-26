@@ -7,6 +7,7 @@ use super::flows::{overwritten_at, values_flowing_at};
 use super::receivers::{DeclaredReceiver, can_be_evidence, receiver_of, styled_receiver_of};
 use super::removals::{is_change, is_claim, unset_at};
 use super::scene::Scene;
+use super::unchecked::name_of_generic;
 use crate::facts::{FileId, Key, Set};
 use crate::syntax::*;
 use crate::workspace::Files;
@@ -30,6 +31,7 @@ pub struct Survey {
 	pub overwrites: Vec<(N, N)>,
 	pub type_names: Vec<&'static str>,
 	pub typed_values: Vec<&'static str>,
+	pub generics: Vec<&'static str>,
 	pub type_literals: Vec<N>,
 	pub type_queries: Vec<N>,
 	pub reexported: Vec<&'static str>,
@@ -113,6 +115,7 @@ impl Survey {
 			self.receivers.extend((!self.is_test).then(|| styled_receiver_of(node, scene)));
 			self.wrappers.extend(variable_holding(node).zip(styled_base(node)));
 		}
+		self.generics.extend(name_of_generic(node));
 		self.flows.extend(values_flowing_at(node).filter(|&value| is_any_layer_handwritten(value, self.file)));
 		self.loads.extend(loaded_specifier(node));
 		if is_type_declaration(node) {
@@ -160,6 +163,7 @@ impl Survey {
 			overwrites: Vec::new(),
 			type_names: Vec::new(),
 			typed_values: Vec::new(),
+			generics: Vec::new(),
 			type_literals: Vec::new(),
 			type_queries: Vec::new(),
 			reexported: Vec::new(),

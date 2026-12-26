@@ -1,4 +1,4 @@
-use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node};
+use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node, is_optional_chain};
 use tsrs_checker::TypeFlags;
 use tsrs_core::P;
 
@@ -42,7 +42,7 @@ pub(super) fn is_filled_unchecked(property: P<Symbol>) -> bool {
 	})
 }
 
-fn is_unknown(t: T) -> bool {
+pub(super) fn is_unknown(t: T) -> bool {
 	is_any(t) || t.flags().intersects(TypeFlags::Unknown)
 }
 
@@ -53,7 +53,14 @@ impl Lane {
 
 	pub(super) fn is_asked_needlessly(&mut self, access: N) -> bool {
 		access.question_dot_token().is_some()
-			&& access.expression().is_some_and(|holder| self.is_declared_present(holder))
+			&& access.expression().is_some_and(|holder| {
+				self.is_declared_present(holder) && !(is_optional_chain(holder) && self.may_be_missing(holder))
+			})
+	}
+
+	fn may_be_missing(&mut self, holder: N) -> bool {
+		let t = self.type_at(holder);
+		self.checker.get_non_nullable_type(t) != t
 	}
 
 	pub(super) fn asks_needlessly(&mut self, value: N) -> bool {
@@ -85,8 +92,15 @@ impl Lane {
 		let name = if is_property_access(name) { name.name().unwrap_or(name) } else { name };
 		self.symbol_at(name).is_some_and(|symbol| {
 			let declared = self.checker.get_type_of_symbol(symbol);
-			let may_be_left_out = proof != Proof::AgainstNull && symbol.flags().intersects(SymbolFlags::Optional);
-			!may_be_left_out && self.is_present(declared, proof)
+			let may_be_left_out = !proof.against_null && symbol.flags().intersects(SymbolFlags::Optional);
+			!may_be_left_out && self.is_told(declared, proof)
+		})
+	}
+
+	pub(super) fn is_declared_generic(&mut self, name: N, proof: Proof) -> bool {
+		self.symbol_at(name.name().unwrap_or(name)).is_some_and(|symbol| {
+			let declared = self.checker.get_type_of_symbol(symbol);
+			!self.is_present(declared, proof)
 		})
 	}
 
@@ -98,36 +112,12 @@ impl Lane {
 		}
 	}
 
-	pub(super) fn is_given_unchecked(&mut self, parameter: N) -> bool {
-		let Some(function) = parameter.parent() else { return false };
-		let Some(at) = function.parameters().iter().position(|&one| one == parameter) else { return false };
-		let mut signatures = Vec::new();
-		if is(function, Kind::MethodDeclaration) {
-			for base in function.parent().into_iter().flat_map(bases_of) {
-				let t = self.type_at(base);
-				if let Some(inherited) = self.checker.get_property_of_type(t, name_of(function)) {
-					let t = self.checker.get_type_of_symbol(inherited);
-					self.signatures_in(t, &mut signatures);
-				}
-			}
-		} else if matches!(function.kind(), Kind::ArrowFunction | Kind::FunctionExpression)
-			&& let Some(expected) = self.expected_at(function)
-		{
-			self.signatures_in(expected, &mut signatures);
-		}
-		signatures.into_iter().any(|signature| {
-			let is_taken = at < signature.parameters().len() || signature.has_rest_parameter();
-			is_taken && is_unknown(self.checker.get_type_at_position_exported(signature, at))
+	pub(super) fn is_left_out_by_library(&mut self, holder: N, name: &str) -> bool {
+		let t = self.type_at(holder);
+		let t = self.checker.get_non_nullable_type(t);
+		self.checker.get_property_of_type(t, name).is_some_and(|property| {
+			property.flags().intersects(SymbolFlags::Optional) && self.definitions_of_symbol(property).is_empty()
 		})
-	}
-
-	pub(super) fn hides_empty(&mut self, value: N, proof: Proof) -> bool {
-		let bare = layers_of(value).last().unwrap_or(value);
-		let branches = branches_of(bare);
-		if branches.is_empty() {
-			return !self.is_untyped(bare) && !self.is_present_at(bare, proof);
-		}
-		branches.into_iter().any(|branch| self.hides_empty(branch, proof))
 	}
 
 	pub(super) fn is_incomplete(&mut self, cast: N, literal: N) -> bool {

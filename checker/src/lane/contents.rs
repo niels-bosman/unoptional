@@ -34,7 +34,11 @@ impl Lane {
 		self.checker.get_signatures_of_type(t, SignatureKind::Call)
 	}
 
-	fn property_types_of(&mut self, t: T) -> Vec<T> {
+	pub(super) fn made_signatures(&mut self, t: T) -> &'static [P<Signature>] {
+		self.checker.get_signatures_of_type(t, SignatureKind::Construct)
+	}
+
+	pub(super) fn property_types_of(&mut self, t: T) -> Vec<T> {
 		let is_plain = t.flags().intersects(TypeFlags::Object)
 			&& t.object_flags().intersects(ObjectFlags::Anonymous | ObjectFlags::ObjectLiteral);
 		if !is_plain || !self.call_signatures(t).is_empty() {

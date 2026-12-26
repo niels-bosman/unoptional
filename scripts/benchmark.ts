@@ -87,7 +87,12 @@ const runAfterEdit = (file: string, subject: Subject) => {
 	}
 }
 
-const rowFor = (subject: Subject) => {
+const changesBetween = (before: string[], after: string[]) => [
+	...before.filter(finding => !after.includes(finding)).map(finding => `- ${finding}`),
+	...after.filter(finding => !before.includes(finding)).map(finding => `+ ${finding}`),
+]
+
+const measure = (subject: Subject) => {
 	const before = others.flatMap(checkout => repeat(RUNS, () => runWithoutCache(checkout, subject)))
 	const first = repeat(RUNS, () => runWithoutCache(here, subject))
 	const again = repeat(RUNS, () => run(here, subject))
@@ -96,15 +101,17 @@ const rowFor = (subject: Subject) => {
 	const isRight = outputs.size === 1 && edited.every(({ isRight }) => isRight)
 	const old = medianOf(others.length > 0 ? before : first)
 	const compared = (runs: Run[]) => `${medianOf(runs).toFixed(2)} s (${(old / medianOf(runs)).toFixed(1)}x)`
-
-	return [
+	const findings = findingsIn(first[0]?.output ?? '[]')
+	const row = [
 		subject.name,
 		`${old.toFixed(2)} s`,
 		...(others.length > 0 ? [compared(first)] : []),
 		compared(edited.map(({ cached }) => cached)),
 		compared(again),
-		isRight ? String(findingsIn(first[0]?.output ?? '[]').length) : 'DIFFERENT',
+		isRight ? String(findings.length) : 'DIFFERENT',
 	]
+
+	return { row, changes: before.slice(0, 1).flatMap(({ output }) => changesBetween(findingsIn(output), findings)) }
 }
 
 const print = (cells: string[]) => {
@@ -136,6 +143,13 @@ for (const [name, codebase] of wanted) {
 print(header)
 print(header.map(() => '---'))
 
-for (const subject of subjects) {
-	print(rowFor(subject))
+const results = subjects.map(subject => {
+	const { changes, row } = measure(subject)
+	print(row)
+
+	return { name: subject.name, changes }
+})
+
+for (const { changes, name } of results.filter(({ changes }) => changes.length > 0)) {
+	console.log(`\n${name}: - only before, + only now\n${changes.join('\n')}`)
 }

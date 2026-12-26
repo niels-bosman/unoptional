@@ -1,10 +1,12 @@
 import { describe, test } from 'bun:test'
 import { expectMarked, expectSilencedBy } from './support/workspace.ts'
 
-const app = (parameter: string, type: string, code: string) => ({
+const TYPED = `const given: Shop = { id: 'a' }`
+const UNTYPED = `declare const given: any`
+const app = (parameter: string, given: string, code: string) => ({
 	'src/app.tsx': `const pick = (${parameter}) => id // ← id
 type Shop = { id: string }
-declare const given: ${type}
+${given}
 ${code}`,
 })
 const FORMS: Array<[string, string]> = [
@@ -36,17 +38,24 @@ const TRAVELS: Array<[string, string]> = [
 describe('does not flag a value from an object without a type', () => {
 	describe.each(FORMS)('and keeps the %s', (_, parameter) => {
 		test.each(TRAVELS)('when it goes through %s', (_, code) =>
-			expectSilencedBy(app(parameter, 'Shop', code), app(parameter, 'any', code)),
+			expectSilencedBy(app(parameter, TYPED, code), app(parameter, UNTYPED, code)),
 		)
 	})
 })
 
 describe('does not flag it, whatever the reason that it has no type', () => {
 	const visit = (value: string, before = '') =>
-		app('id?: string', 'any', `const visit = (shop: Shop) => pick(shop.id)\n${before}\nvisit(${value})`)
+		app('id?: string', UNTYPED, `const visit = (shop: Shop) => pick(shop.id)\n${before}\nvisit(${value})`)
 
 	test.each<[string, string, string]>([
 		['any', 'given', ''],
+		['a cast', 'given as Shop', ''],
+		[
+			'a cast from another type',
+			'other as Shop',
+			"const other: { id: string | undefined; name: string } = { id: undefined, name: 'a' }",
+		],
+		['a value that is only declared', 'shop', 'declare const shop: Shop'],
 		['a field of any', 'given.shop', ''],
 		['JSON.parse', `JSON.parse('{}')`, ''],
 		['an item of any[]', 'list[0]', 'declare const list: any[]'],
@@ -61,7 +70,7 @@ describe('does not flag it, whatever the reason that it has no type', () => {
 		const load = (body: string) =>
 			app(
 				'id?: string',
-				'any',
+				UNTYPED,
 				`const load = async (): Promise<Shop> => ${body}\nexport const visit = async () => pick((await load()).id)`,
 			)
 
@@ -70,8 +79,8 @@ describe('does not flag it, whatever the reason that it has no type', () => {
 })
 
 describe('does not flag what else is filled from it', () => {
-	const from = (type: string, code: string) => ({
-		'src/app.tsx': `type Shop = { id: string }\ndeclare const given: ${type}\n${code}`,
+	const from = (given: string, code: string) => ({
+		'src/app.tsx': `type Shop = { id: string }\n${given}\n${code}`,
 	})
 
 	test.each<[string, string]>([
@@ -87,7 +96,7 @@ describe('does not flag what else is filled from it', () => {
 			'a parameter of a constructor',
 			`class Tag { constructor(label?: string) { console.log(label) } } // ← label\nconst visit = (shop: Shop) => new Tag(shop.id)\nvisit(given)`,
 		],
-	])('%s', (_, code) => expectSilencedBy(from('Shop', code), from('any', code)))
+	])('%s', (_, code) => expectSilencedBy(from(TYPED, code), from(UNTYPED, code)))
 
 	test('in another file', () => {
 		const files = {
@@ -106,16 +115,15 @@ describe('still flags it', () => {
 	test.each<[string, string]>([
 		['when every object has a type', visit],
 		['when any fills another type', `${visit}\ntype Other = { id: string }\nexport const other: Other = given`],
-		['when the code says which type it is', `${visit}\nvisit(given as Shop)`],
 		[
 			'when the code checks the value first',
 			`const show = (tab: { id?: string }) => { if (tab.id) pick(tab.id) }\nshow(given)`,
 		],
-	])('%s', (_, code) => expectMarked(app('id?: string', 'any', code)))
+	])('%s', (_, code) => expectMarked(app('id?: string', UNTYPED, code)))
 
 	test('when only a test has no type', () =>
 		expectMarked({
-			...app('id?: string', 'any', visit),
+			...app('id?: string', UNTYPED, visit),
 			'src/app.test.ts': `import { visit } from './app'\nvisit(JSON.parse('{}'))`,
 		}))
 })

@@ -1,6 +1,7 @@
 use tsrs_ast::{self as ast, Kind};
 
-use super::containers::{keeps_what_it_gets, loads_with_own_function, only_holds_values};
+use super::claimed::{is_only_a_spare, is_only_peeked_at};
+use super::containers::{checks_what_it_gets, keeps_what_it_gets, loads_with_own_function, only_holds_values};
 use super::survey::Survey;
 use crate::facts::{Key, Set};
 use crate::syntax::*;
@@ -9,6 +10,7 @@ pub enum Place {
 	Checked,
 	Unchecked,
 	Argument(Key),
+	Guard(N),
 }
 
 enum Step {
@@ -63,9 +65,15 @@ impl Context<'_> {
 			}
 			Kind::TypeParameter => {
 				let is_default = parent.as_type_parameter_declaration().default_type == Some(child);
-				if is_default { UNCHECKED } else { FURTHER_OUT }
+				if !is_default {
+					FURTHER_OUT
+				} else if is_only_a_spare(parent) {
+					CHECKED
+				} else {
+					UNCHECKED
+				}
 			}
-			Kind::TypePredicate => UNCHECKED,
+			Kind::TypePredicate => Some(Step::Arrived(Place::Guard(parent))),
 			_ => None,
 		}
 	}
@@ -73,6 +81,7 @@ impl Context<'_> {
 	fn out_of_declaration(&self, parent: N, child: N) -> Option<Step> {
 		if is(parent, Kind::Parameter) {
 			return match parent.parent().filter(|&function| is_function(function)) {
+				Some(_) if is_filled_by_framework(parent) => UNCHECKED,
 				Some(function) => argument_of(self.survey.key(function)),
 				None => FURTHER_OUT,
 			};
@@ -110,7 +119,8 @@ impl Context<'_> {
 		if let Some(&function) = first.filter(|_| matches!(callee, "forwardRef" | "memo")) {
 			return argument_of(self.survey.key(function));
 		}
-		if keeps_what_it_gets(call) || loads_with_own_function(call) { CHECKED } else { UNCHECKED }
+		let is_checked = keeps_what_it_gets(call) || checks_what_it_gets(call) || loads_with_own_function(call);
+		if is_checked { CHECKED } else { UNCHECKED }
 	}
 
 	fn out_of_expression(&self, parent: N) -> Option<Step> {
@@ -120,7 +130,7 @@ impl Context<'_> {
 					.expression()
 					.zip(parent.type_node())
 					.is_some_and(|(value, annotation)| is_empty_value(value, annotation));
-				if is_empty { CHECKED } else { UNCHECKED }
+				if is_empty || is_only_peeked_at(parent) { CHECKED } else { UNCHECKED }
 			}
 			Kind::CallExpression | Kind::NewExpression => self.out_of_call(parent),
 			Kind::SatisfiesExpression => CHECKED,

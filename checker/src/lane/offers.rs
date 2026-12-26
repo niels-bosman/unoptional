@@ -1,8 +1,8 @@
 use rustc_hash::FxHashMap;
 
-use super::{Lane, T};
+use super::{Definition, Lane, T};
 use crate::evidence::ByDeclaration;
-use crate::facts::{Key, Relation, Set, relate};
+use crate::facts::{Key, Relation, Set, relate, related};
 use crate::syntax::N;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -15,6 +15,7 @@ pub enum Search {
 pub struct Offers {
 	place: Option<(Key, N, Search)>,
 	noted: Relation<Key, T>,
+	contexts: Relation<Key, Key>,
 	known: FxHashMap<(N, Search), Vec<T>>,
 	by_type: FxHashMap<T, &'static [Key]>,
 }
@@ -33,9 +34,16 @@ impl Lane {
 		}
 	}
 
+	pub fn note_context(&mut self, context: Definition) {
+		if let Some((place, ..)) = self.offers.place {
+			relate(&mut self.offers.contexts, place, context.key);
+		}
+	}
+
 	pub fn may_offer(&mut self, node: N, search: Search, wanted: &ByDeclaration) -> bool {
 		let Some(known) = self.offers.known.get(&(node, search)) else { return true };
 		known.clone().into_iter().any(|t| self.offered_by(t).iter().any(|&key| wanted.has(key)))
+			|| self.context_filled_by(node).is_some_and(|context| wanted.has(context.key))
 	}
 
 	fn offered_by(&mut self, t: T) -> &'static [Key] {
@@ -57,9 +65,10 @@ impl Lane {
 	pub fn take_offers(&mut self) -> Relation<Key, Key> {
 		self.offers.place = None;
 		let noted = std::mem::take(&mut self.offers.noted);
+		let contexts = std::mem::take(&mut self.offers.contexts);
 		let offers = noted.into_iter().map(|(place, types)| {
-			let offered = types.into_iter().flat_map(|t| self.offered_by(t)).copied();
-			(place, offered.collect())
+			let offered = types.into_iter().flat_map(|t| self.offered_by(t));
+			(place, offered.chain(related(&contexts, &place)).copied().collect())
 		});
 		offers.collect()
 	}

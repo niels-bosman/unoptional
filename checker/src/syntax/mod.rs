@@ -68,6 +68,10 @@ pub fn is_decorated(node: N) -> bool {
 	has_modifier(node, Kind::Decorator)
 }
 
+pub fn is_filled_by_framework(parameter: N) -> bool {
+	is_decorated(parameter) && parameter.parent().is_some_and(|function| is(function, Kind::MethodDeclaration))
+}
+
 pub fn is_ambient(node: N) -> bool {
 	file_of(node).get().is_declaration_file()
 		|| has_modifier(node, Kind::DeclareKeyword)
@@ -146,6 +150,11 @@ pub fn is_call_or_new(node: N) -> bool {
 
 pub fn callee_of(call: N) -> N {
 	call.expression().expect("a call has a callee")
+}
+
+pub fn place_among_parameters(parameter: N) -> Option<(N, usize)> {
+	let function = parameter.parent().filter(|_| is(parameter, Kind::Parameter))?;
+	Some((function, function.parameters().iter().position(|&one| one == parameter)?))
 }
 
 pub fn variable_holding(node: N) -> Option<N> {

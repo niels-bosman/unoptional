@@ -1,6 +1,6 @@
 use super::candidates::{Candidate, Role};
 use super::index::Index;
-use super::ledger::Ledger;
+use super::ledger::{Ledger, types_doubted};
 use super::receivers::Receiver;
 use crate::facts::{Key, Set, follow_all, related};
 use crate::protocol::Settings;
@@ -76,12 +76,9 @@ impl Judge<'_> {
 			.receivers_by_arriving_type
 			.iter()
 			.filter(|(_, receivers)| receivers.iter().any(|key| self.can_receive_unseen(key)));
-		let starts = ledger
-			.distrusted_types
-			.iter()
-			.chain(used_outside.map(|(key, _)| key))
-			.chain(arriving_unseen.map(|(key, _)| key));
-		follow_all(starts.copied(), &ledger.mentions_by_type)
+		let unseen = used_outside.map(|(key, _)| key).chain(arriving_unseen.map(|(key, _)| key));
+		let doubted = types_doubted(&ledger.distrusted_types, &ledger.mentions_by_type, &ledger.types_poured);
+		follow_all(unseen.copied().chain(doubted), &ledger.mentions_by_type)
 	}
 
 	fn may_change(&self, candidate: &Candidate, distrusted: &Set<Key>) -> bool {

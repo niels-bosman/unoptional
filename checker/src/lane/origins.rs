@@ -1,66 +1,81 @@
-use tsrs_ast::{Kind, NodeFlags};
+use tsrs_ast::Kind;
 
-use super::{Definition, Lane, Proof};
+use super::choices::{choices_of, statements_in};
+use super::handing::leaves_returned;
+use super::later::{assigned_later, settles_later, taken_later};
+use super::{About, Lane, Proof};
 use crate::syntax::*;
 
-const STEPS_BACK: usize = 12;
-
-pub(super) fn variable_around(element: N) -> Option<N> {
-	let holder = ancestors(element).find(|&node| {
+pub(super) fn declaration_around(name: N) -> Option<N> {
+	std::iter::once(name).chain(ancestors(name)).find(|&node| {
 		!matches!(node.kind(), Kind::BindingElement | Kind::ObjectBindingPattern | Kind::ArrayBindingPattern)
-	});
-	holder.filter(|&holder| is(holder, Kind::VariableDeclaration))
+	})
+}
+
+fn list_walked_by(variable: N) -> Option<N> {
+	let walked = variable.parent().and_then(|list| list.parent()).filter(|&around| is(around, Kind::ForOfStatement))?;
+	Some(walked.as_for_in_or_of_statement().expression)
 }
 
 pub(super) fn returned_by(function: N) -> Vec<N> {
-	fn collect(node: N, found: &mut Vec<N>) {
-		for child in children(node).into_iter().filter(|&child| !is_function(child)) {
-			if is(child, Kind::ReturnStatement) { found.extend(child.expression()) } else { collect(child, found) }
-		}
-	}
-	let mut found = Vec::new();
 	match function.body() {
-		Some(body) if is(body, Kind::Block) => collect(body, &mut found),
-		body => found.extend(body),
+		Some(body) if is(body, Kind::Block) => {
+			let returned = statements_in(function, Kind::ReturnStatement).into_iter();
+			returned.filter_map(|returned| returned.expression()).collect()
+		}
+		body => body.into_iter().collect(),
 	}
-	found
 }
 
-fn assigned_later(variable: N) -> Vec<N> {
-	let mut found = Vec::new();
-	let is_constant = variable.parent().is_some_and(|list| list.flags().intersects(NodeFlags::Const));
-	let scope = ancestors(variable).find(|&around| is_function(around) || is(around, Kind::SourceFile));
-	if let Some(scope) = scope.filter(|_| !is_constant) {
-		walk(scope, &mut |node| {
-			if is(node, Kind::BinaryExpression) {
-				let binary = node.as_binary_expression();
-				if is(binary.operator_token, Kind::EqualsToken) && callee_name(binary.left) == name_of(variable) {
-					found.push(binary.right.get());
-				}
-			}
-		});
-	}
-	found
+pub(super) fn yielded_by(function: N) -> Vec<(N, About)> {
+	let yields = statements_in(function, Kind::YieldExpression).into_iter();
+	let given = yields.filter_map(|given| {
+		let is_list = given.as_yield_expression().asterisk_token.is_some();
+		Some((given.expression()?, if is_list { About::Items } else { About::Value }))
+	});
+	given.collect()
+}
+
+pub(super) fn may_change(declaration: N) -> bool {
+	matches!(declaration.kind(), Kind::VariableDeclaration | Kind::Parameter | Kind::BindingElement)
 }
 
 pub(super) fn values_of(declaration: N) -> Vec<N> {
-	let first = declaration.initializer().into_iter();
-	let is_variable = is(declaration, Kind::VariableDeclaration);
-	first.chain(is_variable.then(|| assigned_later(declaration)).into_iter().flatten()).collect()
+	let is_shorthand = is(declaration, Kind::ShorthandPropertyAssignment);
+	let first = if is_shorthand { declaration.name() } else { declaration.initializer() }.into_iter();
+	first.chain(may_change(declaration).then(|| assigned_later(declaration)).into_iter().flatten()).collect()
 }
 
-fn is_filled_elsewhere(declaration: N) -> bool {
-	let is_open = matches!(declaration.kind(), Kind::Parameter | Kind::PropertySignature | Kind::PropertyDeclaration);
-	is(declaration, Kind::PropertyAssignment) || (is_open && declaration.initializer().is_none())
+pub(super) fn values_written(property: N) -> Vec<N> {
+	let is_written = matches!(property.kind(), Kind::PropertyAssignment | Kind::ShorthandPropertyAssignment);
+	if is_written { values_of(property) } else { Vec::new() }
 }
 
 impl Lane {
+	fn list_behind(&mut self, parameter: N) -> Option<N> {
+		let (function, at) = place_among_parameters(parameter)?;
+		let call = function.parent().filter(|&call| is_call(call) && is_property_access(callee_of(call)))?;
+		let first = usize::from(callee_name(callee_of(call)) == "reduce");
+		let walked = self.type_at(callee_of(callee_of(call)));
+		let has_keys = walked.symbol().is_some_and(|symbol| symbol.name().contains("Map"));
+		let declaration = self.declaration_called(call).filter(|_| at == first || (at == 1 && has_keys))?;
+		self.definition_of(declaration).is_none().then(|| callee_of(callee_of(call)))
+	}
+
+	pub(super) fn value_behind(&mut self, name: N) -> Option<N> {
+		let declaration = declaration_around(name)?;
+		match declaration.kind() {
+			Kind::VariableDeclaration => declaration.initializer().or_else(|| list_walked_by(declaration)),
+			Kind::Parameter => self.list_behind(declaration),
+			_ => None,
+		}
+	}
+
 	pub(super) fn step_back(&mut self, value: N) -> Option<N> {
 		match value.kind() {
 			Kind::Identifier => {
-				let [only] = self.definitions_at(value) else { return None };
-				let variable = Some(only.node).filter(|&node| is(node, Kind::VariableDeclaration));
-				variable.or_else(|| variable_around(only.node))?.initializer()
+				let only = self.value_at(value)?;
+				self.value_behind(only.node)
 			}
 			Kind::PropertyAccessExpression
 			| Kind::ElementAccessExpression
@@ -75,38 +90,39 @@ impl Lane {
 		}
 	}
 
-	fn collect_behind(&mut self, value: N, proof: Proof, steps: usize, found: &mut Vec<Definition>) {
-		let bare = layers_of(value).last().unwrap_or(value);
-		let before = match bare.kind() {
-			_ if steps == 0 => return,
-			Kind::Identifier => match self.definitions_at(bare) {
-				[only] if is(only.node, Kind::VariableDeclaration) => only.node.initializer().into_iter().collect(),
-				_ => Vec::new(),
-			},
-			Kind::AwaitExpression => bare.expression().into_iter().collect(),
-			Kind::CallExpression => {
-				let declaration = self.declaration_called(bare);
-				declaration.filter(|declaration| declaration.body().is_some()).map_or(Vec::new(), returned_by)
+	pub(super) fn values_behind(&mut self, value: N, proof: Proof) -> Vec<(N, About)> {
+		let as_given = |values: Vec<N>| values.into_iter().map(|value| (value, proof.about)).collect::<Vec<_>>();
+		match value.kind() {
+			_ if proof.about == About::Items => self.feeds_of_items(value, proof),
+			_ if proof.about == About::Results => self.feeds_of_results(value),
+			Kind::Identifier => {
+				let Some(only) = self.value_at(value) else { return Vec::new() };
+				let mut found = self.feeds_of_name(only.node, proof);
+				if may_change(only.node) {
+					found.extend(as_given(values_of(only.node)));
+					found.extend(self.feeds_taken_later(taken_later(only.node), proof));
+				}
+				found
 			}
-			_ => branches_of(bare),
-		};
-		let has_fallback = proof != Proof::AgainstNull
-			&& self
-				.definitions_at(bare)
-				.iter()
-				.any(|definition| is(definition.node, Kind::BindingElement) && definition.node.initializer().is_some());
-		if before.is_empty() && !has_fallback && self.is_declared_as_present(bare, proof) {
-			let behind = self.definitions_read(bare).iter();
-			found.extend(behind.filter(|definition| is_filled_elsewhere(definition.node)));
+			Kind::AwaitExpression => as_given(value.expression().into_iter().collect()),
+			Kind::ElementAccessExpression if self.is_item(value) => vec![(callee_of(value), About::Items)],
+			Kind::ElementAccessExpression => {
+				self.key_looked_up(value, proof).into_iter().map(|key| (key, About::Name)).collect()
+			}
+			Kind::CallExpression => match self.body_behind(value) {
+				Some(function) => {
+					let choices = choices_of(function).into_iter().filter(|_| !proof.against_null);
+					let choices = choices.map(|choice| (choice, About::Name));
+					as_given(leaves_returned(function)).into_iter().chain(choices).collect()
+				}
+				None if self.is_called_by_type(value, proof) => vec![(callee_of(value), About::Results)],
+				None => self.passed_by_library(value, proof.about),
+			},
+			Kind::NewExpression if settles_later(value) => self.feeds_of_items(value, proof),
+			Kind::PropertyAccessExpression => {
+				as_given(self.value_at(value).map_or(Vec::new(), |only| values_written(only.node)))
+			}
+			_ => as_given(branches_of(value)),
 		}
-		for value in before {
-			self.collect_behind(value, proof, steps - 1, found);
-		}
-	}
-
-	pub fn declarations_behind(&mut self, value: N, proof: Proof) -> Vec<Definition> {
-		let mut found = Vec::new();
-		self.collect_behind(value, proof, STEPS_BACK, &mut found);
-		found
 	}
 }

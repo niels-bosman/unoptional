@@ -7,7 +7,7 @@ use super::reach::Parts;
 use super::receivers::Receiver;
 use super::survey::Survey;
 use crate::facts::{Key, Set};
-use crate::lane::{Definition, Proof};
+use crate::lane::Definition;
 use crate::recall::{Facts, Kept, Marks, Reader, Writer};
 use crate::syntax::N;
 
@@ -22,7 +22,7 @@ macro_rules! kept_fields {
 			pub fn recall(from: &mut Reader, marks: &Marks, node_at: impl Fn(Key) -> Option<N>) -> Option<Ledger> {
 				$(let $field = Kept::recall(from, marks)?;)*
 				let sources = Set::<Key>::recall(from, marks)?;
-				let source = |key: Key| Some((key, Definition { key, node: node_at(key)? }));
+				let source = |key: Key| Some((key, Definition { key, node: node_at(key.of_node())? }));
 				Some(Ledger { $($field,)* sources: sources.into_iter().map(source).collect::<Option<_>>()? })
 			}
 		}
@@ -35,9 +35,11 @@ kept_fields!(
 	suppliers_by_candidate,
 	markup_suppliers_by_candidate,
 	mentions_by_type,
+	types_poured,
 	names_by_exported_type,
 	reexports_by_file,
 	fed_by_source,
+	holders_by_parameter,
 	offers,
 	omitted_candidates,
 	omitted_by_tests,
@@ -47,8 +49,10 @@ kept_fields!(
 	handed_out_receivers,
 	distrusted_types,
 	open_modules,
+	imported_files,
 	accessed_names,
 	names_used_outside,
+	names_used_untyped,
 	names_near_unresolved_imports,
 	members_named_aside,
 	unset_names,
@@ -59,11 +63,8 @@ kept_fields!(
 fn describe_candidate(candidate: &Candidate, to: &mut Writer, marks: &Marks) {
 	candidate.key.keep(to, marks);
 	candidate.declaration.keep(to, marks);
-	to.number(match candidate.proof {
-		Proof::OfTypes => 0,
-		Proof::OfValues => 1,
-		Proof::AgainstNull => 2,
-	});
+	to.number(candidate.proof.about as u64);
+	to.number(u64::from(candidate.proof.against_null));
 	if let Role::Parameter { index, .. } = candidate.role {
 		to.number(index as u64);
 	}
@@ -72,11 +73,12 @@ fn describe_candidate(candidate: &Candidate, to: &mut Writer, marks: &Marks) {
 type Parameters = FxHashMap<Key, Vec<&'static Candidate>>;
 
 fn describe_receiver(receiver: &Receiver, parameters: &Parameters, marks: &Marks) -> Writer {
-	let Receiver { key, name, root, is_traceable, is_component, is_member } = receiver;
+	let Receiver { key, name, root, owner, is_traceable, is_component, is_member } = receiver;
 	let mut fact = Writer::default();
 	key.keep(&mut fact, marks);
 	fact.text(name);
 	fact.text(root.unwrap_or_default());
+	fact.text(owner);
 	for mark in [*is_traceable, *is_component, *is_member] {
 		fact.number(u64::from(mark));
 	}

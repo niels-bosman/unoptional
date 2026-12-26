@@ -112,23 +112,31 @@ pub fn record_supplies(
 		if !is_supplier(lane, literal, survey) {
 			continue;
 		}
+		if let Some(context) = lane.context_filled_by(literal) {
+			lane.note_context(context);
+			for wanted in index.candidates.among(&[context]) {
+				let supply = Supply::of(literal, "value");
+				record_supply(lane, survey, literal, (&supply, &[wanted], wanted.proof), ledger);
+			}
+		}
 		for (name, definitions) in lane.expected_properties(literal, names) {
 			let supply = Supply::of(literal, name);
 			let own = supply.property().map(|property| survey.key(property));
 			let wanted = index.candidates.among(definitions).filter(|candidate| Some(candidate.declaration) != own);
-			let (against_null, others): (Vec<_>, Vec<_>) =
-				wanted.partition(|candidate| candidate.proof == Proof::AgainstNull);
-			if (against_null.is_empty() && others.is_empty())
-				|| (index.holds_sources && against_null.is_empty() && !lane.is_required_at(literal, name))
-			{
-				continue;
+			let (mut others, apart): (Vec<_>, Vec<_>) =
+				wanted.partition(|candidate| matches!(candidate.proof, Proof::OF_TYPES | Proof::OF_VALUES));
+			let is_emptied =
+				|lane: &mut Lane| supply.value().is_some_and(|value| !lane.is_present_at(value, Proof::OF_TYPES));
+			if index.holds_sources && !others.is_empty() && !lane.is_required_at(literal, name) && !is_emptied(lane) {
+				others.clear();
 			}
-			let is_loose = others.iter().all(|candidate| candidate.proof == Proof::OfTypes);
-			let proof = if is_loose { Proof::OfTypes } else { Proof::OfValues };
-			for (wanted, proof) in [(others, proof), (against_null, Proof::AgainstNull)] {
-				if !wanted.is_empty() {
-					record_supply(lane, survey, literal, (&supply, &wanted, proof), ledger);
-				}
+			let is_loose = others.iter().all(|candidate| candidate.proof == Proof::OF_TYPES);
+			let proof = if is_loose { Proof::OF_TYPES } else { Proof::OF_VALUES };
+			if !others.is_empty() {
+				record_supply(lane, survey, literal, (&supply, &others, proof), ledger);
+			}
+			for wanted in apart {
+				record_supply(lane, survey, literal, (&supply, &[wanted], wanted.proof), ledger);
 			}
 		}
 	}

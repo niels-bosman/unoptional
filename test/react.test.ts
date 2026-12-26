@@ -113,6 +113,19 @@ describe('stays silent about a prop', () => {
 		],
 	])('%s', (_, twist) => expectSilencedBy(files, twist))
 
+	test('that cloneElement takes away', () => {
+		const wrap = (props: string, open = '', close = '') => ({
+			'src/chip.tsx': `import { cloneElement, type ReactElement } from 'react'\nconst Chip = ({ label }: { label?: string }) => <i>{label}</i> // ← label\nconst Wrap = ({ children }: { children: ReactElement<any> }) => cloneElement(children, ${props})\nexport const App = () => <Wrap>${open}<Chip label="a" />${close}</Wrap>`,
+		})
+
+		return Promise.all([
+			...[`{ label: 'b' }`, '{ size: undefined }'].map(props =>
+				expectSilencedBy(wrap(props), wrap('{ label: undefined }')),
+			),
+			expectMarked(wrap('{ label: undefined }', '<b>', '</b>')),
+		])
+	})
+
 	test('of a page that nothing renders', () =>
 		expectMarked({
 			'src/page.tsx': `type Props = { label?: string }\nexport default function Page({ label }: Props) { return <i>{label}</i> }`,
