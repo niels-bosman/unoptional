@@ -7,7 +7,7 @@ Tests, in [test/gaps.test.ts](../../test/gaps.test.ts), under 'still reports by 
 - `a field from any, in an object that goes in under another type`
 - `untyped data that goes in under a third type`
 
-Costs: none seen. None of the 77 wrong reports that we knew from real codebases is of this kind any more.
+Costs: none seen in a real codebase. We only know it from examples that we made up.
 
 ## What goes wrong
 

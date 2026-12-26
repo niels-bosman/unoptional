@@ -97,4 +97,4 @@ The places in other codebases use these commits. Clone one outside this reposito
 
 ## Where the numbers come from
 
-We ran the checker on these 16 codebases before and after the last round of fixes for wrong reports, which is the second part of [#30](https://github.com/niels-bosman/unoptional/pull/30). It had 7619 findings before. Of those, 256 are gone, and 175 others are new. We read the 256 one by one and gave each a cause, by hand. Some have more than one, so a fix can bring back fewer than its number says.
+We ran the checker on these 16 codebases before and after the last round of fixes for wrong reports, which is the second part of [#30](https://github.com/niels-bosman/unoptional/pull/30). It had 7619 findings before. Of those, 256 are gone, and 175 others are new. For each of the 256, a version of the checker that explains itself said which rule made it silent. We sorted them by cause from that, and read the code where it was not clear. Expect a mistake here and there. Some findings also have more than one cause, so a fix can bring back fewer than its number says.
