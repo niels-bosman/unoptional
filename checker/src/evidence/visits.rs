@@ -14,6 +14,8 @@ pub enum Stage {
 	Supplies,
 	Trust,
 	Faked,
+	Holders,
+	Handed,
 }
 
 pub struct Inputs<'a> {

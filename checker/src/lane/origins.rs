@@ -5,11 +5,15 @@ use crate::syntax::*;
 
 const STEPS_BACK: usize = 12;
 
-pub(super) fn variable_around(element: N) -> Option<N> {
-	let holder = ancestors(element).find(|&node| {
+fn declaration_around(name: N) -> Option<N> {
+	std::iter::once(name).chain(ancestors(name)).find(|&node| {
 		!matches!(node.kind(), Kind::BindingElement | Kind::ObjectBindingPattern | Kind::ArrayBindingPattern)
-	});
-	holder.filter(|&holder| is(holder, Kind::VariableDeclaration))
+	})
+}
+
+fn list_walked_by(variable: N) -> Option<N> {
+	let walked = variable.parent().and_then(|list| list.parent()).filter(|&around| is(around, Kind::ForOfStatement))?;
+	Some(walked.as_for_in_or_of_statement().expression)
 }
 
 pub(super) fn returned_by(function: N) -> Vec<N> {
@@ -55,12 +59,28 @@ fn is_filled_elsewhere(declaration: N) -> bool {
 }
 
 impl Lane {
+	fn list_behind(&mut self, parameter: N) -> Option<N> {
+		let (function, at) = place_among_parameters(parameter)?;
+		let call = function.parent().filter(|&call| is_call(call) && is_property_access(callee_of(call)))?;
+		let first = usize::from(callee_name(callee_of(call)) == "reduce");
+		let declaration = self.declaration_called(call).filter(|_| at == first)?;
+		self.definition_of(declaration).is_none().then(|| callee_of(callee_of(call)))
+	}
+
+	pub(super) fn value_behind(&mut self, name: N) -> Option<N> {
+		let declaration = declaration_around(name)?;
+		match declaration.kind() {
+			Kind::VariableDeclaration => declaration.initializer().or_else(|| list_walked_by(declaration)),
+			Kind::Parameter => self.list_behind(declaration),
+			_ => None,
+		}
+	}
+
 	pub(super) fn step_back(&mut self, value: N) -> Option<N> {
 		match value.kind() {
 			Kind::Identifier => {
 				let [only] = self.definitions_at(value) else { return None };
-				let variable = Some(only.node).filter(|&node| is(node, Kind::VariableDeclaration));
-				variable.or_else(|| variable_around(only.node))?.initializer()
+				self.value_behind(only.node)
 			}
 			Kind::PropertyAccessExpression
 			| Kind::ElementAccessExpression
@@ -97,7 +117,10 @@ impl Lane {
 				.any(|definition| is(definition.node, Kind::BindingElement) && definition.node.initializer().is_some());
 		if before.is_empty() && !has_fallback && self.is_declared_as_present(bare, proof) {
 			let behind = self.definitions_read(bare).iter();
-			found.extend(behind.filter(|definition| is_filled_elsewhere(definition.node)));
+			for &definition in behind.filter(|definition| is_filled_elsewhere(definition.node)) {
+				found.push(definition);
+				found.extend(self.parameters_before(definition.node));
+			}
 		}
 		for value in before {
 			self.collect_behind(value, proof, steps - 1, found);

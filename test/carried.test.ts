@@ -47,7 +47,7 @@ describe('keeps the parts of one declaration apart', () => {
 
 	test.each<[string, Files, string[]]>([
 		['when nothing is hidden', after(``), ['fixable id: remove `| null`', 'fixable id: remove the `?`']],
-		['when a cast hides a missing value', after(`run({ name: 'b' } as Shop)`), ['fixable id: remove `| null`']],
+		['when a cast hides a missing value', after(`run({ name: 'b' } as Shop)`), []],
 		[
 			'when a value is deleted',
 			after(`export const clear = (shop: Shop) => { delete (shop as { id?: string }).id }`),

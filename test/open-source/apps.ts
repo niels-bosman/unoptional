@@ -16,7 +16,6 @@ export const apps: Record<string, App> = {
 		files: {},
 		args: ['tsconfig.json'],
 		reviewedFindings: [
-			'src/components/ui/form/error.tsx:2 errorMessage',
 			'src/features/comments/api/create-comment.ts:27 mutationConfig',
 			'src/features/comments/api/delete-comment.ts:14 mutationConfig',
 			'src/features/comments/api/get-comments.ts:12 page',
@@ -61,7 +60,6 @@ export const Twist = () => {
 		args: ['tsconfig.unoptional.json'],
 		reviewedFindings: [
 			'playwright/page-objects/article-detail.page-object.ts:14 position',
-			'src/plugins/marked.ts:5 markdown',
 			'src/services/index.ts:18 page',
 		],
 		twist: {

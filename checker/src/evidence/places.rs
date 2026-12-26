@@ -73,6 +73,7 @@ impl Context<'_> {
 	fn out_of_declaration(&self, parent: N, child: N) -> Option<Step> {
 		if is(parent, Kind::Parameter) {
 			return match parent.parent().filter(|&function| is_function(function)) {
+				Some(_) if is_filled_by_framework(parent) => UNCHECKED,
 				Some(function) => argument_of(self.survey.key(function)),
 				None => FURTHER_OUT,
 			};

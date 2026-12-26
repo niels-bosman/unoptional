@@ -56,7 +56,7 @@ describe('still reports it when every part has a type', () => {
 		],
 		[
 			'next to a part without one',
-			`interface Mixed { box: { height: number }; rest: any }\nexport const run = (item: Mixed) => show(item)`,
+			`interface Mixed { box: { height: number }; rest: any }\nconst run = (item: Mixed) => show(item)\nrun({ box: { height: 1 }, rest: 1 })`,
 		],
 	])('%s', (_, code) => expectMarked(box(code, ' // ← height')))
 })

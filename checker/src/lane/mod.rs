@@ -1,11 +1,15 @@
 mod apart;
 mod arguments;
+mod claims;
 mod contents;
 mod copies;
 mod definitions;
 mod doubt;
 mod expected;
 mod exposure;
+mod fronts;
+mod holders;
+mod holes;
 mod inferred;
 mod loopholes;
 mod looseness;
@@ -29,6 +33,7 @@ use crate::syntax::*;
 use crate::workspace::{Files, is_outside};
 pub use definitions::Definition;
 pub use doubt::Proof;
+pub use fronts::Front;
 pub use looseness::arrives_unnamed;
 use offers::Offers;
 pub use offers::Search;
@@ -54,6 +59,7 @@ pub struct Lane {
 	changing: FxHashMap<(N, usize), bool>,
 	props: FxHashMap<(T, T), T>,
 	types_at: FxHashMap<N, T>,
+	checks_fields: bool,
 	visited: Option<P<SourceFile>>,
 	asked: Set<Place>,
 	offers: Offers,
@@ -87,7 +93,9 @@ impl Lane {
 		let scope = enter(&memory);
 		let checker = ManuallyDrop::new(new_checker(program));
 		drop(scope);
+		let options = program.options().get();
 		Lane {
+			checks_fields: options.get_strict_option_value(options.strict_property_initialization),
 			checker,
 			memory,
 			files,

@@ -9,6 +9,7 @@ mod empties;
 mod escapes;
 mod flows;
 mod glob;
+mod handed;
 mod index;
 mod judge;
 mod ledger;
@@ -86,7 +87,7 @@ pub fn investigate(crew: &Crew, settings: &Settings) -> Verdict {
 	let place: FxHashMap<FileId, usize> = owners.into_iter().zip(0..).collect();
 	asked.sort_by_key(|candidate| (place[&candidate.key.file], candidate.start, candidate.key.pos));
 	let reach = Reach::new(outlines, files);
-	let mut case = Case { crew, surveys, index, ledger, reach, asked, settings };
+	let mut case = Case { crew, surveys, index, ledger, reach, listed: Set::default(), asked, settings };
 	case.link();
 	case.screen();
 	case.trust();

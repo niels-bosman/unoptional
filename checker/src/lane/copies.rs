@@ -8,6 +8,7 @@ const REMADE: CheckFlags = CheckFlags::Mapped.union(CheckFlags::Synthetic);
 impl Lane {
 	fn definitions_in(&mut self, holder: N, name: &str, left_out: CheckFlags) -> &'static [Definition] {
 		let t = self.type_at(holder);
+		let t = self.checker.get_non_nullable_type(t);
 		let property = self.checker.get_property_of_type(t, name);
 		let own = property.filter(|own| !own.check_flags().intersects(left_out));
 		own.map_or(&[], |own| self.definitions_of_symbol(own))
@@ -22,7 +23,7 @@ impl Lane {
 	}
 
 	fn definitions_of_value(&mut self, value: N, left_out: CheckFlags) -> &'static [Definition] {
-		if is_property_access(value) && value.question_dot_token().is_none() {
+		if is_property_access(value) {
 			return self.definitions_in(callee_of(value), name_of(value), left_out);
 		}
 		if !is(value, Kind::Identifier) {
@@ -39,7 +40,8 @@ impl Lane {
 	}
 
 	pub fn definitions_copied(&mut self, value: N) -> &'static [Definition] {
-		self.definitions_of_value(value, REMADE)
+		let may_be_skipped = is_property_access(value) && value.question_dot_token().is_some();
+		if may_be_skipped { &[] } else { self.definitions_of_value(value, REMADE) }
 	}
 
 	pub fn definitions_spread(&mut self, holder: N, name: &str) -> &'static [Definition] {

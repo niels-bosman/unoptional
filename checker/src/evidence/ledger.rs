@@ -1,7 +1,7 @@
 use rustc_hash::FxHashMap;
 
 use super::candidates::Candidate;
-use crate::facts::{Key, Relation, Set, merge, relate};
+use crate::facts::{Key, Relation, Set, follow_all, merge, relate, related};
 use crate::lane::Definition;
 
 #[derive(Default)]
@@ -11,10 +11,12 @@ pub struct Ledger {
 	pub suppliers_by_candidate: Relation<Key, Key>,
 	pub markup_suppliers_by_candidate: Relation<Key, Key>,
 	pub mentions_by_type: Relation<Key, Key>,
+	pub types_poured: Relation<Key, Key>,
 	pub names_by_exported_type: Relation<Key, &'static str>,
 	pub reexports_by_file: Relation<Key, Key>,
 	pub fed_by_source: Relation<Key, Key>,
 	pub sources: FxHashMap<Key, Definition>,
+	pub holders_by_parameter: Relation<Key, Key>,
 	pub offers: Relation<Key, Key>,
 	pub omitted_candidates: Set<Key>,
 	pub omitted_by_tests: Relation<Key, Key>,
@@ -31,6 +33,17 @@ pub struct Ledger {
 	pub unset_names: Set<&'static str>,
 	pub names_offered: Set<&'static str>,
 	pub names_withheld: Set<&'static str>,
+}
+
+pub fn types_doubted(starts: &Set<Key>, mentions: &Relation<Key, Key>, poured: &Relation<Key, Key>) -> Set<Key> {
+	let mut doubted = follow_all(starts.iter().copied(), mentions);
+	loop {
+		let filled: Vec<Key> = doubted.iter().flat_map(|key| related(poured, key)).copied().collect();
+		if filled.iter().all(|key| doubted.contains(key)) {
+			return doubted;
+		}
+		doubted = follow_all(doubted.iter().copied().chain(filled), mentions);
+	}
 }
 
 impl Ledger {
@@ -52,10 +65,12 @@ impl Ledger {
 		merge(&mut self.suppliers_by_candidate, other.suppliers_by_candidate);
 		merge(&mut self.markup_suppliers_by_candidate, other.markup_suppliers_by_candidate);
 		merge(&mut self.mentions_by_type, other.mentions_by_type);
+		merge(&mut self.types_poured, other.types_poured);
 		merge(&mut self.names_by_exported_type, other.names_by_exported_type);
 		merge(&mut self.reexports_by_file, other.reexports_by_file);
 		merge(&mut self.fed_by_source, other.fed_by_source);
 		self.sources.extend(other.sources);
+		merge(&mut self.holders_by_parameter, other.holders_by_parameter);
 		merge(&mut self.offers, other.offers);
 		self.omitted_candidates.extend(other.omitted_candidates);
 		merge(&mut self.omitted_by_tests, other.omitted_by_tests);

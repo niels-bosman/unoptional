@@ -28,6 +28,7 @@ pub struct Case<'a> {
 	pub index: Index,
 	pub ledger: Ledger,
 	pub reach: Reach,
+	pub listed: Set<FileId>,
 	pub asked: Vec<&'static Candidate>,
 	pub settings: &'a Settings,
 }

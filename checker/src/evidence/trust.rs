@@ -150,6 +150,9 @@ pub fn record_unchecked_flows(
 			continue;
 		}
 		ledger.distrusted_types.extend(lane.types_given_unchecked(value, value));
+		for (given, filled) in lane.types_poured(value, suspects) {
+			relate(&mut ledger.types_poured, given, filled);
+		}
 		ledger.distrusted_types.extend(lane.types_let_go(value));
 		ledger.distrusted_types.extend(lane.types_spread_unchecked(value));
 		ledger.distrusted_types.extend(lane.types_forgotten(value, suspects));

@@ -41,6 +41,8 @@ impl Call {
 			Given::Value(value) if !lane.is_possibly_absent(value, candidate.proof) => {
 				if self.is_evidence {
 					relate(&mut ledger.suppliers_by_candidate, candidate.key, self.site);
+				}
+				if !survey.is_test {
 					record_sources(&lane.declarations_behind(value, candidate.proof), candidate.key, ledger);
 				}
 				return;

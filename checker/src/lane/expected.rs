@@ -117,6 +117,14 @@ impl Lane {
 		}
 	}
 
+	pub fn types_poured(&mut self, value: N, wanted: &Set<Key>) -> Vec<(Key, Key)> {
+		let Some(expected) = self.expected_among(value, wanted) else { return Vec::new() };
+		let given = self.type_at(value);
+		let (given, expected) = (self.workspace_types_in(given), self.workspace_types_in(expected));
+		let others = expected.iter().filter(|key| wanted.contains(key) && !given.contains(key));
+		others.flat_map(|&to| given.iter().map(move |&from| (from, to))).collect()
+	}
+
 	pub fn types_filled_unchecked(&mut self, value: N, target: N, wanted: &Set<Key>) -> &'static [Key] {
 		let actual = self.type_at(value);
 		let is_loose = self.is_unchecked(actual);

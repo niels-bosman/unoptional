@@ -1,6 +1,7 @@
 use tsrs_ast::Kind;
 
 use super::candidates::{Candidate, Role};
+use super::handed::is_in_signature;
 use super::index::Index;
 use super::judge::Known;
 use super::ledger::Ledger;
@@ -27,11 +28,10 @@ fn scene_of(files: &Files, node: N) -> Scene<'_> {
 }
 
 fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, Option<DeclaredReceiver>) {
-	let function = source.node.parent().filter(|_| is(source.node, Kind::Parameter));
-	let declared = function.map(|function| receiver_of(function, &scene_of(files, function)));
-	let index = function.and_then(|function| function.parameters().iter().position(|&one| one == source.node));
-	let role = match (&declared, index) {
-		(Some(declared), Some(index)) => {
+	let place = place_among_parameters(source.node);
+	let declared = place.map(|(function, _)| receiver_of(function, &scene_of(files, function)));
+	let role = match (&declared, place) {
+		(Some(declared), Some((_, index))) => {
 			Role::Parameter { receiver: declared.receiver.key, index, earlier_optionals: Vec::new() }
 		}
 		_ => Role::Property { owners: Vec::new() },
@@ -73,7 +73,7 @@ impl Case<'_> {
 	}
 
 	pub(super) fn files_around(&self, sources: &[Definition]) -> Reached {
-		let declared = sources.iter().filter(|source| !is(source.node, Kind::Parameter));
+		let declared = sources.iter().filter(|source| !is(source.node, Kind::Parameter) || is_in_signature(source));
 		let spots = declared.flat_map(|source| {
 			let named = ancestors(source.node).filter(|around| !name_of(*around).is_empty());
 			named.map(|around| (source.key.file, Name::Text(name_of(around))))
@@ -129,7 +129,12 @@ impl Case<'_> {
 			wave = sources.iter().map(|source| source.key).collect();
 			let mut found = Ledger::default();
 			let files = self.files_around(&sources);
-			for part in self.supplies_for(&self.index_of(&sources, &strict, proof), &files) {
+			let (in_signatures, others): (Vec<_>, Vec<_>) = sources.into_iter().partition(is_in_signature);
+			let mut parts = self.supplies_for(&self.index_of(&others, &strict, proof), &files);
+			if !in_signatures.is_empty() {
+				parts.extend(self.handed_to(&self.index_of(&in_signatures, &strict, proof), &files));
+			}
+			for part in parts {
 				found.absorb(part);
 			}
 			doubted.extend(found.omitted_candidates);

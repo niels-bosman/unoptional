@@ -48,5 +48,13 @@ describe('still reports by mistake', () => {
 			'a prop that cloneElement takes away',
 			`import { cloneElement, type ReactElement } from 'react'\nconst Chip = ({ label }: { label?: string }) => <i>{label}</i>\nconst Wrap = ({ children }: { children: ReactElement<any> }) => cloneElement(children, { label: undefined })\nexport const App = () => <Wrap><Chip label="a" /></Wrap>`,
 		],
+		[
+			'an item of a list that is filled from any',
+			`const pick = (id?: string) => id\ndeclare const given: any\nconst ids: string[] = [given]\nids.forEach(id => pick(id))`,
+		],
+		[
+			'a value that any changes later',
+			`import { useState } from 'react'\nconst pick = (id?: string) => id\ndeclare const given: any\nexport const App = () => { const [id, set] = useState('a'); return <i onClick={() => { set(given) }}>{pick(id)}</i> }`,
+		],
 	])('%s', (_, source) => expectMarked(inApp(source)))
 })

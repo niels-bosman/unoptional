@@ -21,6 +21,18 @@ pub(super) fn invents_its_result(declaration: N) -> bool {
 	})
 }
 
+pub(super) fn hands_on_what_it_gets(declaration: N, given: &[usize]) -> bool {
+	let names = declaration.function_like_data().and_then(|function| function.type_parameters.get());
+	let taken = given.iter().filter_map(|&at| declaration.parameters().get(at)?.type_node());
+	let taken: Vec<N> = taken.collect();
+	names.is_some_and(|names| {
+		names.nodes().iter().map(|&parameter| name_of(parameter)).any(|name| {
+			taken.iter().any(|&taken| mentions(taken, name))
+				&& declaration.type_node().is_none_or(|result| mentions(result, name))
+		})
+	})
+}
+
 fn invents_what_it_passes(declaration: N, at: usize) -> bool {
 	let names = declaration.function_like_data().and_then(|function| function.type_parameters.get());
 	let parameters = declaration.parameters();

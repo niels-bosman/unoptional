@@ -42,7 +42,7 @@ pub(super) fn is_filled_unchecked(property: P<Symbol>) -> bool {
 	})
 }
 
-fn is_unknown(t: T) -> bool {
+pub(super) fn is_unknown(t: T) -> bool {
 	is_any(t) || t.flags().intersects(TypeFlags::Unknown)
 }
 
@@ -98,36 +98,12 @@ impl Lane {
 		}
 	}
 
-	pub(super) fn is_given_unchecked(&mut self, parameter: N) -> bool {
-		let Some(function) = parameter.parent() else { return false };
-		let Some(at) = function.parameters().iter().position(|&one| one == parameter) else { return false };
-		let mut signatures = Vec::new();
-		if is(function, Kind::MethodDeclaration) {
-			for base in function.parent().into_iter().flat_map(bases_of) {
-				let t = self.type_at(base);
-				if let Some(inherited) = self.checker.get_property_of_type(t, name_of(function)) {
-					let t = self.checker.get_type_of_symbol(inherited);
-					self.signatures_in(t, &mut signatures);
-				}
-			}
-		} else if matches!(function.kind(), Kind::ArrowFunction | Kind::FunctionExpression)
-			&& let Some(expected) = self.expected_at(function)
-		{
-			self.signatures_in(expected, &mut signatures);
-		}
-		signatures.into_iter().any(|signature| {
-			let is_taken = at < signature.parameters().len() || signature.has_rest_parameter();
-			is_taken && is_unknown(self.checker.get_type_at_position_exported(signature, at))
+	pub(super) fn is_left_out_by_library(&mut self, holder: N, name: &str) -> bool {
+		let t = self.type_at(holder);
+		let t = self.checker.get_non_nullable_type(t);
+		self.checker.get_property_of_type(t, name).is_some_and(|property| {
+			property.flags().intersects(SymbolFlags::Optional) && self.definitions_of_symbol(property).is_empty()
 		})
-	}
-
-	pub(super) fn hides_empty(&mut self, value: N, proof: Proof) -> bool {
-		let bare = layers_of(value).last().unwrap_or(value);
-		let branches = branches_of(bare);
-		if branches.is_empty() {
-			return !self.is_untyped(bare) && !self.is_present_at(bare, proof);
-		}
-		branches.into_iter().any(|branch| self.hides_empty(branch, proof))
 	}
 
 	pub(super) fn is_incomplete(&mut self, cast: N, literal: N) -> bool {

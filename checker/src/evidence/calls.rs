@@ -4,13 +4,14 @@ use tsrs_ast::{self as ast, Kind};
 use super::arguments::Call;
 use super::candidates::{Candidate, Role};
 use super::escapes::is_handed_out;
+use super::handed::record_what_it_gets;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::recalled::write_names;
 use super::receivers::{DeclaredReceiver, Receiver};
 use super::survey::Survey;
 use super::templates::{Mentions, Template, record_hidden_uses};
-use super::uses::{Use, can_name_receiver, use_of};
+use super::uses::{Use, calls_through_super, can_name_receiver, use_of};
 use crate::crew::Crew;
 use crate::facts::{Key, Set, relate};
 use crate::lane::Lane;
@@ -43,7 +44,7 @@ impl Recorder<'_> {
 	fn call(&mut self, receiver: &Receiver, call: N, start: u32) {
 		let site = Key::site(self.survey.id, start);
 		let is_recursive = ancestors(call).any(|parent| self.survey.key(parent) == receiver.key);
-		let is_evidence = !self.survey.is_test && !is_recursive;
+		let is_evidence = !self.survey.is_test && !is_recursive && !is(callee_of(call), Kind::SuperKeyword);
 		if is_evidence {
 			relate(&mut self.ledger.uses_by_receiver, receiver.key, site);
 		}
@@ -70,6 +71,11 @@ impl Recorder<'_> {
 	}
 
 	fn found(&mut self, receiver: Receiver, found: Use, start: u32) {
+		if let Use::Value(base) = found {
+			for call in calls_through_super(base) {
+				self.call(&receiver, call, start);
+			}
+		}
 		match found {
 			Use::Export => {
 				self.ledger.exported_receivers.insert(receiver.key);
@@ -112,8 +118,12 @@ impl Recorder<'_> {
 		}
 	}
 
-	fn expectations(&mut self) {
+	fn expectations(&mut self, index: &Index) {
 		for (receiver, node) in std::mem::take(&mut self.values) {
+			if index.holds_sources {
+				let asked = self.parameters.get(&receiver.key).map_or(&[][..], Vec::as_slice);
+				record_what_it_gets(self.lane, self.survey, node, asked, self.ledger);
+			}
 			let is_unchecked = self.lane.is_called_unchecked(node);
 			if is_unchecked.is_none() && !is_handed_out(node) {
 				continue;
@@ -183,7 +193,7 @@ impl<'a> Callers<'a> {
 			}
 		}
 		recorder.callbacks(index);
-		recorder.expectations();
+		recorder.expectations(index);
 		record_hidden_uses(mentions, &template, recorder.ledger);
 	}
 }

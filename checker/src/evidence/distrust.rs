@@ -3,24 +3,26 @@ use tsrs_ast::Kind;
 use super::calls::Callers;
 use super::candidates::{Candidate, Role};
 use super::judge::Known;
+use super::ledger::types_doubted;
 use super::reach::Reached;
 use super::recalled::{facts_about, facts_in, write_parts};
 use super::stages::{Case, reversed};
 use super::survey::Survey;
 use super::trust::record_unchecked_flows;
 use super::visits::{Inputs, Stage};
-use crate::facts::{Key, Set, follow_all, related};
+use crate::facts::{Key, Set, follow_all, merge, related};
 use crate::lane::{Definition, MICROS_BEFORE_TYPES, Proof};
 use crate::syntax::*;
 
 const MICROS_PER_KB_TRUSTED: u64 = 14;
 
+fn owners_of(source: &Definition) -> impl Iterator<Item = Key> {
+	let file = source.key.file;
+	type_owners(source.node).map(move |owner| key_in(file, owner))
+}
+
 impl Case<'_> {
 	pub(super) fn filled_unchecked(&self, sources: &[Definition], reached: &Reached, in_tests: bool) -> Vec<Key> {
-		let owners_of = |source: &Definition| {
-			let file = source.key.file;
-			type_owners(source.node).map(move |owner| key_in(file, owner))
-		};
 		let types = follow_all(sources.iter().flat_map(owners_of), &reversed(&self.ledger.mentions_by_type));
 		let files = self.crew.world.files;
 		let found = self.visit(
@@ -36,8 +38,13 @@ impl Case<'_> {
 				record_unchecked_flows(lane, survey, files, &types, &reached.parts_of(survey), ledger);
 			},
 		);
-		let faked = found.into_iter().flat_map(|ledger| ledger.distrusted_types);
-		let faked = follow_all(faked, &self.ledger.mentions_by_type);
+		let mut poured = self.ledger.types_poured.clone();
+		let mut faked = self.ledger.distrusted_types.clone();
+		for ledger in found {
+			merge(&mut poured, ledger.types_poured);
+			faked.extend(ledger.distrusted_types);
+		}
+		let faked = types_doubted(&faked, &self.ledger.mentions_by_type, &poured);
 		let is_faked = |source: &&Definition| owners_of(source).any(|owner| faked.contains(&owner));
 		sources.iter().filter(is_faked).map(|source| source.key).collect()
 	}
@@ -52,12 +59,17 @@ impl Case<'_> {
 			let feeding = if is_optional(source.node) { &feeds_null } else { &feeds_any };
 			!is(source.node, Kind::Parameter) && feeding.contains(&source.key)
 		};
-		let fields: Vec<Definition> = self.ledger.sources.values().copied().filter(is_field).collect();
-		if !fields.is_empty() {
-			let filled = self.filled_unchecked(&fields, &self.files_around(&fields), false);
-			let doubted = follow_all(filled, &self.ledger.fed_by_source);
-			self.ledger.omitted_candidates.extend(doubted.intersection(&own));
+		let fields = self.ledger.sources.values().copied().filter(is_field);
+		let distrusted =
+			types_doubted(&self.ledger.distrusted_types, &self.ledger.mentions_by_type, &self.ledger.types_poured);
+		let is_distrusted = |source: &Definition| owners_of(source).any(|owner| distrusted.contains(&owner));
+		let (doubted, others): (Vec<Definition>, Vec<_>) = fields.partition(is_distrusted);
+		let mut filled: Vec<Key> = doubted.iter().map(|source| source.key).collect();
+		if !others.is_empty() {
+			filled.extend(self.filled_unchecked(&others, &self.files_around(&others), false));
 		}
+		let doubted = follow_all(filled, &self.ledger.fed_by_source);
+		self.ledger.omitted_candidates.extend(doubted.intersection(&own));
 	}
 
 	pub fn trust(&mut self) {

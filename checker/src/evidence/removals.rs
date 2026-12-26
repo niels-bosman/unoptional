@@ -1,5 +1,6 @@
 use tsrs_ast::Kind;
 
+use super::doubts::record_sources;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::reach::Parts;
@@ -145,9 +146,12 @@ impl Change<'_> {
 			}
 		};
 		let Some((holder, removed)) = target else { return };
-		for (name, definitions) in lane.properties_at(holder, self.names) {
-			if removed.is_some_and(|removed| removed != name) {
-				continue;
+		let held = lane.properties_at(holder, self.names).into_iter();
+		for (_, definitions) in held.filter(|(name, _)| removed.is_none_or(|removed| removed == *name)) {
+			if let Some(value) = given.filter(|_| !self.survey.is_test) {
+				for candidate in self.index.candidates.among(definitions) {
+					record_sources(&lane.declarations_behind(value, candidate.proof), candidate.key, ledger);
+				}
 			}
 			self.omit(definitions, change, ledger, |proof| match given {
 				Some(value) if proof == Proof::AgainstNull => lane.is_possibly_absent(value, proof),
