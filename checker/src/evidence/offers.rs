@@ -29,7 +29,9 @@ impl Case<'_> {
 	pub(super) fn parts_that_may_supply(&self, survey: &Survey, index: &Index, files: &Reached) -> Parts {
 		let mut places: Vec<Key> = Vec::new();
 		if files.has(survey.id) {
-			places.extend(survey.literals.iter().chain(&survey.changes).map(|&node| survey.place_of(node)));
+			let classes = survey.bases.iter().map(|(class, _)| class);
+			let nodes = survey.literals.iter().chain(&survey.changes).chain(classes);
+			places.extend(nodes.map(|&node| survey.place_of(node)));
 			places.sort_unstable();
 			places.dedup();
 			places.retain(|&place| self.may_offer(place, index));

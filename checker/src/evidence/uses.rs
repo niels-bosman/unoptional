@@ -79,6 +79,29 @@ fn use_of_expression(name: N) -> Use {
 	}
 }
 
+pub fn is_rendered(hook: N) -> bool {
+	hook.parent().is_some_and(|call| is_call(call) && callee_name(callee_of(call)).starts_with("renderHook"))
+}
+
+pub fn class_built_on(base: N) -> Option<N> {
+	let class = ancestors(base).nth(2).filter(|class| class.class_like_data().is_some())?;
+	bases_of(class)
+		.any(|named| is(named, Kind::ExpressionWithTypeArguments) && named.expression() == Some(base))
+		.then_some(class)
+}
+
+pub fn calls_through_super(base: N) -> Vec<N> {
+	let mut found = Vec::new();
+	if let Some(class) = class_built_on(base) {
+		walk(class, &mut |node| {
+			if is_call(node) && is(callee_of(node), Kind::SuperKeyword) {
+				found.push(node);
+			}
+		});
+	}
+	found
+}
+
 fn is_only_named(name: N, parent: N) -> bool {
 	matches!(parent.kind(), Kind::ImportSpecifier | Kind::ImportClause | Kind::TypeQuery | Kind::JsxClosingElement)
 		|| ast::is_part_of_type_node(name)

@@ -1,28 +1,38 @@
 use tsrs_ast::{Kind, is_type_node};
 
-use super::containers::untyped_calls_in;
+use super::claimed::really_checks;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::places::{Place, place_of};
-use super::reach::Parts;
-use super::supply::spread_in;
 use super::survey::Survey;
-use super::unread_lines::{is_silenced, is_unverifiable, silenced_lines};
+use super::unread_lines::is_unverifiable;
 use crate::facts::{Key, Set, components_shown_in_comments, relate, words_in};
 use crate::lane::{Definition, Lane};
 use crate::syntax::*;
 use crate::workspace::Files;
 
-fn record_place(key: Key, mention: N, survey: &Survey, index: &Index, ledger: &mut Ledger) {
+fn record_place(lane: &mut Lane, key: Key, mention: N, survey: &Survey, index: &Index, ledger: &mut Ledger) {
 	let place = place_of(mention, survey, &index.type_names);
-	if matches!(place, Place::Unchecked) || is_ambient(mention) {
+	let is_unchecked = match place {
+		Place::Unchecked => true,
+		Place::Guard(predicate) => !really_checks(lane, predicate),
+		Place::Checked | Place::Argument(_) => false,
+	};
+	if is_unchecked || is_ambient(mention) {
 		ledger.distrusted_types.insert(key);
 	} else if let Place::Argument(receiver) = place {
 		relate(&mut ledger.receivers_by_arriving_type, key, receiver);
 	}
 }
 
-fn record_mention(name: N, definition: &Definition, survey: &Survey, index: &Index, ledger: &mut Ledger) {
+fn record_mention(
+	lane: &mut Lane,
+	name: N,
+	definition: &Definition,
+	survey: &Survey,
+	index: &Index,
+	ledger: &mut Ledger,
+) {
 	let Some(parent) = name.parent() else { return };
 	let is_own_name = definition.node.name() == Some(name);
 	let is_exported_here = definition.key.file == survey.id && has_modifier(definition.node, Kind::ExportKeyword);
@@ -35,7 +45,7 @@ fn record_mention(name: N, definition: &Definition, survey: &Survey, index: &Ind
 		for owner in type_owners(name) {
 			relate(&mut ledger.mentions_by_type, survey.key(owner), definition.key);
 		}
-		record_place(definition.key, name, survey, index, ledger);
+		record_place(lane, definition.key, name, survey, index, ledger);
 	}
 }
 
@@ -82,7 +92,7 @@ fn record_type_queries(lane: &mut Lane, survey: &Survey, index: &Index, ledger: 
 			for owner in type_owners(query) {
 				relate(&mut ledger.mentions_by_type, survey.key(owner), key);
 			}
-			record_place(key, query, survey, index, ledger);
+			record_place(lane, key, query, survey, index, ledger);
 		}
 	}
 }
@@ -114,68 +124,11 @@ pub fn record_mentions(lane: &mut Lane, survey: &Survey, index: &Index, files: &
 		.filter(|&&name| can_name_a_type(name, index) && is_handwritten(name, survey.file))
 	{
 		for definition in lane.definitions_at(name).iter().filter(|definition| is_type_declaration(definition.node)) {
-			record_mention(name, definition, survey, index, ledger);
+			record_mention(lane, name, definition, survey, index, ledger);
 		}
 	}
 	record_type_queries(lane, survey, index, ledger);
 	for &literal in survey.type_literals.iter().filter(|&&node| is_handwritten(node, survey.file)) {
-		record_place(survey.key(literal), literal, survey, index, ledger);
-	}
-}
-
-fn is_empty_collection(value: N) -> bool {
-	is(value, Kind::NewExpression)
-		&& value.arguments().is_empty()
-		&& matches!(callee_name(callee_of(value)), "Array" | "Map" | "Set" | "WeakMap" | "WeakSet")
-}
-
-pub fn record_unchecked_flows(
-	lane: &mut Lane,
-	survey: &Survey,
-	files: &Files,
-	suspects: &Set<Key>,
-	parts: &Parts,
-	ledger: &mut Ledger,
-) {
-	let literals = || survey.literals.iter().filter(|&&literal| parts.has(literal, survey));
-	let lines = silenced_lines(files.text(survey.id));
-	if !lines.is_empty() {
-		for &literal in literals().filter(|&&literal| is_silenced(literal, survey, &lines)) {
-			ledger.distrusted_types.extend(lane.types_expected_at(literal, suspects));
-		}
-	}
-	for &value in survey.flows.iter().filter(|&&value| parts.has(value, survey) && !is_empty_collection(value)) {
-		ledger.distrusted_types.extend(lane.types_filled_unchecked(value, value, suspects));
-		if !is_any_layer_handwritten(value, survey.file) {
-			continue;
-		}
-		ledger.distrusted_types.extend(lane.types_given_unchecked(value, value));
-		ledger.distrusted_types.extend(lane.types_let_go(value));
-		ledger.distrusted_types.extend(lane.types_spread_unchecked(value));
-		ledger.distrusted_types.extend(lane.types_forgotten(value, suspects));
-		ledger.distrusted_types.extend(lane.types_changed_by_callee(value));
-		for call in untyped_calls_in(value) {
-			ledger.distrusted_types.extend(lane.types_invented_by(call, value, suspects));
-		}
-	}
-	for &(target, value) in survey.overwrites.iter().filter(|(_, value)| parts.has(*value, survey)) {
-		ledger.distrusted_types.extend(lane.types_overwritten_unchecked(target, value));
-	}
-	for &(class, base) in survey.bases.iter().filter(|(class, _)| parts.has(*class, survey)) {
-		ledger.distrusted_types.extend(lane.types_inherited_unchecked(class, base));
-		ledger.distrusted_types.extend(lane.types_made_up_by(base));
-	}
-	for &literal in literals() {
-		ledger.distrusted_types.extend(lane.types_forgotten(literal, suspects));
-		ledger.distrusted_types.extend(lane.types_of_methods(literal));
-		for spread in literal.properties().iter().filter_map(|&property| spread_in(property)) {
-			if is_any_layer_handwritten(spread, survey.file) {
-				ledger.distrusted_types.extend(lane.types_filled_unchecked(spread, literal, suspects));
-				ledger.distrusted_types.extend(lane.types_given_unchecked(spread, literal));
-				for call in untyped_calls_in(spread) {
-					ledger.distrusted_types.extend(lane.types_invented_by(call, literal, suspects));
-				}
-			}
-		}
+		record_place(lane, survey.key(literal), literal, survey, index, ledger);
 	}
 }

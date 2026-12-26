@@ -45,7 +45,7 @@ impl Scene<'_> {
 			owner: self.owner_of(node),
 			start: original_start(node, self.file)?,
 			role,
-			proof: Proof::OfTypes,
+			proof: Proof::OF_TYPES,
 			blanks: Vec::new(),
 			advice: String::new(),
 			never_passed: "",
@@ -109,7 +109,7 @@ impl Scene<'_> {
 		Some(match (mark, default) {
 			(Some(mark), _) => self.removal(candidate, node, end_of(mark) - 1, end_of(mark), "remove the `?`"),
 			(None, Some(value)) => {
-				self.removal_of_default(Candidate { proof: Proof::OfValues, ..candidate }, node, value)
+				self.removal_of_default(Candidate { proof: Proof::OF_VALUES, ..candidate }, node, value)
 			}
 			(None, None) => candidate,
 		})

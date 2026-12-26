@@ -25,6 +25,7 @@ pub struct Index {
 	pub member_names: Set<&'static str>,
 	pub type_names: Set<&'static str>,
 	pub typed_values: Set<&'static str>,
+	pub generics: Set<&'static str>,
 	pub namespace_names: Set<&'static str>,
 	pub reexported: Relation<&'static str, FileId>,
 	pub links: Vec<Link>,
@@ -52,15 +53,9 @@ impl Index {
 	fn receive(&mut self, ledger: &mut Ledger, declared: &DeclaredReceiver) {
 		let receiver = &declared.receiver;
 		self.receivers.insert(receiver.key, receiver.clone());
-		if declared.is_exported {
-			ledger.exported_receivers.insert(receiver.key);
-		}
-		if declared.is_handed_out {
-			ledger.handed_out_receivers.insert(receiver.key);
-		}
-		if declared.is_leaked {
-			ledger.leaked_receivers.insert(receiver.key);
-		}
+		ledger.exported_receivers.extend(declared.is_exported.then_some(receiver.key));
+		ledger.handed_out_receivers.extend(declared.is_handed_out.then_some(receiver.key));
+		ledger.leaked_receivers.extend(declared.is_leaked.then_some(receiver.key));
 	}
 
 	fn declare(&mut self, receivers: &[DeclaredReceiver], ledger: &mut Ledger) {
@@ -76,7 +71,12 @@ impl Index {
 		}
 	}
 
-	pub fn of_others(&self, candidates: &[&'static Candidate], receivers: &[DeclaredReceiver]) -> Index {
+	pub fn of_others(
+		&self,
+		candidates: &[&'static Candidate],
+		receivers: &[DeclaredReceiver],
+		ledger: &mut Ledger,
+	) -> Index {
 		let mut index = Index {
 			candidates: candidates.iter().copied().collect(),
 			namespace_names: self.namespace_names.clone(),
@@ -84,7 +84,7 @@ impl Index {
 			holds_sources: true,
 			..Index::default()
 		};
-		index.declare(receivers, &mut Ledger::default());
+		index.declare(receivers, ledger);
 		index.follow_links();
 		index
 	}
@@ -99,6 +99,7 @@ impl Index {
 		}
 		self.type_names.extend(&survey.type_names);
 		self.typed_values.extend(&survey.typed_values);
+		self.generics.extend(&survey.generics);
 		for name in &survey.reexported {
 			relate(&mut self.reexported, name, survey.id);
 		}
@@ -106,9 +107,7 @@ impl Index {
 		if let Some(path) = file_name.strip_suffix(".vue") {
 			let key = Key::component(survey.id);
 			let name = base_name(path);
-			let receiver =
-				Receiver { key, name, root: None, is_traceable: false, is_component: true, is_member: false };
-			self.receivers.insert(key, receiver);
+			self.receivers.insert(key, Receiver::of_component(key, name));
 			ledger.exported_receivers.insert(key);
 			relate(&mut self.receivers_by_declaration, key, key);
 		}
@@ -122,6 +121,7 @@ impl Index {
 		self.member_names.extend(other.member_names);
 		self.type_names.extend(other.type_names);
 		self.typed_values.extend(other.typed_values);
+		self.generics.extend(other.generics);
 		merge(&mut self.reexported, other.reexported);
 		self.links.extend(other.links);
 	}
