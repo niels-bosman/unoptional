@@ -21,6 +21,8 @@ const read = (parameters: string, body: string, given = 'parse().hash') =>
 	main(`const read = (${parameters}) => { ${body} } // ← hash`, `read(${given})`)
 
 const RISKY = read('hash: Hash | undefined', 'return hash?.pairs ?? []')
+const readNextTo = (other: string, body: string) =>
+	read(`hash: Hash | undefined, ${other}`, body, 'parse().hash, JSON.parse("1")')
 const SURE = read('hash: Hash | undefined', 'return [hash]')
 
 const statusOf = async (files: Files) => {
@@ -105,6 +107,13 @@ describe('sees that the code expects a missing value in', () => {
 			'a field that is read from its object',
 			read('block: { hash?: Hash }', 'return block.hash?.pairs', '{ hash: parse().hash }'),
 		],
+		['a longer condition', readNextTo('ready: boolean', 'if (ready && hash) return hash.pairs')],
+		['the middle of a chain', readNextTo('ready: boolean', 'return ready && hash && hash.pairs')],
+		['the opposite of a longer condition', readNextTo('ready: boolean', 'return !(ready || hash)')],
+		['a second fallback', readNextTo('other: Hash | null', 'return other ?? hash ?? 1')],
+		['a condition that chooses', readNextTo('ready: boolean', 'if (ready ? hash : !ready) return 1')],
+		['the condition of a loop', read('hash: Hash | undefined', 'for (; hash; ) return hash.pairs')],
+		['the condition behind a loop', read('hash: Hash | undefined', 'do { isHash(1) } while (hash)')],
 	])('%s', async (_, files) => {
 		expect(await statusOf(files)).toEqual(['warning parser'])
 	})
@@ -119,6 +128,15 @@ describe('is sure when', () => {
 			'the code only asks yes or no',
 			main('const read = (open?: boolean) => { if (open) return 1 } // ← open', 'read(parse().open)'),
 		],
+		[
+			'the code only asks yes or no after something else',
+			main(
+				'const read = (text: string, open?: boolean) => { if (text && open) return 1 } // ← open',
+				`read('a', parse().open)`,
+			),
+		],
+		['the code only passes it on after something else', readNextTo('ready: boolean', 'return ready && hash')],
+		['a loop only starts with it', readNextTo('ready: boolean', 'for (hash; ready; ) return 1')],
 		[
 			'the code checks for another kind of missing',
 			read('hash: Hash | null', 'return hash === undefined ? [] : hash.pairs'),
