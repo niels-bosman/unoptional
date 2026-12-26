@@ -11,7 +11,7 @@ use super::receivers::{DeclaredReceiver, receiver_of};
 use super::scene::Scene;
 use super::stages::{Case, reversed};
 use crate::facts::{Key, Set, follow_all, relate};
-use crate::lane::{Definition, Proof};
+use crate::lane::{About, Definition, Proof};
 use crate::syntax::*;
 use crate::workspace::Files;
 
@@ -22,6 +22,14 @@ pub fn record_sources(sources: &[Definition], fed: Key, ledger: &mut Ledger) {
 	}
 }
 
+fn is_followed(source: &Definition) -> bool {
+	source.key.is_items()
+		|| source.key.is_results()
+		|| source.key.is_told()
+		|| !is(source.node, Kind::Parameter)
+		|| !is_optional(source.node)
+}
+
 fn scene_of(files: &Files, node: N) -> Scene<'_> {
 	let file = file_of(node);
 	Scene { files, file, id: files.id(file) }
@@ -30,6 +38,7 @@ fn scene_of(files: &Files, node: N) -> Scene<'_> {
 fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, Option<DeclaredReceiver>) {
 	let place = place_among_parameters(source.node);
 	let declared = place.map(|(function, _)| receiver_of(function, &scene_of(files, function)));
+	let declared = declared.map(|declared| DeclaredReceiver { is_leaked: false, ..declared });
 	let role = match (&declared, place) {
 		(Some(declared), Some((_, index))) => {
 			Role::Parameter { receiver: declared.receiver.key, index, earlier_optionals: Vec::new() }
@@ -38,7 +47,7 @@ fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, 
 	};
 	let candidate = Candidate {
 		key: source.key,
-		declaration: source.key,
+		declaration: source.key.of_node(),
 		name: name_of(source.node),
 		owner: "",
 		start: 0,
@@ -53,29 +62,35 @@ fn as_candidate(source: Definition, proof: Proof, files: &Files) -> (Candidate, 
 }
 
 impl Case<'_> {
-	fn index_of(&self, sources: &[Definition], strict: &Set<Key>, proof: Proof) -> Index {
+	fn index_of(&self, sources: &[Definition], strict: &Set<Key>, proof: Proof, ledger: &mut Ledger) -> Index {
 		let (mut candidates, mut receivers) = (Vec::new(), Vec::new());
 		for &source in sources {
-			let proof = if strict.contains(&source.key) { Proof::OfValues } else { proof };
+			let proof = match source.key {
+				key if key.is_items() => proof.on(About::Items),
+				key if key.is_name() => proof.on(About::Name),
+				key if key.is_results() => proof.on(About::Results),
+				key if key.is_told() => proof.on(About::Told),
+				key if strict.contains(&key) => Proof::OF_VALUES,
+				_ => proof,
+			};
 			let (candidate, declared) = as_candidate(source, proof, self.crew.world.files);
 			candidates.push(&*Box::leak(Box::new(candidate)));
 			receivers.extend(declared);
 		}
-		self.index.of_others(&candidates, &receivers)
+		self.index.of_others(&candidates, &receivers, ledger)
 	}
 
 	fn sources_of(&self, wave: &Set<Key>, proof: Proof) -> Vec<Definition> {
 		let feeds_wave = |key: &Key| self.ledger.fed_by_source[key].iter().any(|fed| wave.contains(fed));
 		let sources = self.ledger.sources.values().copied();
-		sources
-			.filter(|source| (proof == Proof::AgainstNull || !is_optional(source.node)) && feeds_wave(&source.key))
-			.collect()
+		sources.filter(|source| (proof.against_null || is_followed(source)) && feeds_wave(&source.key)).collect()
 	}
 
 	pub(super) fn files_around(&self, sources: &[Definition]) -> Reached {
 		let declared = sources.iter().filter(|source| !is(source.node, Kind::Parameter) || is_in_signature(source));
 		let spots = declared.flat_map(|source| {
-			let named = ancestors(source.node).filter(|around| !name_of(*around).is_empty());
+			let own = Some(source.node).filter(|&node| is(node, Kind::VariableDeclaration));
+			let named = own.into_iter().chain(ancestors(source.node)).filter(|around| !name_of(*around).is_empty());
 			named.map(|around| (source.key.file, Name::Text(name_of(around))))
 		});
 		self.reach.files_naming(spots)
@@ -84,7 +99,7 @@ impl Case<'_> {
 	fn sources_feeding(&self, defaults: &Set<Key>) -> (Vec<Definition>, Set<Key>) {
 		let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
 		let sources = self.ledger.sources.values().copied();
-		(sources.filter(|source| !is_optional(source.node) && strict.contains(&source.key)).collect(), strict)
+		(sources.filter(|source| is_followed(source) && strict.contains(&source.key)).collect(), strict)
 	}
 
 	fn settle(&self, defaults: &mut Set<Key>, doubted: impl IntoIterator<Item = Key>) -> Set<Key> {
@@ -97,7 +112,10 @@ impl Case<'_> {
 		let asked = defaults.clone();
 		let (sources, strict) = self.sources_feeding(&defaults);
 		if !sources.is_empty() {
-			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict, Proof::OfValues) };
+			let index = Index {
+				asks_tests: true,
+				..self.index_of(&sources, &strict, Proof::OF_VALUES, &mut Ledger::default())
+			};
 			let found = self.supplies_for(&index, &self.files_around(&sources));
 			self.settle(&mut defaults, found.into_iter().flat_map(|part| part.omitted_by_tests.into_keys()));
 		}
@@ -111,14 +129,19 @@ impl Case<'_> {
 	fn doubt_about(&mut self, judged: &[&Candidate], proof: Proof) {
 		let own: Set<Key> = judged.iter().map(|candidate| candidate.key).collect();
 		let mut wave = own.clone();
-		let defaults = judged.iter().filter(|candidate| candidate.proof == Proof::OfValues);
+		let defaults = judged.iter().filter(|candidate| candidate.proof == Proof::OF_VALUES);
 		let defaults: Set<Key> = defaults.map(|candidate| candidate.key).collect();
 		let mut asked: Set<(Key, bool)> = Set::default();
-		let mut doubted = Set::default();
+		let mut doubted: Set<Key> = Set::default();
 		loop {
-			let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
+			let fed_by = reversed(&self.ledger.fed_by_source);
+			let strict = follow_all(defaults.iter().copied(), &fed_by);
+			let settled = follow_all(doubted.iter().copied(), &self.ledger.fed_by_source);
+			let open = follow_all(own.difference(&settled).copied(), &fed_by);
 			let mut sources = self.sources_of(&wave, proof);
-			sources.retain(|source| asked.insert((source.key, strict.contains(&source.key))));
+			sources.retain(|source| {
+				open.contains(&source.key) && asked.insert((source.key, strict.contains(&source.key)))
+			});
 			if sources.is_empty() {
 				break;
 			}
@@ -130,13 +153,20 @@ impl Case<'_> {
 			let mut found = Ledger::default();
 			let files = self.files_around(&sources);
 			let (in_signatures, others): (Vec<_>, Vec<_>) = sources.into_iter().partition(is_in_signature);
-			let mut parts = self.supplies_for(&self.index_of(&others, &strict, proof), &files);
+			let index = self.index_of(&others, &strict, proof, &mut found);
+			let mut parts = self.supplies_for(&index, &files);
 			if !in_signatures.is_empty() {
-				parts.extend(self.handed_to(&self.index_of(&in_signatures, &strict, proof), &files));
+				let index = self.index_of(&in_signatures, &strict, proof, &mut Ledger::default());
+				parts.extend(self.handed_to(&index, &files));
 			}
 			for part in parts {
 				found.absorb(part);
 			}
+			let is_unseen = |candidate: &&Candidate| match candidate.role {
+				Role::Parameter { receiver, .. } => self.is_called_unseen(&index.receivers[&receiver], &found),
+				_ => false,
+			};
+			doubted.extend(index.candidates.iter().filter(is_unseen).map(|candidate| candidate.key));
 			doubted.extend(found.omitted_candidates);
 			self.ledger.absorb(Ledger {
 				fed_by_source: found.fed_by_source,
@@ -158,9 +188,9 @@ impl Case<'_> {
 		let (warnings, errors): (Vec<&Candidate>, Vec<_>) = judged.into_iter().partition(is_warning);
 		for judged in [errors, warnings] {
 			let (against_null, others): (Vec<_>, Vec<_>) =
-				judged.iter().copied().partition(|candidate| candidate.proof == Proof::AgainstNull);
-			self.doubt_about(&others, Proof::OfTypes);
-			self.doubt_about(&against_null, Proof::AgainstNull);
+				judged.iter().copied().partition(|candidate| candidate.proof.against_null);
+			self.doubt_about(&others, Proof::OF_TYPES);
+			self.doubt_about(&against_null, Proof::AGAINST_NULL);
 			self.doubt_unchecked(&judged);
 		}
 	}

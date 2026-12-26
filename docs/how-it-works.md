@@ -31,9 +31,11 @@ A warning means that production code is kept loose for its tests. The production
 Silence is not proof that an optional is needed. When unoptional cannot see every caller, it says nothing:
 
 - **Unchecked data:** a type that is filled by `JSON.parse`, `any`, `as`, a type guard, a library's generic, also when it only reaches your callback, or code under `@ts-ignore`, and every type inside it. One untyped part is enough, such as a function in an object that returns `any`. The same goes for a value that is read from such an object: after `open(JSON.parse(text))` or `open(row as Shop)`, nothing that `open` passes on from it counts as passed. The types of a TanStack query or mutation do count, because its own function is checked against them.
+- **Items that nobody checked:** a list, `Set`, `Map` or promise that is filled from such data, also with `push`, a loop, a ref or a state, and also in part. After `const ids: string[] = [row.id]`, where `row` is `any`, no item counts as passed. The same goes for an array that is made with only a length, and for a lookup or a `switch` by a name that was never checked.
+- **Results that nobody checked:** what a callback, a prop, or a method of an interface or an abstract class gives back, when one of the functions behind it returns such data.
 - **Values that may be missing after all:** a value that is read with `?.` or `!` where its type says that is not needed, that is looked up by name in a record, that comes from `process.env` or `import.meta.env`, that a form of React Hook Form holds, or that has a spare without it, as in `box ?? { width: 1 }`. The code then knows something that the type does not say. So does a value that is only said to be there, such as a field with `name!: string` or a ref that starts as `null!`, and a parameter that a decorator fills in.
 - **Functions that promise too much:** `Object.entries` and `Object.values` of an object with optional fields, `JSON.stringify` of something that may be `undefined`, and `{ ...defaults, ...options }`, where an `undefined` in `options` wins. A `| null` also stays when the value comes from a field that a library may leave out, because many libraries put `null` there.
-- **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`.
+- **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`. This also counts for each function that only hands the value on: when plain JavaScript, Svelte, Astro, a story or untyped code calls it, or nobody does, nothing that it hands on counts as passed.
 - **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.
 - **Other people's code:** exports of a package without `"private": true`, or with it but also with `files` or `publishConfig`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
@@ -42,8 +44,8 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 ### Known limits
 
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
-- Values that contradict their type can fool it, for example from a wrong `.d.ts` file. It follows a value of type `any`, but not once it is an item of a list with a type: after `const ids: string[] = [row.id]`, where `row` is `any`, each item counts as a `string`.
-- It does not see that a value is taken away by React's `cloneElement`.
+- Values that contradict their type can fool it, for example from a wrong `.d.ts` file. It follows a value of type `any`, but not when you put it in a field of an object that you write yourself, and then give that object to something that asks for another type with the same field. It also loses untyped data that goes through three types in a row.
+- It is silent about more than it has to be. [The gaps](gaps/README.md) say what it misses, and why.
 - A `null` or `undefined` is only found where it is written. It is not found behind the name of a type, as in `type Id = string | null`, or in a property of a class.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 

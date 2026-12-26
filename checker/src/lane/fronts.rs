@@ -2,6 +2,8 @@ use tsrs_ast::Kind;
 use tsrs_checker::Signature;
 use tsrs_core::P;
 
+use super::arguments::place_among_arguments;
+use super::later::set_by_setter;
 use super::loopholes::is_unknown;
 use super::{Definition, Lane, T};
 use crate::syntax::*;
@@ -58,18 +60,15 @@ impl Lane {
 	}
 
 	pub fn parameter_filled_by(&mut self, value: N) -> Option<Definition> {
-		let call = value.parent().filter(|&parent| is_call_or_new(parent))?;
-		let at = call.arguments().iter().position(|&argument| argument == value)?;
-		if call.arguments()[..=at].iter().any(|&argument| is(argument, Kind::SpreadElement)) {
-			return None;
-		}
+		let (call, at) = place_among_arguments(value)?;
 		let declaration = self.declaration_called(call).filter(|declaration| declaration.body().is_none())?;
 		declaration.parameters().get(at).and_then(|&parameter| self.definition_of(parameter))
 	}
 
 	fn front_among(&mut self, expected: &[P<Signature>], at: usize) -> Front {
 		let mut front = Front::default();
-		for &signature in expected.iter().filter(|signature| at < signature.parameters().len()) {
+		let is_taken = |signature: &&P<Signature>| at < signature.parameters().len() || signature.has_rest_parameter();
+		for &signature in expected.iter().filter(is_taken) {
 			front.is_unchecked |= is_unknown(self.checker.get_type_at_position_exported(signature, at));
 			let before = parameter_at(signature, at).and_then(|parameter| self.definition_of(parameter));
 			front.before.extend(before);
@@ -80,6 +79,16 @@ impl Lane {
 	pub fn front_of(&mut self, function: N, at: usize) -> Front {
 		let expected = self.signatures_expected_of(function);
 		self.front_among(&expected, at)
+	}
+
+	pub(super) fn front_of_setter(&mut self, element: N) -> Front {
+		let mut front = Front::default();
+		for setter in set_by_setter(element).handed {
+			let given = self.front_of(setter, 0);
+			front.is_unchecked |= given.is_unchecked;
+			front.before.extend(given.before);
+		}
+		front
 	}
 
 	pub fn parameters_taken_by(&mut self, value: N) -> Vec<(usize, Definition)> {

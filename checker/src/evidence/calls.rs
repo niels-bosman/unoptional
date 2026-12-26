@@ -10,8 +10,8 @@ use super::ledger::Ledger;
 use super::recalled::write_names;
 use super::receivers::{DeclaredReceiver, Receiver};
 use super::survey::Survey;
-use super::templates::{Mentions, Template, record_hidden_uses};
-use super::uses::{Use, calls_through_super, can_name_receiver, use_of};
+use super::templates::{Mentions, Template, note_mentions, record_hidden_uses};
+use super::uses::{Use, calls_through_super, can_name_receiver, class_built_on, is_rendered, use_of};
 use crate::crew::Crew;
 use crate::facts::{Key, Set, relate};
 use crate::lane::Lane;
@@ -31,13 +31,10 @@ pub struct Callers<'a> {
 struct Recorder<'a> {
 	lane: &'a mut Lane,
 	survey: &'a Survey,
+	index: &'a Index,
 	parameters: &'a Parameters,
 	ledger: &'a mut Ledger,
 	values: Vec<(Receiver, N)>,
-}
-
-fn is_rendered(hook: N) -> bool {
-	hook.parent().is_some_and(|call| is_call(call) && callee_name(callee_of(call)).starts_with("renderHook"))
 }
 
 impl Recorder<'_> {
@@ -62,7 +59,8 @@ impl Recorder<'_> {
 		if is_handed_out(node) {
 			self.ledger.handed_out_receivers.insert(receiver.key);
 		}
-		if receiver.is_component || crashes_the_compiler {
+		let is_shown_unseen = receiver.is_component && !self.index.holds_sources && class_built_on(node).is_none();
+		if is_shown_unseen || crashes_the_compiler {
 			self.ledger.leaked_receivers.insert(receiver.key);
 		}
 		if !crashes_the_compiler {
@@ -92,7 +90,8 @@ impl Recorder<'_> {
 			}
 			Use::Value(node) if is_story(self.survey.file.get().file_name()) || is_rendered(node) => {
 				self.ledger.passed_around_receivers.insert(receiver.key);
-				self.ledger.leaked_receivers.insert(receiver.key);
+				let is_typed = self.index.holds_sources && self.lane.is_called_unchecked(node, &[]) == Some(false);
+				self.ledger.leaked_receivers.extend((!is_typed).then_some(receiver.key));
 			}
 			Use::Value(node) if self.survey.is_test || (receiver.is_component && is_selector(node)) => {}
 			Use::Value(node) => self.value(receiver, node),
@@ -100,11 +99,11 @@ impl Recorder<'_> {
 		}
 	}
 
-	fn callbacks(&mut self, index: &Index) {
+	fn callbacks(&mut self) {
 		for (node, declared) in &self.survey.callbacks {
 			let receiver = &declared.receiver;
 			if self.survey.is_test
-				|| !index.receivers.contains_key(&receiver.key)
+				|| !self.index.receivers.contains_key(&receiver.key)
 				|| !is_handwritten(*node, self.survey.file)
 			{
 				continue;
@@ -118,13 +117,15 @@ impl Recorder<'_> {
 		}
 	}
 
-	fn expectations(&mut self, index: &Index) {
+	fn expectations(&mut self) {
 		for (receiver, node) in std::mem::take(&mut self.values) {
-			if index.holds_sources {
+			let mut places = Vec::new();
+			if self.index.holds_sources {
 				let asked = self.parameters.get(&receiver.key).map_or(&[][..], Vec::as_slice);
 				record_what_it_gets(self.lane, self.survey, node, asked, self.ledger);
+				places.extend(asked.iter().filter_map(|candidate| candidate.place()));
 			}
-			let is_unchecked = self.lane.is_called_unchecked(node);
+			let is_unchecked = self.lane.is_called_unchecked(node, &places);
 			if is_unchecked.is_none() && !is_handed_out(node) {
 				continue;
 			}
@@ -163,11 +164,11 @@ impl<'a> Callers<'a> {
 	}
 
 	pub fn record(&self, lane: &mut Lane, member: usize, survey: &Survey, ledger: &mut Ledger) {
-		let index = self.index;
-		let receiver_names = &self.names_by_member[member];
+		let (index, receiver_names) = (self.index, &self.names_by_member[member]);
 		let template = Template::of(survey.file);
 		let mut mentions = Mentions::default();
-		let mut recorder = Recorder { lane, survey, parameters: &self.parameters, ledger, values: Vec::new() };
+		let parameters = &self.parameters;
+		let mut recorder = Recorder { lane, survey, index, parameters, ledger, values: Vec::new() };
 		for (_, names) in survey.names.iter().filter(|(text, _)| receiver_names.contains(*text)) {
 			for &name in names.iter().filter(|&&name| can_name_receiver(name, index)) {
 				let Some(start) = original_start(name, survey.file) else { continue };
@@ -177,11 +178,7 @@ impl<'a> Callers<'a> {
 				}
 				let receivers = index.receivers_of(recorder.lane.definitions_at(name));
 				if template.exists() {
-					for receiver in receivers.iter().filter(|receiver| !receiver.is_component) {
-						let (starts, spelled) = mentions.entry(receiver.key).or_default();
-						starts.insert(start);
-						spelled.insert(name.text());
-					}
+					note_mentions(&mut mentions, &receivers, name, start);
 				}
 				for receiver in receivers {
 					if template.is_in_other_file {
@@ -192,8 +189,8 @@ impl<'a> Callers<'a> {
 				}
 			}
 		}
-		recorder.callbacks(index);
-		recorder.expectations(index);
+		recorder.callbacks();
+		recorder.expectations();
 		record_hidden_uses(mentions, &template, recorder.ledger);
 	}
 }

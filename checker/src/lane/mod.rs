@@ -1,23 +1,41 @@
 mod apart;
 mod arguments;
+mod asked;
+mod behind;
+mod checks;
+mod choices;
 mod claims;
+mod clones;
 mod contents;
+mod contexts;
 mod copies;
 mod definitions;
 mod doubt;
+mod doubts;
 mod expected;
 mod exposure;
+mod feeds;
 mod fronts;
+mod guards;
+mod handing;
 mod holders;
 mod holes;
 mod inferred;
+mod items;
+mod later;
 mod loopholes;
 mod looseness;
 mod members;
+mod names;
 mod offers;
 mod origins;
+mod passing;
+mod poured;
 mod presence;
+mod proof;
 mod props;
+mod results;
+mod untyped;
 
 use std::mem::ManuallyDrop;
 
@@ -30,13 +48,14 @@ use tsrs_core::arena::{Region, RegionScope, ScratchScope, enter_thread_arena};
 use crate::facts::{Key, Set};
 use crate::recall::Place;
 use crate::syntax::*;
-use crate::workspace::{Files, is_outside};
+use crate::workspace::Files;
 pub use definitions::Definition;
-pub use doubt::Proof;
+use doubts::Doubts;
 pub use fronts::Front;
 pub use looseness::arrives_unnamed;
 use offers::Offers;
 pub use offers::Search;
+pub use proof::{About, Proof};
 
 const SEARCH_DEPTH: usize = 4;
 pub const MICROS_BEFORE_NAMES: u64 = 5_000;
@@ -52,11 +71,12 @@ pub struct Lane {
 	files: &'static Files,
 	definitions: FxHashMap<P<Symbol>, &'static [Definition]>,
 	present: FxHashMap<(T, TypeFlags), bool>,
-	doubted: FxHashMap<(N, Proof), bool>,
+	doubts: Doubts,
 	unchecked: Vec<FxHashMap<T, bool>>,
 	workspace_types: FxHashMap<T, &'static [Key]>,
 	apart: Vec<FxHashMap<(T, T), &'static [Key]>>,
 	changing: FxHashMap<(N, usize), bool>,
+	clones: FxHashMap<N, Vec<N>>,
 	props: FxHashMap<(T, T), T>,
 	types_at: FxHashMap<N, T>,
 	checks_fields: bool,
@@ -101,11 +121,12 @@ impl Lane {
 			files,
 			definitions: FxHashMap::default(),
 			present: FxHashMap::default(),
-			doubted: FxHashMap::default(),
+			doubts: Doubts::default(),
 			unchecked: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			workspace_types: FxHashMap::default(),
 			apart: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			changing: FxHashMap::default(),
+			clones: FxHashMap::default(),
 			props: FxHashMap::default(),
 			types_at: FxHashMap::default(),
 			visited: None,
@@ -125,28 +146,16 @@ impl Lane {
 
 	pub fn forget_nodes(&mut self) {
 		self.types_at.clear();
-		self.doubted.clear();
-	}
-
-	pub fn note_asks<R>(&mut self, visited: P<SourceFile>, work: impl FnOnce(&mut Lane) -> R) -> (R, Set<Place>) {
-		self.visited = Some(visited);
-		let result = work(self);
-		self.visited = None;
-		(result, std::mem::take(&mut self.asked))
-	}
-
-	fn note(&mut self, node: N) {
-		let Some(visited) = self.visited else { return };
-		let file = file_of(node);
-		if file != visited && !is_outside(file.get().file_name()) {
-			let statement = statement_at(file, offset(node.pos()));
-			self.asked.insert((self.files.id(file), statement as u32));
-		}
+		self.forget_doubts();
 	}
 
 	pub(super) fn symbol_at(&mut self, node: N) -> Option<P<Symbol>> {
 		self.note(node);
-		self.checker.get_symbol_at_location_exported(node)
+		let shorthand = node.parent().filter(|&parent| is(parent, Kind::ShorthandPropertyAssignment));
+		match shorthand {
+			Some(parent) => self.checker.get_shorthand_assignment_value_symbol(Some(parent)),
+			None => self.checker.get_symbol_at_location_exported(node),
+		}
 	}
 
 	pub(super) fn signature_of(&mut self, call: N) -> P<Signature> {

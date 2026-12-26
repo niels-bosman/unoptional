@@ -50,12 +50,12 @@ describe('keeps the parts of one declaration apart', () => {
 		['when a cast hides a missing value', after(`run({ name: 'b' } as Shop)`), []],
 		[
 			'when a value is deleted',
-			after(`export const clear = (shop: Shop) => { delete (shop as { id?: string }).id }`),
+			after(`const clear = (shop: Shop) => { delete (shop as { id?: string }).id }\nclear({ id: 'a', name: 'b' })`),
 			['fixable id: remove `| null`'],
 		],
 		[
 			'when a cast hides null',
-			after(`declare const maybe: string | null\nrun({ id: maybe as string, name: 'b' })`),
+			after(`declare const load: () => string | null\nrun({ id: load() as string, name: 'b' })`),
 			['fixable id: remove the `?`'],
 		],
 	])('%s', async (_, files, parts) => expect(await partsIn(files)).toEqual(parts))

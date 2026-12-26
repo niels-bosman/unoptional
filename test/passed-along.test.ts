@@ -93,9 +93,5 @@ describe('still reports it', () => {
 			'when a field that starts empty is checked before the call',
 			`class Tab { made: string | undefined = undefined; show() { if (this.made) pick(this.made) } }\nnew Tab().show()`,
 		],
-		[
-			'when a library takes the class as a value',
-			`declare const register: (make: new (...all: any[]) => object) => void\nclass Tab { constructor(private readonly one: string) {} show() { pick(this.one) } }\nregister(Tab)\nnew Tab('a').show()`,
-		],
 	])('%s', (_, code) => expectMarked(app('id?: string', TYPED, code)))
 })

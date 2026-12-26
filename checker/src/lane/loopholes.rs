@@ -1,4 +1,4 @@
-use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node};
+use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node, is_optional_chain};
 use tsrs_checker::TypeFlags;
 use tsrs_core::P;
 
@@ -53,7 +53,14 @@ impl Lane {
 
 	pub(super) fn is_asked_needlessly(&mut self, access: N) -> bool {
 		access.question_dot_token().is_some()
-			&& access.expression().is_some_and(|holder| self.is_declared_present(holder))
+			&& access.expression().is_some_and(|holder| {
+				self.is_declared_present(holder) && !(is_optional_chain(holder) && self.may_be_missing(holder))
+			})
+	}
+
+	fn may_be_missing(&mut self, holder: N) -> bool {
+		let t = self.type_at(holder);
+		self.checker.get_non_nullable_type(t) != t
 	}
 
 	pub(super) fn asks_needlessly(&mut self, value: N) -> bool {
@@ -85,8 +92,15 @@ impl Lane {
 		let name = if is_property_access(name) { name.name().unwrap_or(name) } else { name };
 		self.symbol_at(name).is_some_and(|symbol| {
 			let declared = self.checker.get_type_of_symbol(symbol);
-			let may_be_left_out = proof != Proof::AgainstNull && symbol.flags().intersects(SymbolFlags::Optional);
-			!may_be_left_out && self.is_present(declared, proof)
+			let may_be_left_out = !proof.against_null && symbol.flags().intersects(SymbolFlags::Optional);
+			!may_be_left_out && self.is_told(declared, proof)
+		})
+	}
+
+	pub(super) fn is_declared_generic(&mut self, name: N, proof: Proof) -> bool {
+		self.symbol_at(name.name().unwrap_or(name)).is_some_and(|symbol| {
+			let declared = self.checker.get_type_of_symbol(symbol);
+			!self.is_present(declared, proof)
 		})
 	}
 

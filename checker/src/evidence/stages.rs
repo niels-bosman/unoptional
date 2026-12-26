@@ -3,6 +3,7 @@ use std::hash::Hash;
 use super::calls::Callers;
 use super::candidates::{Candidate, Role};
 use super::index::Index;
+use super::inherited::record_inherited;
 use super::judge::{Judgement, Known, judge};
 use super::ledger::Ledger;
 use super::namespaces::record_namespaces;
@@ -14,13 +15,10 @@ use super::survey::Survey;
 use super::trust::record_mentions;
 use super::visits::{Inputs, Stage};
 use crate::crew::Crew;
-use crate::facts::{
-	FileId, Relation, Set, merge, relate, related, words_in, words_in_code_blocks, words_outside_inline_code,
-};
+use crate::facts::{FileId, Relation, Set, merge, relate, related};
 use crate::lane::{MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
 use crate::protocol::Settings;
 use crate::recall::Facts;
-use crate::threads::{parallel, threads};
 
 pub struct Case<'a> {
 	pub crew: &'a Crew,
@@ -65,30 +63,6 @@ impl Case<'_> {
 		for part in found {
 			self.ledger.absorb(part);
 		}
-	}
-
-	fn record_names_outside_projects(&mut self) {
-		let files = self.crew.world.files;
-		let is_loaded = |file| self.crew.members.iter().any(|member| member.loaded.contains(&file));
-		let is_page = |file| files.name(file).ends_with(".mdx");
-		let is_prose = |file| files.name(file).ends_with(".md");
-		let outside: Vec<FileId> = files
-			.ids()
-			.filter(|&file| {
-				files.is_source(file) && (!files.is_test(file) || is_page(file) || is_prose(file)) && !is_loaded(file)
-			})
-			.collect();
-		let words = parallel(&outside, threads(), |&file| {
-			let text = files.text(file);
-			if is_prose(file) {
-				words_in_code_blocks(text).collect()
-			} else if is_page(file) {
-				words_outside_inline_code(text).collect()
-			} else {
-				words_in(text).collect::<Set<_>>()
-			}
-		});
-		self.ledger.names_used_outside.extend(words.into_iter().flatten());
 	}
 
 	pub fn link(&mut self) {
@@ -150,6 +124,7 @@ impl Case<'_> {
 				let parts = parts_of(survey);
 				if !parts.is_empty() {
 					record_supplies(lane, survey, index, &names, &parts, ledger);
+					record_inherited(lane, survey, index, &names, &parts, ledger);
 					record_removals(lane, survey, index, &names, &parts, ledger);
 					merge(&mut ledger.offers, lane.take_offers());
 				}
@@ -158,7 +133,7 @@ impl Case<'_> {
 	}
 
 	pub fn screen(&mut self) {
-		self.record_names_outside_projects();
+		self.record_outsiders();
 		let candidates = self.open_candidates(Known::Names);
 		let receivers = candidates.iter().filter_map(|candidate| match candidate.role {
 			Role::Parameter { receiver, .. } => Some(receiver),

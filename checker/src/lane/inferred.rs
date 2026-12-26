@@ -4,7 +4,7 @@ use super::{Lane, T};
 use crate::facts::{Key, Set};
 use crate::syntax::*;
 
-fn mentions(root: N, name: &str) -> bool {
+pub(super) fn mentions(root: N, name: &str) -> bool {
 	let is_only_part =
 		is(root, Kind::TypeReference) && last_name_of(root.as_type_reference_node().type_name).contains("Partial");
 	!is_only_part
@@ -12,12 +12,35 @@ fn mentions(root: N, name: &str) -> bool {
 			|| root.for_each_child(&mut |child| mentions(child, name)))
 }
 
+fn is_asked_for(written: N, name: &str) -> bool {
+	match written.kind() {
+		Kind::FunctionType => written.type_node().is_some_and(|result| mentions(result, name)),
+		_ => mentions(written, name),
+	}
+}
+
+fn is_taken_by_result(result: N, name: &str) -> bool {
+	is(result, Kind::FunctionType)
+		&& result
+			.parameters()
+			.iter()
+			.filter_map(|parameter| parameter.type_node())
+			.any(|written| is_asked_for(written, name))
+}
+
 pub(super) fn invents_its_result(declaration: N) -> bool {
 	let Some(function) = declaration.function_like_data() else { return false };
 	let Some(names) = function.type_parameters.get() else { return false };
-	names.nodes().iter().map(|&parameter| name_of(parameter)).any(|name| {
-		!declaration.parameters().iter().any(|&parameter| mentions(parameter, name))
-			&& declaration.type_node().is_none_or(|result| mentions(result, name))
+	let is_given = |name: &str| declaration.parameters().iter().any(|&parameter| mentions(parameter, name));
+	let given: Vec<&str> =
+		names.nodes().iter().map(|&generic| name_of(generic)).filter(|name| is_given(name)).collect();
+	names.nodes().iter().any(|&generic| {
+		let limit = generic.as_type_parameter_declaration().constraint;
+		let is_derived = limit.is_some_and(|limit| given.iter().any(|given| mentions(limit, given)));
+		let name = name_of(generic);
+		!is_given(name)
+			&& !is_derived
+			&& declaration.type_node().is_none_or(|result| mentions(result, name) && !is_taken_by_result(result, name))
 	})
 }
 

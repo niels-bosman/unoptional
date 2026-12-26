@@ -5,7 +5,7 @@ use super::doubts::record_sources;
 use super::ledger::Ledger;
 use super::survey::Survey;
 use crate::facts::{Key, relate};
-use crate::lane::{Lane, Proof};
+use crate::lane::Lane;
 use crate::syntax::*;
 
 enum Given {
@@ -47,7 +47,7 @@ impl Call {
 				}
 				return;
 			}
-			Given::Nothing if candidate.proof == Proof::AgainstNull => return,
+			Given::Nothing if candidate.proof.against_null || candidate.proof.is_inside() => return,
 			Given::Value(value) if !survey.is_test => lane.definitions_copied(value),
 			_ => &[],
 		};

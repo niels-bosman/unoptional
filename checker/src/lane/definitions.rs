@@ -42,17 +42,15 @@ impl Lane {
 	}
 
 	pub fn definitions_at(&mut self, node: N) -> &'static [Definition] {
-		let shorthand = node.parent().filter(|&parent| is(parent, Kind::ShorthandPropertyAssignment));
-		let symbol = match shorthand {
-			Some(parent) => {
-				self.note(node);
-				self.checker.get_shorthand_assignment_value_symbol(Some(parent))
-			}
-			None => self.symbol_at(node),
-		};
-		let Some(symbol) = symbol else { return &[] };
+		let Some(symbol) = self.symbol_at(node) else { return &[] };
 		let is_alias = symbol.flags().intersects(SymbolFlags::Alias);
 		let symbol = if is_alias { self.checker.get_aliased_symbol(symbol) } else { symbol };
 		self.definitions_of_symbol(symbol)
+	}
+
+	pub(super) fn value_at(&mut self, name: N) -> Option<Definition> {
+		let is_read = |node: N| !is_type_declaration(node) && !is(node, Kind::SetAccessor);
+		let mut values = self.definitions_at(name).iter().filter(|definition| is_read(definition.node));
+		values.next().copied().filter(|_| values.next().is_none())
 	}
 }

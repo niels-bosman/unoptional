@@ -92,7 +92,8 @@ impl Case<'_> {
 
 	pub(super) fn handed_to(&mut self, index: &Index, files: &Reached) -> Vec<Ledger> {
 		self.list_holders(files);
-		let holders = index.candidates.iter().flat_map(|own| related(&self.ledger.holders_by_parameter, &own.key));
+		let holders =
+			index.candidates.iter().flat_map(|own| related(&self.ledger.holders_by_parameter, &own.declaration));
 		let holders: Set<FileId> = holders.map(|holder| holder.file).collect();
 		self.visit(
 			(MICROS_BEFORE_TYPES, MICROS_PER_KB_HANDED),

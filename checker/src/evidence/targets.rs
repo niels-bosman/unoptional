@@ -25,9 +25,24 @@ impl World {
 		(is_path || self.workspace.has_package(specifier)) && !is_asset(specifier)
 	}
 
-	fn target_by_path(&self, from: FileId, specifier: &str) -> Option<FileId> {
+	pub(super) fn target_by_path(&self, from: FileId, specifier: &str) -> Option<FileId> {
 		let path = resolve(folder_of(self.files.name(from)), specifier);
-		let endings = ["", ".ts", ".tsx", ".mts", ".cts", ".vue", ".d.ts", "/index.ts", "/index.tsx"];
+		let endings = [
+			"",
+			".ts",
+			".tsx",
+			".mts",
+			".cts",
+			".vue",
+			".d.ts",
+			"/index.ts",
+			"/index.tsx",
+			".js",
+			".jsx",
+			".mjs",
+			".cjs",
+			"/index.js",
+		];
 		let script = [("cjsx", "ctsx"), ("mjsx", "mtsx"), ("jsx", "tsx"), ("cjs", "cts"), ("mjs", "mts"), ("js", "ts")]
 			.iter()
 			.find_map(|(js, ts)| Some(format!("{}.{ts}", path.strip_suffix(js)?.strip_suffix('.')?)));

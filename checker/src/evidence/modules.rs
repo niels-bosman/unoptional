@@ -28,6 +28,10 @@ fn names_taken_by(declaration: N) -> Option<Vec<&'static str>> {
 	Some(names.collect())
 }
 
+fn takes_only_types(declaration: N) -> bool {
+	is(declaration, Kind::ImportDeclaration) && declaration.import_clause().is_some_and(|clause| clause.is_type_only())
+}
+
 fn record_unresolved(world: &World, survey: &Survey, declaration: N, ledger: &mut Ledger) {
 	let words = words_in(world.files.text(survey.id));
 	match names_taken_by(declaration) {
@@ -44,6 +48,9 @@ fn record_specifiers(world: &World, lane: &mut Lane, survey: &Survey, ledger: &m
 		let targets: Vec<FileId> = files_among(lane.definitions_at(specifier)).collect();
 		let leads_to_source = targets.iter().any(|&file| !is_declaration_file(world.files.name(file)));
 		let parent = specifier.parent().expect("a specifier has a declaration");
+		if !takes_only_types(parent) {
+			ledger.imported_files.extend(targets.iter().copied().map(Key::file));
+		}
 		if !leads_to_source && world.should_resolve(specifier.text()) {
 			record_unresolved(world, survey, parent, ledger);
 		} else if world.workspace.has_module(specifier.text()) && !lane.is_known(specifier) {

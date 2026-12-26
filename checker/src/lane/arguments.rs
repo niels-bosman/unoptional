@@ -16,6 +16,13 @@ fn depends_on_the_call(signature: P<Signature>, at: usize) -> bool {
 		})
 }
 
+pub(super) fn place_among_arguments(value: N) -> Option<(N, usize)> {
+	let call = value.parent().filter(|&parent| is_call_or_new(parent))?;
+	let at = call.arguments().iter().position(|&argument| argument == value)?;
+	let is_spread_before = call.arguments()[..=at].iter().any(|&argument| is(argument, Kind::SpreadElement));
+	(!is_spread_before).then_some((call, at))
+}
+
 impl Lane {
 	pub(super) fn signatures_offered(&mut self, call: N) -> &'static [P<Signature>] {
 		let callee = callee_of(call);
@@ -37,12 +44,15 @@ impl Lane {
 		}
 	}
 
+	pub(super) fn bound_for(&mut self, value: N) -> Option<T> {
+		let (call, at) = place_among_arguments(value)?;
+		let taken = self.declaration_called(call)?.parameters().get(at)?.type_node()?;
+		let t = self.type_at(taken);
+		self.checker.get_base_constraint_of_type(t).filter(|_| t.flags().intersects(TypeFlags::TypeParameter))
+	}
+
 	pub(super) fn parameter_type_for(&mut self, value: N) -> Option<T> {
-		let call = value.parent().filter(|&parent| is_call_or_new(parent))?;
-		let at = call.arguments().iter().position(|&argument| argument == value)?;
-		if call.arguments()[..=at].iter().any(|&argument| is(argument, Kind::SpreadElement)) {
-			return None;
-		}
+		let (call, at) = place_among_arguments(value)?;
 		let &[only] = self.signatures_offered(call) else { return None };
 		let is_rest = only.has_rest_parameter() && at + 1 >= only.parameters().len();
 		(!is_rest && !depends_on_the_call(only, at)).then(|| self.checker.get_type_at_position_exported(only, at))

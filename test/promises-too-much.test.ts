@@ -52,14 +52,17 @@ describe('stays silent when TypeScript cannot tell which overload runs', () => {
 })
 
 describe('stays silent when a later spread can undo a value', () => {
-	const merge = (type: string, given: string) =>
-		`const base = { id: 'a' }\ntype Options = ${type}\ndeclare const isThere: <T>(one: T | null | undefined) => one is T\nexport const run = (options: Options, more?: Options) => { const all: { id: string } = { ...base, ...${given} }; return [more, pick(all.id)] }`
+	const merge = (type: string, first: string, given: string) =>
+		`const base = { id: 'a' }\ntype Options = ${type}\ndeclare const isThere: <T>(one: T | null | undefined) => one is T\nconst run = (options: Options, more?: Options) => { const all: { id: string } = { ...base, ...${given} }; return [more, pick(all.id)] }\nrun(${first})\nrun(${first}, { id: 'c' })`
 
 	test.each([
 		['', 'options'],
 		[' that is only there sometimes', '(isThere(more) ? more : {})'],
 	])('of an object%s', (_, given) =>
-		expectSilencedBy(app(OPTIONAL, merge('{ id: string }', given)), app(OPTIONAL, merge('{ id?: string }', given))),
+		expectSilencedBy(
+			app(OPTIONAL, merge('{ id: string }', `{ id: 'b' }`, given)),
+			app(OPTIONAL, merge('{ id?: string }', '{}', given)),
+		),
 	)
 
 	test('but not when the value is written after it', () =>

@@ -1,7 +1,7 @@
 use tsrs_ast::Kind;
 
 use crate::facts::Key;
-use crate::lane::{Definition, Lane, Proof};
+use crate::lane::{About, Definition, Lane, Proof};
 use crate::syntax::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,6 +65,11 @@ impl Supply {
 		self.property().and_then(value_in)
 	}
 
+	fn value_for(&self, proof: Proof) -> Option<N> {
+		let method = self.property().filter(|&property| proof.about == About::Results && is_function(property));
+		method.or_else(|| self.value())
+	}
+
 	fn spreads_after(&self) -> impl DoubleEndedIterator<Item = N> {
 		let properties = self.literal.properties();
 		let later = self.written.map_or(properties, |at| &properties[at + 1..]);
@@ -86,7 +91,7 @@ impl Supply {
 		if let Some(holder) = self.last_spread(lane) {
 			return lane.definitions_spread(holder, self.name).to_vec();
 		}
-		self.value().map_or(Vec::new(), |value| lane.declarations_behind(value, proof))
+		self.value_for(proof).map_or(Vec::new(), |value| lane.declarations_behind(value, proof))
 	}
 
 	pub fn changed(&self, lane: &mut Lane) -> Vec<Key> {
@@ -113,10 +118,23 @@ impl Supply {
 			holders = self.spreads_after().collect();
 		}
 		holders.into_iter().any(|holder| lane.may_hold_null(holder, self.name))
-			|| self.value().is_some_and(|value| lane.is_possibly_absent(value, Proof::AgainstNull))
+			|| self.value().is_some_and(|value| lane.is_possibly_absent(value, Proof::AGAINST_NULL))
+	}
+
+	fn is_taken_by_clone(&self, lane: &mut Lane, proof: Proof) -> bool {
+		if !is(self.literal, Kind::JsxAttributes) || proof.is_inside() {
+			return false;
+		}
+		lane.props_cloned_around(self.literal).into_iter().any(|props| {
+			let cloned = Supply::of(props, self.name).value();
+			cloned.is_some_and(|value| lane.is_possibly_absent(value, proof))
+		})
 	}
 
 	pub fn given(&self, lane: &mut Lane, proof: Proof) -> Given {
+		if self.is_taken_by_clone(lane, proof) {
+			return Given::Empty;
+		}
 		if !self.children.is_empty() {
 			let is_absent = match self.children[..] {
 				[only] if is(only, Kind::JsxExpression) => {
@@ -126,7 +144,11 @@ impl Supply {
 			};
 			return if is_absent { Given::Empty } else { Given::Value };
 		}
-		if proof != Proof::AgainstNull {
+		if proof.is_inside() {
+			let is_untyped = self.value_for(proof).is_some_and(|value| lane.is_possibly_absent(value, proof));
+			return if is_untyped { Given::Empty } else { Given::Value };
+		}
+		if !proof.against_null {
 			return if self.is_present(lane, proof) { Given::Value } else { Given::Empty };
 		}
 		if self.may_be_null(lane) {

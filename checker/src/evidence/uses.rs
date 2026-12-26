@@ -79,7 +79,11 @@ fn use_of_expression(name: N) -> Use {
 	}
 }
 
-fn class_built_on(base: N) -> Option<N> {
+pub fn is_rendered(hook: N) -> bool {
+	hook.parent().is_some_and(|call| is_call(call) && callee_name(callee_of(call)).starts_with("renderHook"))
+}
+
+pub fn class_built_on(base: N) -> Option<N> {
 	let class = ancestors(base).nth(2).filter(|class| class.class_like_data().is_some())?;
 	bases_of(class)
 		.any(|named| is(named, Kind::ExpressionWithTypeArguments) && named.expression() == Some(base))

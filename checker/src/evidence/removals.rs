@@ -88,10 +88,10 @@ impl Change<'_> {
 			for (name, definitions) in lane.properties_at(holder, self.names) {
 				self.omit(definitions, merge, ledger, |proof| {
 					let mut changing = parts.iter().skip(1);
-					if proof == Proof::AgainstNull {
-						changing.any(|&part| lane.may_hold_null(part, name))
-					} else {
-						changing.any(|&part| lane.may_hold(part, name) && !lane.surely_holds(part, name))
+					match proof {
+						_ if proof.is_inside() => false,
+						Proof::AGAINST_NULL => changing.any(|&part| lane.may_hold_null(part, name)),
+						_ => changing.any(|&part| lane.may_hold(part, name) && !lane.surely_holds(part, name)),
 					}
 				});
 			}
@@ -102,12 +102,10 @@ impl Change<'_> {
 		let value = if is_call(cast) { cast.arguments().first().copied() } else { layers_of(cast).last() };
 		let Some(value) = value.filter(|_| !is_call(cast) || lane.is_invented(cast)) else { return };
 		for (name, definitions) in lane.properties_at(cast, self.names) {
-			self.omit(definitions, cast, ledger, |proof| {
-				if proof == Proof::AgainstNull {
-					lane.may_hold_null(value, name)
-				} else {
-					!lane.surely_holds(value, name)
-				}
+			self.omit(definitions, cast, ledger, |proof| match proof {
+				_ if proof.is_inside() => false,
+				Proof::AGAINST_NULL => lane.may_hold_null(value, name),
+				_ => !lane.surely_holds(value, name),
 			});
 		}
 	}
@@ -115,7 +113,7 @@ impl Change<'_> {
 	fn unnamed(&self, lane: &mut Lane, literal: N, ledger: &mut Ledger) {
 		let properties = literal.properties();
 		for (at, &property) in properties.iter().enumerate().filter(|&(_, &property)| arrives_unnamed(property)) {
-			let proofs = [Proof::OfTypes, Proof::AgainstNull].map(|proof| lane.may_empty(property, proof));
+			let proofs = [Proof::OF_TYPES, Proof::AGAINST_NULL].map(|proof| lane.may_empty(property, proof));
 			if proofs == [false, false] {
 				continue;
 			}
@@ -126,7 +124,9 @@ impl Change<'_> {
 			for (name, definitions) in held {
 				let is_set_later = properties[at + 1..].iter().any(|&later| name_of(later) == name);
 				if !is_set_later && lane.may_be_named(property, name) {
-					self.omit(definitions, property, ledger, |proof| proofs[usize::from(proof == Proof::AgainstNull)]);
+					self.omit(definitions, property, ledger, |proof| {
+						!proof.is_inside() && proofs[usize::from(proof.against_null)]
+					});
 				}
 			}
 		}
@@ -154,9 +154,9 @@ impl Change<'_> {
 				}
 			}
 			self.omit(definitions, change, ledger, |proof| match given {
-				Some(value) if proof == Proof::AgainstNull => lane.is_possibly_absent(value, proof),
-				Some(value) => lane.is_possibly_absent(value, Proof::OfTypes),
-				None => proof != Proof::AgainstNull,
+				Some(value) if proof != Proof::OF_VALUES => lane.is_possibly_absent(value, proof),
+				Some(value) => lane.is_possibly_absent(value, Proof::OF_TYPES),
+				None => !proof.against_null && !proof.is_inside(),
 			});
 		}
 	}

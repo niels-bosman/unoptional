@@ -1,17 +1,12 @@
 use tsrs_ast::{Kind, SymbolFlags};
 
 use super::inferred::hands_on_what_it_gets;
-use super::{Lane, Proof, is_any, parts_of};
+use super::{About, Lane, Proof, is_any, parts_of};
 use crate::syntax::*;
 
-fn is_called_on(call: N, owner: &str, names: &[&str]) -> bool {
+pub(super) fn is_called_on(call: N, owner: &str, names: &[&str]) -> bool {
 	let callee = callee_of(call);
 	is_property_access(callee) && names.contains(&callee_name(callee)) && text_of(Some(callee_of(callee))) == owner
-}
-
-fn pretends_to_be_given(argument: N) -> bool {
-	let bare = layers_of(argument).last().unwrap_or(argument);
-	bare != argument && (is(bare, Kind::NullKeyword) || (is(bare, Kind::Identifier) && bare.text() == "undefined"))
 }
 
 pub(super) fn names_a_key(element: N, holder: N) -> bool {
@@ -22,17 +17,14 @@ pub(super) fn names_a_key(element: N, holder: N) -> bool {
 }
 
 impl Lane {
-	pub(super) fn is_key_claimed(&mut self, access: N) -> bool {
-		if !is(access, Kind::ElementAccessExpression) {
-			return false;
-		}
-		let key = access.as_element_access_expression().argument_expression;
-		let written = if is(key, Kind::Identifier) { self.step_back(key).unwrap_or(key) } else { key };
-		let claim = layers_of(written).find(|layer| is(*layer, Kind::AsExpression));
-		claim.and_then(|claim| Some((claim, claim.expression()?))).is_some_and(|(claim, given)| {
-			let (claimed, given) = (self.type_at(claim), self.type_at(given));
-			!self.checker.is_type_assignable_to_exported(given, claimed)
-		})
+	pub(super) fn pretends_to_be_given(&mut self, argument: N) -> bool {
+		let bare = layers_of(argument).last().unwrap_or(argument);
+		let missing = match bare.kind() {
+			Kind::NullKeyword => Proof::AGAINST_NULL,
+			Kind::Identifier if bare.text() == "undefined" => Proof::OF_TYPES,
+			_ => return false,
+		};
+		bare != argument && (self.never_ends(argument) || self.is_present_at(argument, missing))
 	}
 
 	fn hands_on_untyped(&mut self, call: N) -> bool {
@@ -53,7 +45,7 @@ impl Lane {
 
 	fn writes_nothing(&mut self, call: N) -> bool {
 		let written = call.arguments().first().filter(|_| is_called_on(call, "JSON", &["stringify"]));
-		written.is_some_and(|&written| !self.is_present_at(written, Proof::OfTypes))
+		written.is_some_and(|&written| !self.is_present_at(written, Proof::OF_TYPES))
 	}
 
 	fn may_be_another_overload(&mut self, call: N, proof: Proof) -> bool {
@@ -93,9 +85,10 @@ impl Lane {
 	}
 
 	pub(super) fn claims_too_much(&mut self, call: N, proof: Proof) -> bool {
-		call.arguments().iter().any(|&argument| pretends_to_be_given(argument))
+		(call.arguments().iter().any(|&argument| self.pretends_to_be_given(argument))
+			&& self.handed_on(call, About::Items, None).is_empty())
 			|| self.hands_on_untyped(call)
-			|| (proof != Proof::AgainstNull && (self.lists_optional_fields(call) || self.writes_nothing(call)))
+			|| (!proof.against_null && (self.lists_optional_fields(call) || self.writes_nothing(call)))
 			|| self.may_be_another_overload(call, proof)
 	}
 }

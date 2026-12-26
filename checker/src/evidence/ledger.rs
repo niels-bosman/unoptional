@@ -26,8 +26,10 @@ pub struct Ledger {
 	pub handed_out_receivers: Set<Key>,
 	pub distrusted_types: Set<Key>,
 	pub open_modules: Set<Key>,
+	pub imported_files: Set<Key>,
 	pub accessed_names: Set<&'static str>,
 	pub names_used_outside: Set<&'static str>,
+	pub names_used_untyped: Set<&'static str>,
 	pub names_near_unresolved_imports: Set<&'static str>,
 	pub members_named_aside: Set<&'static str>,
 	pub unset_names: Set<&'static str>,
@@ -59,6 +61,14 @@ impl Ledger {
 		}
 	}
 
+	pub fn joining(parts: Vec<Ledger>) -> Ledger {
+		let mut joined = Ledger::default();
+		for part in parts {
+			joined.absorb(part);
+		}
+		joined
+	}
+
 	pub fn absorb(&mut self, other: Ledger) {
 		merge(&mut self.receivers_by_arriving_type, other.receivers_by_arriving_type);
 		merge(&mut self.uses_by_receiver, other.uses_by_receiver);
@@ -80,8 +90,10 @@ impl Ledger {
 		self.handed_out_receivers.extend(other.handed_out_receivers);
 		self.distrusted_types.extend(other.distrusted_types);
 		self.open_modules.extend(other.open_modules);
+		self.imported_files.extend(other.imported_files);
 		self.accessed_names.extend(other.accessed_names);
 		self.names_used_outside.extend(other.names_used_outside);
+		self.names_used_untyped.extend(other.names_used_untyped);
 		self.names_near_unresolved_imports.extend(other.names_near_unresolved_imports);
 		self.members_named_aside.extend(other.members_named_aside);
 		self.unset_names.extend(other.unset_names);
