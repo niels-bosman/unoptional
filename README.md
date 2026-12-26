@@ -117,7 +117,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 ```md
 - After changing TypeScript, run `npm run unoptional` and fix what it reports.
 - Only make a value optional when a caller really leaves it out.
-- Ask before you add `// unoptional-ignore`.
+- Ask before you add `// unoptional-ignore` or run it with `--suppress`.
 ```
 
 ## Features
@@ -138,6 +138,9 @@ If there are too many findings to fix at once:
 1. Fix what is safe to fix with `npx unoptional --fix`, one folder at a time if you like, or skip this step for now.
 2. Accept the rest with `npx unoptional --suppress`, and commit the `unoptional-suppressions.json` that it writes.
 3. Add it to [your checks](#make-it-part-of-your-checks). From now on, only new ones are reported.
+4. Work through the accepted ones whenever you like, one folder at a time: `npx unoptional src/billing --fix --suppress` fixes what it can there, and accepts the rest again.
+
+When you fix some by hand, run `npx unoptional --prune-suppressions`, so that they cannot come back unnoticed.
 
 To keep a single optional, put `// unoptional-ignore` on the line above it.
 
@@ -173,16 +176,17 @@ unoptional skips `.vue` files until you install `@vue/content-mapper` and add it
 
 ## Options
 
-| Option       | What it does                                     |
-| ------------ | ------------------------------------------------ |
-| `--fix`      | Fix what is safe to fix                          |
-| `--suppress` | Accept current findings and report only new ones |
-| `--schemas`  | Also check TypeBox, Zod and Valibot schemas      |
-| `--tests`    | Also warn about optionals that only tests need   |
-| `--json`     | Print the result as JSON                         |
-| `--no-cache` | Check everything again                           |
-| `--version`  | Print the version                                |
-| `--help`     | Print all options, with examples                 |
+| Option                 | What it does                                     |
+| ---------------------- | ------------------------------------------------ |
+| `--fix`                | Fix what is safe to fix                          |
+| `--suppress`           | Accept current findings and report only new ones |
+| `--prune-suppressions` | Stop accepting findings that are gone            |
+| `--schemas`            | Also check TypeBox, Zod and Valibot schemas      |
+| `--tests`              | Also warn about optionals that only tests need   |
+| `--json`               | Print the result as JSON                         |
+| `--no-cache`           | Check everything again                           |
+| `--version`            | Print the version                                |
+| `--help`               | Print all options, with examples                 |
 
 Read [how it works](docs/how-it-works.md) for how it decides and what it does not report.
 

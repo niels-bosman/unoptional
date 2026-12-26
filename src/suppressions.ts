@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Finding, Suppressions } from './checker.ts'
 import { UsageError } from './errors.ts'
 import { isRecord, parseJson } from './json.ts'
@@ -29,15 +29,36 @@ export const readSuppressions = (root: string): Suppressions => {
 	return content
 }
 
-export const writeSuppressions = (root: string, findings: Finding[]) => {
-	const files = [...Map.groupBy(findings, ({ file }) => file)].toSorted(byName)
-	const content = files.map(([file, own]) => {
-		const names = [...Map.groupBy(own, ({ name }) => name)].toSorted(byName)
+const realPath = (path: string) => (existsSync(path) ? realpathSync.native(path) : path)
 
-		return [file, Object.fromEntries(names.map(([name, { length }]) => [name, length]))]
-	})
+const isWithin = (folder: string, file: string) => {
+	const way = relative(folder, file)
 
-	writeFileSync(join(root, SUPPRESSIONS), `${JSON.stringify(Object.fromEntries(content), null, 2)}\n`)
+	return !isAbsolute(way) && way.split(sep)[0] !== '..'
+}
+
+export const suppressionsOutside = (root: string, paths: string[], suppressions: Suppressions): Suppressions => {
+	const base = realPath(root)
+	const folders = paths.map(path => realPath(resolve(root, path)))
+
+	return Object.fromEntries(
+		Object.entries(suppressions).filter(([file]) => !folders.some(folder => isWithin(folder, join(base, file)))),
+	)
+}
+
+export const suppressionsFor = (findings: Finding[]): Suppressions =>
+	Object.fromEntries(
+		[...Map.groupBy(findings, ({ file }) => file)].map(([file, own]) => {
+			const names = [...Map.groupBy(own, ({ name }) => name)].toSorted(byName)
+
+			return [file, Object.fromEntries(names.map(([name, { length }]) => [name, length]))]
+		}),
+	)
+
+export const writeSuppressions = (root: string, suppressions: Suppressions) => {
+	const content = Object.fromEntries(Object.entries(suppressions).toSorted(byName))
+
+	writeFileSync(join(root, SUPPRESSIONS), `${JSON.stringify(content, null, 2)}\n`)
 }
 
 export const countSuppressions = (suppressions: Suppressions) =>
