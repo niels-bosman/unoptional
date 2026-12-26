@@ -2,10 +2,12 @@ import { styleText } from 'node:util'
 import { isForTests, type Finding, type Report } from '../checker.ts'
 import { SUPPRESSIONS } from '../suppressions.ts'
 
-type Run = { isAccepting: boolean; suppressed: number; unused: number }
+type Run = { isAccepting: boolean; isPruned: boolean; suppressed: number; unused: number }
 
 const PLACES_SHOWN = 2
+const TOO_MANY_AT_ONCE = 20
 const KEEP = 'put `// unoptional-ignore` on the line above it.'
+const ACCEPT = 'Too many to fix now? Run with --suppress to accept these, so that only new ones are reported.'
 const FALLBACK = 'A fallback for a required value, such as `?? 1`, is never used and can go.'
 
 const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`
@@ -82,7 +84,8 @@ const reportFile = ([file, findings]: [string, Finding[]]) => {
 	return [styleText('underline', file), ...lines, '']
 }
 
-const reportLeft = (left: Finding[]) => {
+const reportLeft = (left: Finding[], { suppressed, unused }: Run) => {
+	const isTooMuch = left.length >= TOO_MANY_AT_ONCE && suppressed + unused === 0
 	const fixable = left.filter(({ status }) => status === 'fixable').length
 	const manual = left.length - fixable
 	const parts = [...(fixable > 0 ? [`${fixable} fixable`] : []), ...(manual > 0 ? [`${manual} by hand`] : [])]
@@ -97,6 +100,7 @@ const reportLeft = (left: Finding[]) => {
 			: []),
 		...(manual > 0 ? [`  ${FALLBACK}`] : []),
 		`  If one must stay optional, ${KEEP}`,
+		...(isTooMuch ? [`  ${ACCEPT}`] : []),
 	]
 }
 
@@ -144,12 +148,17 @@ const reportNothing = ({ isAccepting, suppressed }: Run) => {
 	)
 }
 
+const reportUnused = ({ isPruned, unused }: Run) =>
+	isPruned
+		? good(`Lowered ${SUPPRESSIONS} by ${unused}, to what is still there.`)
+		: `  ${SUPPRESSIONS} accepts ${unused} more than there are. Run with --prune-suppressions to lower it.`
+
 export const report = (checked: Report, run: Run) => {
 	const { files, findings } = checked
 	const fixed = findings.filter(({ status }) => status === 'fixed')
 	const warnings = findings.filter(({ status }) => status === 'warning')
 	const left = findings.filter(({ status }) => status !== 'fixed' && status !== 'warning')
-	const isOutdated = left.length === 0 && run.unused > 0
+	const isOutdated = run.unused > 0 && (run.isPruned || left.length === 0)
 	const seconds = (performance.now() / 1000).toFixed(1)
 
 	return [
@@ -161,12 +170,10 @@ export const report = (checked: Report, run: Run) => {
 		].flatMap(reportFile),
 		...(fixed.length > 0 ? [good(`Fixed ${countOptionals(fixed.length)} in ${countFiles(fixed)}.`)] : []),
 		...reportChecks(checked),
-		...(left.length > 0 ? reportLeft(left) : []),
+		...(left.length > 0 ? reportLeft(left, run) : []),
 		...(warnings.length > 0 ? reportWarnings(warnings) : []),
 		...(left.length + warnings.length === 0 && (fixed.length === 0 || run.suppressed > 0) ? [reportNothing(run)] : []),
-		...(isOutdated
-			? [`  ${SUPPRESSIONS} accepts ${run.unused} more than there are. Run with --suppress to lower it.`]
-			: []),
+		...(isOutdated ? [reportUnused(run)] : []),
 		styleText('dim', `Checked ${count(files, 'file')} in ${seconds}s.`),
 	].join('\n')
 }

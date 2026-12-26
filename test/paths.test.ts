@@ -87,9 +87,9 @@ test.each<[string, string[], string]>([
 	],
 	['a folder that no tsconfig covers', ['docs'], 'Error: No tsconfig covers docs, so it was not checked.\n'],
 	[
-		'--suppress, which would forget the rest',
-		['--suppress', 'src/lib'],
-		'Error: --suppress accepts all findings at once.',
+		'--prune-suppressions, which looks at everything',
+		['--prune-suppressions', 'src/lib'],
+		'Error: --prune-suppressions looks at all accepted findings.',
 	],
 ])('exits with 2 for %s', (_, args, message) =>
 	withFolder({ ...files, 'docs/a.md': '# A\n', 'vite.config.ts': 'export default {}\n' }, async root => {

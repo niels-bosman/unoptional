@@ -9,25 +9,28 @@ Checks every tsconfig.json in the current folder, or only the ones that you name
 Name files or folders to report and fix only those. It still looks for callers everywhere.
 
 Options:
-  --fix          Make the findings required in your files, and remove the checks this makes useless
-  --suppress     Accept all current findings, so that only new ones are reported
-  --schemas      Also check optional properties of TypeBox, Zod and Valibot schemas
-  --tests        Also warn about optionals that only tests need
-  --json         Print the result as JSON
-  --no-cache     Check everything again, without the results of earlier runs
-  -v, --version  Print the version
-  -h, --help     Print this text
+  --fix                 Make the findings required in your files, and remove the checks this makes useless
+  --suppress            Accept all current findings, so that only new ones are reported
+  --prune-suppressions  Stop accepting findings that are gone, such as those you fixed
+  --schemas             Also check optional properties of TypeBox, Zod and Valibot schemas
+  --tests               Also warn about optionals that only tests need
+  --json                Print the result as JSON
+  --no-cache            Check everything again, without the results of earlier runs
+  -v, --version         Print the version
+  -h, --help            Print this text
 
 Examples:
-  unoptional                    Check the whole project
-  unoptional --fix              Fix what is safe to fix
-  unoptional src/billing --fix  Fix one folder
+  unoptional                               Check the whole project
+  unoptional --fix                         Fix what is safe to fix
+  unoptional src/billing --fix             Fix one folder
+  unoptional src/billing --fix --suppress  Also fix what was accepted there, and accept the rest
 
 To keep a value optional, put \`// unoptional-ignore\` on the line above it.
 
 Exit codes: 0 nothing new to change, 1 something found, 2 the check could not run.`
 
-const OPTIONS = 'Use --fix, --suppress, --schemas, --tests, --json, --no-cache, --version or --help.'
+const OPTIONS =
+	'Use --fix, --suppress, --prune-suppressions, --schemas, --tests, --json, --no-cache, --version or --help.'
 
 const parse = (args: string[]) =>
 	parseArgs({
@@ -38,6 +41,7 @@ const parse = (args: string[]) =>
 			help: { type: 'boolean', short: 'h', default: false },
 			json: { type: 'boolean', default: false },
 			'no-cache': { type: 'boolean', default: false },
+			'prune-suppressions': { type: 'boolean', default: false },
 			runExternalCode: { type: 'boolean' },
 			schemas: { type: 'boolean', default: false },
 			suppress: { type: 'boolean', default: false },
@@ -63,9 +67,11 @@ export const readArguments = (args: string[]) => {
 	const configs = positionals.filter(isConfig)
 	const paths = positionals.filter(path => !isConfig(path))
 
-	if (values.suppress && paths.length > 0) {
-		throw new UsageError('--suppress accepts all findings at once. Run it without files or folders.')
+	const prune = values['prune-suppressions']
+
+	if (prune && paths.length > 0) {
+		throw new UsageError('--prune-suppressions looks at all accepted findings. Run it without files or folders.')
 	}
 
-	return { ...values, cache: !values['no-cache'], configs, paths }
+	return { ...values, cache: !values['no-cache'], configs, paths, prune }
 }

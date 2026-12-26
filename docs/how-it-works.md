@@ -101,15 +101,17 @@ If a file changes during the check, it stops before writing.
 
 ## Accepted findings
 
-`--suppress` writes `unoptional-suppressions.json`. It counts names per file, without line numbers, so it does not change when code moves within a file. After you rename a file, run `--suppress` again.
+`--suppress` writes `unoptional-suppressions.json`. It counts names per file, without line numbers, so it does not change when code moves within a file. After you rename a file, its findings count as new. Accept them with `npx unoptional src/new-name.ts --suppress`.
 
-`--fix` leaves accepted findings as they are, so fixing one new finding never turns into a large change. To work through them, run `npx unoptional --fix --suppress`: it fixes all it can and accepts the rest.
+`--fix` leaves accepted findings as they are, so fixing one new finding never turns into a large change. To work through them, run `npx unoptional --fix --suppress`: it fixes all it can and accepts the rest. Name files or folders to do that for only those, and to leave everything else in the file as it is.
+
+`--prune-suppressions` removes what is gone, such as findings that you fixed by hand and files that you deleted. It never accepts anything new: new findings are still reported, and still fail the check. Use the same options as in your checks, because a run without `--schemas` does not see what a run with it accepted.
 
 ## Choosing what to check
 
 Without arguments it reads every `tsconfig.json` in the folder. You can name one instead: `npx unoptional tsconfig.app.json`. The rest of a monorepo then counts as unknown code, so run it from the root when packages use each other.
 
-Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--suppress` always accepts everything, so it takes no files or folders.
+Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--prune-suppressions` always looks at everything, so it takes no files or folders.
 
 For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. So only check a project whose dependencies you trust.
 
