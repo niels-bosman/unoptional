@@ -9,7 +9,7 @@ pub use collect::Notes;
 use compare::{Unchanged, compare};
 use snapshot::Snapshot;
 
-use crate::disk::{print_of_all, seen};
+use crate::disk::{earlier, print_of_all, seen};
 use crate::finding::Finding;
 use crate::protocol::Settings;
 use crate::recall::{Reader, Store, Writer};
@@ -20,6 +20,7 @@ const FOLDER: &str = "node_modules/.cache/unoptional";
 pub struct Cache {
 	root: String,
 	file: String,
+	steps: String,
 	build: u128,
 }
 
@@ -70,7 +71,9 @@ impl Cache {
 		let tests = if settings.tests { "tests" } else { "" };
 		let name = print_of_all([root, schemas, tests].into_iter().chain(settings.configs.iter().map(String::as_str)));
 		let file = format!("{}/{name:032x}", folder_for(root)?);
-		Some(Cache { root: root.to_owned(), file, build })
+		let steps = format!("{file}-steps");
+		let file = if earlier().is_some() { format!("{file}-earlier") } else { file };
+		Some(Cache { root: root.to_owned(), file, steps, build })
 	}
 
 	pub fn known(&self) -> Option<Known> {
@@ -94,12 +97,8 @@ impl Cache {
 		write_all(&self.file, to);
 	}
 
-	fn steps(&self) -> String {
-		format!("{}-steps", self.file)
-	}
-
 	pub fn store(&self) -> Store {
-		let content = read_all(&self.steps()).and_then(|mut from| {
+		let content = read_all(&self.steps).and_then(|mut from| {
 			let build = u128::from_le_bytes(from.fixed()?);
 			(build == self.build).then_some(from)
 		});
@@ -111,7 +110,7 @@ impl Cache {
 		to.fixed(self.build.to_le_bytes());
 		store.write(&mut to);
 		if seen().is_consistent() {
-			write_all(&self.steps(), to);
+			write_all(&self.steps, to);
 		}
 	}
 

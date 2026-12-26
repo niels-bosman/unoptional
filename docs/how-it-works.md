@@ -60,6 +60,22 @@ If a file changes during the check, it stops before writing.
 
 `--fix` repeats until nothing is left that it can fix, because one fix can reveal another.
 
+## Only what is new
+
+`--new` checks your code twice: as it is now, and as it was where your branch left the main branch. It reports what only the first check finds. So:
+
+- A change in one file that makes an optional in another file unnecessary is reported, such as deleting the only caller that left it out.
+- An old finding stays out, also when you edit, move or rename its file. After you rename its function, or move it to another file, it counts as new.
+- What you did not commit yet counts too, including files that Git does not know yet.
+
+The main branch is `main` or `master` of `origin`, or the branch that `origin` calls its default. In a pull request on GitHub Actions, it is the branch that the pull request goes to. Without an `origin`, it is your own `main` or `master`. To compare with something else, name it: `--new=develop` or `--new=HEAD~1`.
+
+It reads the old code from Git and never touches your files. What Git does not keep, such as `node_modules`, is the same in both checks.
+
+When it cannot compare, it says why and exits with 2. That happens outside Git, without a main branch, and in a clone without the whole history.
+
+It works together with the other options, also with `--fix`, which then fixes only what is new. Only `--suppress` does not, because that accepts everything.
+
 ## Accepted findings
 
 `--suppress` writes `unoptional-suppressions.json`. It counts names per file, without line numbers, so it does not change when code moves within a file. After you rename a file, run `--suppress` again.
@@ -80,7 +96,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ```json
 {
-	"summary": { "files": 8, "fixable": 1, "manual": 0, "warnings": 0, "fixed": 0, "suppressed": 0 },
+	"summary": { "files": 8, "fixable": 1, "manual": 0, "warnings": 0, "fixed": 0, "suppressed": 0, "old": 0 },
 	"findings": [
 		{
 			"kind": "parameter",
@@ -105,7 +121,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `callers` counts all places that pass the value, and `passedAt` lists the first ten.
 - `neverPassed` is `null` or `undefined` when that is what nobody passes. It is empty when the finding is about a `?` or a default.
 - `neededAt` lists the first ten places in tests that need the optional. Only a warning has them.
-- `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
+- `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`, and what `--new` leaves out as `old`.
 
 ## Exit codes
 

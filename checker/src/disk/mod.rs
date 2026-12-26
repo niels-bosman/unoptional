@@ -1,3 +1,4 @@
+mod earlier;
 mod folders;
 mod seen;
 mod stamp;
@@ -9,6 +10,7 @@ use tsrs_core::tspath;
 use tsrs_vfs::{Entries, FileInfo, osvfs};
 use xxhash_rust::xxh3::{Xxh3, xxh3_128};
 
+pub use earlier::{Texts, earlier, go_back_to};
 pub use seen::{Answer, Read, seen};
 pub use stamp::Stamp;
 
@@ -39,6 +41,9 @@ pub fn look_at(path: &str) -> Answer {
 	if tspath::is_network_path(&path) {
 		return Answer { kind: Kind::Missing, is_link: false };
 	}
+	if let Some(kind) = earlier().and_then(|earlier| earlier.kind_of(&path)) {
+		return Answer { kind, is_link: false };
+	}
 	let mut found = std::fs::symlink_metadata(&*path);
 	let is_link = found.as_ref().is_ok_and(|found| found.file_type().is_symlink());
 	if is_link {
@@ -50,6 +55,24 @@ pub fn look_at(path: &str) -> Answer {
 		Err(_) => Kind::Missing,
 	};
 	Answer { kind, is_link }
+}
+
+pub fn text_at(path: &str) -> Option<String> {
+	let text = earlier().and_then(|earlier| earlier.text_of(path));
+	text.unwrap_or_else(|| osvfs::fs().read_file(path))
+}
+
+pub fn entries_at(path: &str) -> Entries {
+	let mut entries = osvfs::fs().get_accessible_entries(path);
+	if let Some(earlier) = earlier() {
+		earlier.correct(path, &mut entries);
+	}
+	entries
+}
+
+pub fn real_path_at(path: &str) -> String {
+	let real = earlier().and_then(|earlier| earlier.real_path(path));
+	real.unwrap_or_else(|| osvfs::fs().realpath(path))
 }
 
 fn kind_of(path: &str) -> Kind {
@@ -91,7 +114,7 @@ pub fn read(path: &str) -> Option<String> {
 		return Some(text);
 	}
 	let stamp = if seen().is_watching() { Stamp::of(path) } else { None };
-	let text = osvfs::fs().read_file(path);
+	let text = text_at(path);
 	match &text {
 		Some(text) if seen().is_watching() => seen().read(path, Read { stamp, print: print_of(text) }),
 		None if kind_of(path) == Kind::File => seen().give_up(),
@@ -111,14 +134,14 @@ pub fn print_of_entries(entries: &Entries) -> u128 {
 }
 
 pub fn entries(path: &str) -> Entries {
-	let entries = osvfs::fs().get_accessible_entries(path);
+	let entries = entries_at(path);
 	seen().listed(path, &entries);
 	folders::remember(path, &entries);
 	entries
 }
 
 pub fn real_path(path: &str) -> String {
-	let real = osvfs::fs().realpath(path);
+	let real = real_path_at(path);
 	seen().leads_to(path, &real);
 	real
 }

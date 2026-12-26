@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::snapshot::{File, Folder, Snapshot, on_disk};
-use crate::disk::{Kind, Stamp, look_at, print_of, print_of_entries, print_of_rule, seen};
+use super::snapshot::{File, Folder, Snapshot, on_disk, stamp_of};
+use crate::disk::{
+	Kind, Stamp, entries_at, look_at, print_of, print_of_entries, print_of_rule, real_path_at, seen, text_at,
+};
 use crate::threads::{parallel, threads};
 use crate::workspace::Listing;
 
@@ -28,19 +30,19 @@ fn is_kind(path: &str, kind: Kind) -> bool {
 }
 
 fn print_of_text(path: &str) -> Option<u128> {
-	tsrs_vfs::osvfs::fs().read_file(path).map(|text| print_of(&text))
+	text_at(path).map(|text| print_of(&text))
 }
 
 impl Folder {
 	fn restamped(&self) -> Option<Folder> {
 		let path = self.path;
-		let stamp = Stamp::of(&on_disk(path));
+		let stamp = stamp_of(path);
 		let is_same = stamp.is_some() && stamp == self.stamp;
 		if !is_same && !self.kinds.iter().all(|(name, kind)| is_kind(&format!("{path}/{name}"), *kind)) {
 			return None;
 		}
 		if let Some(entries) = self.entries.filter(|_| !is_same || self.has_links) {
-			let found = tsrs_vfs::osvfs::fs().get_accessible_entries(&on_disk(path));
+			let found = entries_at(&on_disk(path));
 			if print_of_entries(&found) != entries {
 				return None;
 			}
@@ -90,9 +92,8 @@ pub struct Unchanged {
 
 pub fn compare(snapshot: &Snapshot, root: &str) -> Option<Unchanged> {
 	let Compared { folders, mut is_restamped, may_list_others } = compare_folders(&snapshot.folders)?;
-	let real_path = |path: &str| tsrs_vfs::osvfs::fs().realpath(path);
 	let is_linked_alike = parallel(&snapshot.links.chunks(256).collect::<Vec<_>>(), threads(), |links| {
-		links.iter().all(|(path, real)| real_path(path) == *real)
+		links.iter().all(|(path, real)| real_path_at(path) == *real)
 	});
 	if is_linked_alike.contains(&false) || !snapshot.linked.iter().all(|(path, kind)| is_kind(path, *kind)) {
 		return None;

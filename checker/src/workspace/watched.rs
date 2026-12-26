@@ -1,6 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Output, Stdio};
-
+use super::git::git;
 use super::{folder_of, resolve};
 use crate::disk::{read_rule, seen};
 use crate::facts::Set;
@@ -11,17 +9,6 @@ const RULES: &str = ".gitignore";
 struct Contents {
 	folders: Vec<String>,
 	has_rules: bool,
-}
-
-fn git(root: &str, args: &[&str], input: &[u8]) -> Option<Output> {
-	let mut git = Command::new("git");
-	git.args(args).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-	let mut child = git.spawn().ok()?;
-	let mut stdin = child.stdin.take()?;
-	std::thread::scope(|scope| {
-		scope.spawn(move || stdin.write_all(input));
-		child.wait_with_output().ok()
-	})
 }
 
 fn lines_of(root: &str, args: &[&str]) -> Vec<String> {

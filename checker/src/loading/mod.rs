@@ -16,6 +16,7 @@ use tsrs_core::{P, json::marshal_string};
 use tsrs_tsoptions::ParsedCommandLine;
 use tsrs_vfs::FS;
 
+use crate::disk::earlier;
 use crate::facts::Set;
 use crate::threads::{parallel, threads};
 use crate::workspace::*;
@@ -103,7 +104,7 @@ impl Loader {
 	}
 
 	pub fn load(&self, listed: &[Planned]) -> Result<Vec<Project>, String> {
-		if listed.is_empty() {
+		if listed.is_empty() && earlier().is_none() {
 			return Err(format!(
 				"No tsconfig.json with files found in {}. Run it in your TypeScript project.",
 				self.root

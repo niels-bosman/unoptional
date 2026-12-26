@@ -1,12 +1,15 @@
 use std::collections::HashMap;
+use std::hash::Hash;
 
 use crate::evidence::{Judgement, Role};
 use crate::facts::Key;
-use crate::workspace::World;
+use crate::workspace::{Start, World};
 
 const CALLERS_SHOWN: usize = 10;
 
 pub type Suppressions = HashMap<(String, String), i64>;
+
+pub type Old = HashMap<([String; 4], bool), i64>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -15,6 +18,7 @@ pub enum Status {
 	Manual,
 	Warning,
 	Suppressed,
+	Old,
 	Elsewhere,
 }
 
@@ -41,6 +45,7 @@ impl Status {
 			Status::Manual => "manual",
 			Status::Warning => "warning",
 			Status::Suppressed => "suppressed",
+			Status::Old => "old",
 			Status::Elsewhere => "elsewhere",
 		}
 	}
@@ -49,6 +54,7 @@ impl Status {
 pub struct Answer {
 	pub findings: Vec<Finding>,
 	pub files: usize,
+	pub start: Option<Start>,
 }
 
 fn line_and_column(text: &str, at: u32) -> Option<(usize, usize)> {
@@ -100,14 +106,29 @@ impl Finding {
 			},
 		}
 	}
+
+	fn identity(&self) -> ([String; 4], bool) {
+		let texts = [&self.file, self.owner, self.name, self.never_passed];
+		(texts.map(str::to_owned), self.status == Status::Warning)
+	}
 }
 
-pub fn suppress(findings: &mut [Finding], suppressions: &Suppressions) {
-	let mut left = suppressions.clone();
-	for finding in findings.iter_mut().filter(|finding| finding.status != Status::Warning) {
-		let accepted = left.get_mut(&(finding.file.clone(), finding.name.to_owned()));
-		if let Some(count) = accepted.filter(|count| **count > 0) {
-			*count -= 1;
+fn take<K: Eq + Hash>(left: &mut HashMap<K, i64>, key: &K) -> bool {
+	let count = left.get_mut(key).filter(|count| **count > 0);
+	count.map(|count| *count -= 1).is_some()
+}
+
+pub fn set_aside(findings: &mut [Finding], old: &Old, suppressions: &Suppressions) {
+	let (mut old, mut left) = (old.clone(), suppressions.clone());
+	let (known, new): (Vec<_>, Vec<_>) = findings.iter_mut().partition(|finding| take(&mut old, &finding.identity()));
+	let mut accepts = |finding: &Finding| {
+		finding.status != Status::Warning && take(&mut left, &(finding.file.clone(), finding.name.to_owned()))
+	};
+	for finding in known {
+		finding.status = if accepts(finding) { Status::Suppressed } else { Status::Old };
+	}
+	for finding in new {
+		if accepts(finding) {
 			finding.status = Status::Suppressed;
 		}
 	}

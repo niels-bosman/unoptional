@@ -1,6 +1,8 @@
 mod files;
+mod git;
 mod listing;
 mod paths;
+mod start;
 mod watched;
 
 use rustc_hash::FxHashMap;
@@ -15,6 +17,7 @@ pub use files::Files;
 use listing::read_manifest;
 pub use listing::{Listed, Listing, configs_among, tests_among};
 pub use paths::*;
+pub use start::{Start, go_back};
 pub use watched::watch_git;
 
 pub struct World {

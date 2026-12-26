@@ -39,7 +39,7 @@ Checked 1 file in 0.1s.
 		const { output } = await run(unnecessary, ['--json'])
 
 		expect(JSON.parse(output)).toEqual({
-			summary: { files: 1, fixable: 1, manual: 0, warnings: 0, fixed: 0, suppressed: 0 },
+			summary: { files: 1, fixable: 1, manual: 0, warnings: 0, fixed: 0, suppressed: 0, old: 0 },
 			findings: [
 				{
 					kind: 'parameter',

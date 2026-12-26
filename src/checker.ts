@@ -19,10 +19,10 @@ export type Finding = {
 	neverPassed: 'null' | 'undefined' | ''
 	neededAt: string[]
 	advice: string
-	status: 'fixable' | 'fixed' | 'manual' | 'warning' | 'suppressed'
+	status: 'fixable' | 'fixed' | 'manual' | 'warning' | 'suppressed' | 'old'
 }
 
-export type Report = { files: number; findings: Finding[] }
+export type Report = { files: number; findings: Finding[]; since: string; hasChanges: boolean }
 
 export type Suppressions = Record<string, Record<string, number>>
 
@@ -34,6 +34,7 @@ export type Settings = {
 	tests: boolean
 	fix: boolean
 	cache: boolean
+	since: string | null
 	suppressions: Suppressions
 }
 
@@ -70,7 +71,7 @@ const findProgram = () => {
 
 const isReport = (value: unknown): value is Report => isRecord(value) && Array.isArray(value.findings)
 
-const ask = async (program: string, settings: Settings) => {
+const ask = async (program: string, settings: Settings & { old: Finding[] }) => {
 	const { promise: answer, resolve: finish } = Promise.withResolvers<string>()
 	const child = spawn(program, { cwd: dirname(program), stdio: 'pipe' })
 	let output = ''
@@ -100,7 +101,7 @@ const ask = async (program: string, settings: Settings) => {
 	return parseJson(await answer)
 }
 
-const check = async (settings: Settings): Promise<Report> => {
+const check = async (settings: Settings & { old: Finding[] }): Promise<Report> => {
 	const answer = await ask(findProgram(), settings).catch(() => null)
 
 	if (isRecord(answer) && typeof answer.error === 'string') {
@@ -114,11 +115,22 @@ const check = async (settings: Settings): Promise<Report> => {
 	return answer
 }
 
-export const checkAndFix = async (settings: Settings, fixedBefore: Finding[] = []): Promise<Report> => {
-	const { files, findings } = await check(settings)
-	const fixed = findings.filter(({ status }) => status === 'fixed')
+const repeat = async (settings: Settings, old: Finding[], fixedBefore: Finding[]): Promise<Report> => {
+	const report = await check({ ...settings, old })
+	const fixed = report.findings.filter(({ status }) => status === 'fixed')
 
 	return fixed.length === 0
-		? { files, findings: [...fixedBefore, ...findings] }
-		: checkAndFix(settings, [...fixedBefore, ...fixed])
+		? { ...report, findings: [...fixedBefore, ...report.findings] }
+		: repeat(settings, old, [...fixedBefore, ...fixed])
+}
+
+export const checkAndFix = async (settings: Settings): Promise<Report> => {
+	if (settings.since === null) {
+		return repeat(settings, [], [])
+	}
+	const before = await check({ ...settings, fix: false, old: [], paths: [], suppressions: {} })
+
+	return before.hasChanges
+		? { ...(await repeat({ ...settings, since: null }, before.findings, [])), since: before.since }
+		: before
 }

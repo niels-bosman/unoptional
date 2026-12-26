@@ -1,7 +1,7 @@
 use rustc_hash::FxHashMap;
 
-use super::snapshot::{File, Folder, Snapshot, on_disk};
-use crate::disk::{Answer, Kind, Read, Stamp, look_at, seen};
+use super::snapshot::{File, Folder, Snapshot, stamp_of};
+use crate::disk::{Answer, Kind, Read, earlier, look_at, seen};
 use crate::facts::Set;
 use crate::threads::{parallel, threads};
 use crate::workspace::{base_name, folder_of};
@@ -58,12 +58,13 @@ impl Collected {
 		let found: Vec<Folder> = std::mem::take(&mut self.folders).into_values().collect();
 		let chunks: Vec<&[Folder]> = found.chunks(256).collect();
 		let stamps = parallel(&chunks, threads(), |folders| {
-			folders.iter().map(|folder| Stamp::of(&on_disk(folder.path))).collect::<Vec<_>>()
+			folders.iter().map(|folder| stamp_of(folder.path)).collect::<Vec<_>>()
 		});
 		let mut present = Vec::new();
 		for (mut folder, stamp) in found.into_iter().zip(stamps.into_iter().flatten()) {
 			let is_empty = folder.files.is_empty() && folder.entries.is_none() && !folder.is_walked;
-			if stamp.is_some() || !is_empty || folder.path.is_empty() {
+			let has_no_stamp = earlier().is_some_and(|earlier| earlier.has_other_entries(folder.path));
+			if stamp.is_some() || has_no_stamp || !is_empty || folder.path.is_empty() {
 				folder.stamp = stamp.filter(|stamp| stamp.is_older_than(seen().start));
 				present.push(folder);
 			} else if folder.kinds.iter().all(|(_, kind)| *kind == Kind::Missing) {

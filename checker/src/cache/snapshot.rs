@@ -1,4 +1,4 @@
-use crate::disk::{Kind, Stamp};
+use crate::disk::{Kind, Stamp, earlier};
 use crate::recall::{Reader, Writer};
 
 #[derive(Clone)]
@@ -123,6 +123,11 @@ impl Snapshot {
 			rules: from.all(File::read)?,
 		})
 	}
+}
+
+pub fn stamp_of(folder: &str) -> Option<Stamp> {
+	let has_other_entries = earlier().is_some_and(|earlier| earlier.has_other_entries(folder));
+	if has_other_entries { None } else { Stamp::of(&on_disk(folder)) }
 }
 
 pub fn on_disk(folder: &str) -> String {

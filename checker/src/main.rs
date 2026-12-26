@@ -1,3 +1,4 @@
+mod before;
 mod cache;
 mod check;
 mod confirm;
@@ -22,7 +23,7 @@ use std::process::exit;
 static GLOBAL: mimalloc_safe::MiMalloc = mimalloc_safe::MiMalloc;
 
 fn answer(input: &str) -> String {
-	protocol::write(protocol::read(input).and_then(|settings| check::check(&settings)))
+	protocol::write(protocol::read(input).and_then(check::check))
 }
 
 fn stop_with_the_command() {

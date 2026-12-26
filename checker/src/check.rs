@@ -1,12 +1,13 @@
 use std::thread::JoinHandle;
 
+use crate::before::check_before;
 use crate::cache::{Cache, Notes};
 use crate::confirm::{Checked, Confirm};
 use crate::crew::{Crew, claim};
-use crate::disk::seen;
+use crate::disk::{Kind, look_at, seen};
 use crate::evidence::{Judgement, Verdict, investigate};
 use crate::facts::{Key, Set};
-use crate::finding::{Answer, Finding, Status, suppress};
+use crate::finding::{Answer, Finding, Status, set_aside};
 use crate::fix::apply_fixes;
 use crate::loading::Loader;
 use crate::protocol::Settings;
@@ -24,7 +25,7 @@ fn relative<'a>(root: &str, path: &'a str) -> &'a str {
 fn existing(root: &str, given: &[String]) -> Result<Vec<String>, String> {
 	let paths: Vec<String> = given.iter().map(|path| resolve(root, path)).collect();
 	let missing: Vec<&str> =
-		paths.iter().filter(|path| std::fs::metadata(path).is_err()).map(|path| relative(root, path)).collect();
+		paths.iter().filter(|path| look_at(path).kind == Kind::Missing).map(|path| relative(root, path)).collect();
 	if missing.is_empty() { Ok(paths) } else { Err(format!("{} does not exist.", missing.join(", "))) }
 }
 
@@ -113,7 +114,7 @@ fn fix(
 }
 
 fn mark(findings: &mut [Finding], settings: &Settings, root: &str, paths: &[String]) {
-	suppress(findings, &settings.suppressions);
+	set_aside(findings, &settings.old, &settings.suppressions);
 	for finding in findings {
 		let file = resolve(root, &finding.file);
 		let is_asked = paths.is_empty() || paths.iter().any(|path| is_within(&file, path));
@@ -132,7 +133,7 @@ fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Resu
 	let answer = paths.map(|paths| {
 		mark(&mut findings, settings, root, &paths);
 		findings.retain(|finding| finding.status != Status::Elsewhere);
-		Answer { findings, files }
+		Answer { findings, files, start: None }
 	});
 	let has_work = |finding: &Finding| settings.fix && finding.status == Status::Fixable;
 	let has_work = answer.as_ref().is_ok_and(|answer| answer.findings.iter().any(has_work));
@@ -149,10 +150,17 @@ fn take_notes(crew: &'static Crew) -> JoinHandle<Notes> {
 	})
 }
 
-pub fn check(settings: &Settings) -> Result<Answer, String> {
+pub fn check(mut settings: Settings) -> Result<Answer, String> {
 	let root = real_path(&settings.root);
-	let cache = settings.uses_cache.then(|| Cache::open(settings, &root)).flatten();
-	if let Some(answer) = cache.as_ref().and_then(|cache| known_findings(settings, cache, &root)) {
+	match settings.since.take() {
+		Some(since) => check_before(settings, &root, &since),
+		None => check_code(&settings, &root),
+	}
+}
+
+pub fn check_code(settings: &Settings, root: &str) -> Result<Answer, String> {
+	let cache = settings.uses_cache.then(|| Cache::open(settings, root)).flatten();
+	if let Some(answer) = cache.as_ref().and_then(|cache| known_findings(settings, cache, root)) {
 		return answer;
 	}
 	if cache.is_some() {
@@ -167,7 +175,7 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 		std::thread::spawn(|| recall.look());
 	}
 	let files = crew.world.files;
-	let paths = covered_paths(&root, &settings.paths, || files.loaded_ids().map(|file| files.name(file)))?;
+	let paths = covered_paths(root, &settings.paths, || files.loaded_ids().map(|file| files.name(file)))?;
 	let verdict: &'static Verdict = Box::leak(Box::new(investigate(crew, settings)));
 	let notes = cache.as_ref().map(|_| take_notes(crew));
 	let confirm = Confirm::new(crew, verdict, Checked::Everything);
@@ -180,10 +188,10 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 			cache.save_steps(&recall.store);
 		}
 	}
-	mark(&mut findings, settings, &root, &paths);
+	mark(&mut findings, settings, root, &paths);
 	if settings.fix {
 		fix(&confirm, crew, &reported, &mut findings)?;
 	}
 	findings.retain(|finding| finding.status != Status::Elsewhere);
-	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))) })
+	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))), start: None })
 }

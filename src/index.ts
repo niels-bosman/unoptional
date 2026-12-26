@@ -23,7 +23,7 @@ const completeOptions = ({
 	schemas = false,
 	suppressions = {},
 	tests = false,
-}: Options): Settings => ({ cache, configs, fix, paths, root, schemas, suppressions, tests })
+}: Options): Settings => ({ cache, configs, fix, paths, root, schemas, since: null, suppressions, tests })
 
 export const findUnnecessaryOptionals = async (options: Options): Promise<Finding[]> => {
 	const { findings } = await checkAndFix(completeOptions(options))

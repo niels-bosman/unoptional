@@ -1,14 +1,16 @@
 use tsrs_core::json::{JsonMap, Value, marshal, unmarshal};
 
-use crate::finding::{Answer, Finding, Suppressions};
+use crate::finding::{Answer, Finding, Old, Status, Suppressions};
 
 pub struct Settings {
 	pub root: String,
 	pub configs: Vec<String>,
 	pub fix: bool,
 	pub memory: usize,
+	pub old: Old,
 	pub paths: Vec<String>,
 	pub schemas: bool,
+	pub since: Option<String>,
 	pub suppressions: Suppressions,
 	pub tests: bool,
 	pub uses_cache: bool,
@@ -35,6 +37,19 @@ fn suppressions_in(value: &Value) -> Suppressions {
 	names.flatten().map(|(file, name, count)| ((file.to_string(), name.to_string()), count)).collect()
 }
 
+fn old_in(value: &Value) -> Old {
+	let Value::Array(findings) = value else { return Old::new() };
+	let mut old = Old::new();
+	for finding in findings {
+		let Value::Object(fields) = finding else { continue };
+		let text = |name: &str| fields.get(name).and_then(text_of).unwrap_or_default();
+		let is_warning = text("status") == Status::Warning.name();
+		let identity = (["file", "owner", "name", "neverPassed"].map(text), is_warning);
+		*old.entry(identity).or_default() += 1;
+	}
+	old
+}
+
 pub fn read(input: &str) -> Result<Settings, String> {
 	let Value::Object(given) = unmarshal(input)? else { return Err("The settings are not an object.".into()) };
 	let is_on = |name: &str| matches!(given.get(name), Some(Value::Bool(true)));
@@ -47,8 +62,10 @@ pub fn read(input: &str) -> Result<Settings, String> {
 		configs: texts("configs"),
 		fix: is_on("fix"),
 		memory: given.get("memory").map_or(usize::MAX, |memory| count_of(memory) as usize),
+		old: given.get("old").map(old_in).unwrap_or_default(),
 		paths: texts("paths"),
 		schemas: is_on("schemas"),
+		since: given.get("since").and_then(text_of),
 		suppressions: given.get("suppressions").map(suppressions_in).unwrap_or_default(),
 		tests: is_on("tests"),
 		uses_cache: is_on("cache"),
@@ -90,9 +107,12 @@ fn describe(finding: &Finding) -> Value {
 
 pub fn write(answer: Result<Answer, String>) -> String {
 	let answer = match answer {
-		Ok(Answer { findings, files }) => {
-			object([("files", number(files)), ("findings", Value::Array(findings.iter().map(describe).collect()))])
-		}
+		Ok(Answer { findings, files, start }) => object([
+			("files", number(files)),
+			("findings", Value::Array(findings.iter().map(describe).collect())),
+			("since", text(start.as_ref().map_or("", |start| &start.name))),
+			("hasChanges", Value::Bool(start.is_none_or(|start| start.has_changes))),
+		]),
 		Err(message) => object([("error", text(&message))]),
 	};
 	marshal(&answer).expect("an answer without numbers that JSON lacks")

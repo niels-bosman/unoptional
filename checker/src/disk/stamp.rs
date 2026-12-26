@@ -1,6 +1,8 @@
 use std::fs::Metadata;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use super::earlier;
+
 const COARSEST_CLOCK: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -23,6 +25,9 @@ fn changed_and_inode(found: &Metadata) -> [u64; 2] {
 
 impl Stamp {
 	pub fn of(path: &str) -> Option<Stamp> {
+		if earlier().is_some_and(|earlier| earlier.kind_of(path).is_some()) {
+			return None;
+		}
 		let found = std::fs::metadata(path).ok()?;
 		let [changed, inode] = changed_and_inode(&found);
 		Some(Stamp([found.len(), nanos(found.modified().ok()), changed, inode]))

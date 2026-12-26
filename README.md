@@ -59,6 +59,12 @@ Let it fix what it finds:
 npx unoptional --fix
 ```
 
+Too many findings to start with? See only what your branch adds, also when you did not commit it yet:
+
+```sh
+npx unoptional --new
+```
+
 For a part of your project, name files or folders. It still looks for callers everywhere:
 
 ```sh
@@ -82,23 +88,28 @@ Add the scripts to your `package.json`:
 ```json
 {
 	"scripts": {
-		"unoptional": "unoptional",
-		"unoptional:fix": "unoptional --fix"
+		"unoptional": "unoptional --new",
+		"unoptional:fix": "unoptional --new --fix"
 	}
 }
 ```
 
-If you get too many findings to start with, see [existing projects](#existing-projects).
+`--new` reports [only what your branch adds](docs/how-it-works.md#only-what-is-new). Leave it out when your project has no findings left, or to see them all.
 
 ### CI
 
-Run it after your dependencies are installed, because it reads their types. It exits with 1 when it finds something, which fails the check. In GitHub Actions, `setup-node` also turns the findings into annotations:
+Run it on pull requests, after your dependencies are installed, because it reads their types. It exits with 1 when it finds something, which fails the check. In GitHub Actions, `setup-node` also turns the findings into annotations:
 
 ```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
 - uses: actions/setup-node@v7
 - run: npm ci
 - run: npm run unoptional
 ```
+
+`--new` needs `fetch-depth: 0`, because it compares with the main branch. Without it, the check fails and says so.
 
 ### Before each commit
 
@@ -108,20 +119,21 @@ With [lint-staged](https://github.com/lint-staged/lint-staged), use a function i
 export default { '*.{ts,tsx}': () => 'npm run unoptional' }
 ```
 
-Without the function, lint-staged names the changed files, and unoptional reports only on those. But a change in one file can make an optional in another file unnecessary.
+Without the function, lint-staged names the changed files, and unoptional reports only on those. But a change in one file can make an optional in another file unnecessary. `--new` finds those too.
 
 ### Coding agents
 
 Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 ```md
-- After changing TypeScript, run `npm run unoptional` and fix what it reports.
+- After changing TypeScript, run `npm run unoptional` and fix what it reports. It reports only what your branch adds.
 - Only make a value optional when a caller really leaves it out.
 - Ask before you add `// unoptional-ignore`.
 ```
 
 ## Features
 
+- `--new` reports only what your branch adds, also in files that you did not change.
 - `--fix` updates your files and leaves the unclear cases to you.
 - To avoid false alarms, it stays silent when it cannot see every caller, and tests changes with TypeScript first.
 - It checks React and Vue props, functions, constructors, interfaces and type aliases.
@@ -132,11 +144,9 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 ## Existing projects
 
-If there are too many findings to fix at once:
+If there are too many findings to fix at once, use `--new` in [your checks](#make-it-part-of-your-checks). It needs no other file, and you can fix the old ones whenever you like, one folder at a time: `npx unoptional src/billing --fix`.
 
-1. Fix what is safe to fix with `npx unoptional --fix`, one folder at a time if you like, or skip this step for now.
-2. Accept the rest with `npx unoptional --suppress`, and commit the `unoptional-suppressions.json` that it writes.
-3. Add it to [your checks](#make-it-part-of-your-checks). From now on, only new ones are reported.
+Without Git, or to also check the main branch itself, accept the current findings instead. Run `npx unoptional --suppress`, and commit the `unoptional-suppressions.json` that it writes. From then on, a run without `--new` reports only new ones too.
 
 To keep a single optional, put `// unoptional-ignore` on the line above it.
 
@@ -172,6 +182,7 @@ unoptional skips `.vue` files until you install `@vue/content-mapper` and add it
 
 | Option       | What it does                                     |
 | ------------ | ------------------------------------------------ |
+| `--new`      | Report only what your branch adds                |
 | `--fix`      | Fix what is safe to fix                          |
 | `--suppress` | Accept current findings and report only new ones |
 | `--schemas`  | Also check TypeBox, Zod and Valibot schemas      |

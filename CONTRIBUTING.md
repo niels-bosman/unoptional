@@ -62,9 +62,10 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 | Module        | What it hides                                                                  |
 | ------------- | ------------------------------------------------------------------------------ |
 | `protocol.rs` | Settings as JSON from standard input, and the answer as one line of JSON       |
+| `before.rs`   | Checking the code as it was where the branch started, for `--new`              |
 | `workspace/`  | Git, tsconfig files, packages, paths, and what counts as a test                |
 | `loading/`    | Opening all projects at once, and reading a file that they share only once     |
-| `disk/`       | Reading files, and noting everything that a run asked about them               |
+| `disk/`       | Reading files, as they are now or were in an earlier commit, and noting that   |
 | `cache/`      | The last answer, and whether anything changed since                            |
 | `recall/`     | Which files can see a change, and what earlier runs learned about the others   |
 | `threads/`    | How work is shared. A thread without work takes over half of the busiest one's |
@@ -90,7 +91,7 @@ There are two, both in `node_modules/.cache/unoptional`. `cache/` holds the last
 
 - An answer may depend on something that is not in the files, such as the names that other files use. It must then be in the print as well: see `write` and `facts` in `evidence/visits.rs`.
 - A question about code in another file goes through `Lane::type_at`, `definitions_at`, `symbol_at`, `signature_of` or `expected_at`. They note it, and the answer is used again only when that code still sees the same.
-- Read files through `disk/` only. It notes what was read, and what was not there.
+- Read files through `disk/` only. It notes what was read, and what was not there. For `--new`, it also gives the old text of each file that changed since.
 
 `test/cache-steps.test.ts` holds a case for every way in which a change can or cannot be seen through a file. `test/edits.test.ts` edits every file of the example codebases, and compares each answer with a run without the cache.
 

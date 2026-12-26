@@ -1,10 +1,10 @@
-use std::process::{Command, Stdio};
 use std::thread::JoinHandle;
 
 use tsrs_core::json::{Value, unmarshal};
 
+use super::git::git;
 use super::{base_name, is_sample, is_test_path, is_type_script, real_path};
-use crate::disk::{is_file, print_of_all, read, seen};
+use crate::disk::{earlier, is_file, print_of_all, read, seen};
 
 const YARN_ITSELF: &str = ".yarn";
 
@@ -25,13 +25,8 @@ fn walk_folder(folder: &str, found: &mut Vec<String>) {
 }
 
 fn known_to_git(root: &str, which: &str) -> Option<Vec<String>> {
-	let listed = Command::new("git")
-		.args(["ls-files", which, "--exclude-standard", "-z"])
-		.current_dir(root)
-		.stdin(Stdio::null())
-		.stderr(Stdio::null())
-		.output();
-	let output = listed.ok().filter(|output| output.status.success())?;
+	let listed = git(root, &["ls-files", which, "--exclude-standard", "-z"], &[]);
+	let output = listed.filter(|output| output.status.success())?;
 	let files = String::from_utf8_lossy(&output.stdout);
 	let is_own = |file: &&str| !file.is_empty() && !file.split('/').any(|folder| folder == YARN_ITSELF);
 	Some(files.split('\0').filter(is_own).map(|file| format!("{root}/{file}")).collect())
@@ -62,8 +57,12 @@ impl Listing {
 	pub fn start(folder: &str) -> Listing {
 		let root = real_path(folder);
 		let same_root = root.clone();
-		let untracked = std::thread::spawn(move || known_to_git(&same_root, "-o"));
-		Listing { tracked: known_to_git(&root, "-c"), root, untracked }
+		let Some(earlier) = earlier() else {
+			let untracked = std::thread::spawn(move || known_to_git(&same_root, "-o"));
+			return Listing { tracked: known_to_git(&root, "-c"), root, untracked };
+		};
+		let tracked = known_to_git(&root, "-c").map(|files| earlier.files(&root, files));
+		Listing { tracked, root, untracked: std::thread::spawn(|| Some(Vec::new())) }
 	}
 
 	pub fn tracked(&self) -> &[String] {
