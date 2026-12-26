@@ -123,12 +123,12 @@ On an Apple M5 Pro with 18 cores, on open-source codebases:
 
 | Codebase | First run | After an edit | Nothing changed | Memory |
 | -------- | --------- | ------------- | --------------- | ------ |
-| Cal.com  | 1.01 s    | 0.83 s        | 0.11 s          | 2.5 GB |
-| Sentry   | 2.27 s    | 0.84 s        | 0.14 s          | 4.6 GB |
-| Supabase | 2.52 s    | 0.88 s        | 0.15 s          | 5.2 GB |
-| Twenty   | 3.02 s    | 1.86 s        | 0.17 s          | 5.6 GB |
-| n8n      | 3.09 s    | 1.87 s        | 0.19 s          | 9.5 GB |
-| VS Code  | 4.44 s    | 1.85 s        | 0.13 s          | 8.8 GB |
+| Cal.com  | 1.04 s    | 0.87 s        | 0.11 s          | 2.6 GB |
+| Sentry   | 2.60 s    | 1.05 s        | 0.14 s          | 5.1 GB |
+| Supabase | 2.63 s    | 0.95 s        | 0.15 s          | 5.1 GB |
+| Twenty   | 3.08 s    | 1.85 s        | 0.17 s          | 5.6 GB |
+| n8n      | 3.32 s    | 1.87 s        | 0.19 s          | 9.4 GB |
+| VS Code  | 4.42 s    | 1.66 s        | 0.13 s          | 8.4 GB |
 
 The time after an edit is the median of five edits in different files. An edit to a file that most others use takes as long as a first run.
 
