@@ -24,7 +24,7 @@ src/render.ts
   162:24  warning  `hash` of `compileHash`: remove `| undefined`, if the types of `handlebars` are right  src/render.ts:195, 292  parameter
 ```
 
-Your code handles a missing value when it has a default, or when it reads the value with `?.` or `??`, tests it with `if`, `!`, `&&`, `||`, `? :`, `switch`, `typeof`, `instanceof` or a type guard, or compares it with `null` or `undefined`. A test of a value that is only `true` or `false` does not count, because leaving it out often just means `false`. unoptional looks only at the function or the fields of the finding itself, not at functions that they pass the value on to.
+Your code handles a missing value when it has a default, or when it reads the value with `?.` or `??`, tests it with `if`, `!`, `&&`, `||`, `? :`, `switch`, `typeof`, `instanceof`, a loop or a type guard, or compares it with `null` or `undefined`. That also counts as a part of something longer, as in `if (ready && hash)`. A test of a value that is only `true` or `false` does not count, because leaving it out often just means `false`. unoptional looks only at the function or the fields of the finding itself, not at functions that they pass the value on to.
 
 These warnings never fail the check, and `--fix` leaves them alone. To hide one, put `// unoptional-ignore` on the line above it. `--suppress` accepts them too.
 
