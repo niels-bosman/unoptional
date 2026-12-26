@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/niels-bosman/unoptional/compare/v0.6.0...v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* stay silent when a value may be missing after all ([#30](https://github.com/niels-bosman/unoptional/issues/30)) ([b565f6e](https://github.com/niels-bosman/unoptional/commit/b565f6e834275baf5579075cb2e2e54b8bb48bbd))
+
 ## [0.6.0](https://github.com/niels-bosman/unoptional/compare/v0.5.0...v0.6.0) (2026-12-25)
 
 
