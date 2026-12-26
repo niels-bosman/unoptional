@@ -1,8 +1,8 @@
 use tsrs_ast::Kind;
 
-use super::doubts::record_sources;
 use super::index::Index;
 use super::ledger::Ledger;
+use super::outside::record_origins;
 use super::reach::Parts;
 use super::supply::spread_in;
 use super::survey::Survey;
@@ -150,7 +150,7 @@ impl Change<'_> {
 		for (_, definitions) in held.filter(|(name, _)| removed.is_none_or(|removed| removed == *name)) {
 			if let Some(value) = given.filter(|_| !self.survey.is_test) {
 				for candidate in self.index.candidates.among(definitions) {
-					record_sources(&lane.declarations_behind(value, candidate.proof), candidate.key, ledger);
+					record_origins(&lane.origins_of(value, candidate.proof), candidate.key, ledger);
 				}
 			}
 			self.omit(definitions, change, ledger, |proof| match given {

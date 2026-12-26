@@ -82,6 +82,15 @@ describe('names what the optional belongs to:', () => {
 	)
 })
 
+test('shows the first two lines that pass it', () => {
+	const pad = `export const pad = (size?: number) => size\n`
+	const call = `import { pad } from './pad'\npad(1); pad(2)\n`
+
+	return withFolder({ 'src/pad.ts': pad, 'src/a.ts': call, 'src/b.ts': `${call}pad(3)\n` }, async root => {
+		expect((await runCli(root)).output).toContain('all 5 callers pass it  src/a.ts:2, src/b.ts:2  parameter\n')
+	})
+})
+
 test('names the first ten places that pass it, and counts them all', () => {
 	const calls = Array.from({ length: 12 }, (_, at) => `pad(${at})`)
 

@@ -17,6 +17,7 @@ pub enum Stage {
 	Poured,
 	Holders,
 	Handed,
+	Read,
 }
 
 pub struct Inputs<'a> {

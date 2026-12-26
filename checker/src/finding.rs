@@ -29,6 +29,7 @@ pub struct Finding {
 	pub passed_at: Vec<String>,
 	pub never_passed: &'static str,
 	pub needed_at: Vec<String>,
+	pub types_from: Vec<String>,
 	pub advice: String,
 	pub status: Status,
 }
@@ -119,9 +120,10 @@ impl Finding {
 			passed_at: first_places(&judgement.callers, world),
 			never_passed: candidate.never_passed,
 			needed_at: first_places(&judgement.needed_at, world),
+			types_from: judgement.types_from.iter().map(|&name| name.to_owned()).collect(),
 			advice: candidate.advice.clone(),
 			status: match candidate.rewrites[..] {
-				_ if !judgement.needed_at.is_empty() => Status::Warning,
+				_ if !judgement.needed_at.is_empty() || !judgement.types_from.is_empty() => Status::Warning,
 				[] => Status::Manual,
 				_ => Status::Fixable,
 			},
@@ -131,7 +133,7 @@ impl Finding {
 
 pub fn suppress(findings: &mut [Finding], suppressions: &Suppressions) {
 	let mut left = suppressions.clone();
-	for finding in findings.iter_mut().filter(|finding| finding.status != Status::Warning) {
+	for finding in findings.iter_mut().filter(|finding| finding.needed_at.is_empty()) {
 		let accepted = left.get_mut(&(finding.file.clone(), finding.name.to_owned()));
 		if let Some(count) = accepted.filter(|count| **count > 0) {
 			*count -= 1;

@@ -182,3 +182,25 @@ describe('goes no further than the value itself', () => {
 		expect(shownIn(after, output)).toEqual(shown)
 	})
 })
+
+describe('keeps a check when only a package says that the value is there, for a check of', () => {
+	const parser: Files = {
+		'node_modules/parser/package.json': '{ "name": "parser", "types": "index.d.ts" }',
+		'node_modules/parser/index.d.ts':
+			'export interface Hash { pairs: string[] }\nexport declare const parse: () => { hash: Hash }',
+	}
+
+	test.each<[string, string, string]>([
+		['undefined', 'Hash | undefined', 'hash === undefined'],
+		['undefined, after something else', 'Hash | undefined', 'ready && hash'],
+		['null, after something else', 'Hash | null', 'ready && hash'],
+		['undefined, when the type says null', 'Hash | null', 'hash === undefined'],
+		['null, when the type says undefined', 'Hash | undefined', 'hash === null'],
+	])('%s', async (_, type, asked) => {
+		const code = `import { parse, type Hash } from 'parser'\ndeclare const ready: boolean\nconst read = (hash: ${type}) => (${asked} ? 1 : [ready, hash])\nread(parse().hash)\nexport {}`
+		const { fixed, output } = await fixAndExpectNothingLeft({ ...parser, 'src/main.ts': code })
+
+		expect(fixed['src/main.ts']).toContain(asked)
+		expect(output).not.toContain('Removed')
+	})
+})

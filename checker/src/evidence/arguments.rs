@@ -1,8 +1,8 @@
 use tsrs_ast::Kind;
 
 use super::candidates::Candidate;
-use super::doubts::record_sources;
 use super::ledger::Ledger;
+use super::outside::record_origins;
 use super::survey::Survey;
 use crate::facts::{Key, relate};
 use crate::lane::Lane;
@@ -43,7 +43,7 @@ impl Call {
 					relate(&mut ledger.suppliers_by_candidate, candidate.key, self.site);
 				}
 				if !survey.is_test {
-					record_sources(&lane.declarations_behind(value, candidate.proof), candidate.key, ledger);
+					record_origins(&lane.origins_of(value, candidate.proof), candidate.key, ledger);
 				}
 				return;
 			}

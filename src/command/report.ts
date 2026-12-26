@@ -1,9 +1,11 @@
 import { styleText } from 'node:util'
-import type { Finding, Report } from '../checker.ts'
+import { isForTests, type Finding, type Report } from '../checker.ts'
 import { SUPPRESSIONS } from '../suppressions.ts'
 
 type Run = { isAccepting: boolean; suppressed: number; unused: number }
 
+const PLACES_SHOWN = 2
+const KEEP = 'put `// unoptional-ignore` on the line above it.'
 const FALLBACK = 'A fallback for a required value, such as `?? 1`, is never used and can go.'
 
 const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`
@@ -26,11 +28,15 @@ const callersOf = ({ callers, kind }: Finding) => {
 }
 
 const reasonFor = (finding: Finding) => {
-	const { neededAt, neverPassed } = finding
+	const { neededAt, neverPassed, typesFrom } = finding
 	const [test = ''] = neededAt
 
 	if (test !== '') {
 		return `only tests ${neverPassed === '' ? 'leave it out' : `pass \`${neverPassed}\``}, as in ${test}`
+	}
+
+	if (typesFrom.length > 0) {
+		return `if the types of \`${typesFrom.join('` and `')}\` are right`
 	}
 
 	return neverPassed === '' ? callersOf(finding) : `nobody passes \`${neverPassed}\``
@@ -42,21 +48,33 @@ const messageFor = (finding: Finding) => {
 	return `\`${name}\`${owner === '' ? '' : ` of \`${owner}\``}: ${advice}, ${reasonFor(finding)}`
 }
 
+const placesFor = ({ passedAt }: Finding) => {
+	const lines = [...new Set(passedAt.map(place => place.replace(/:\d+$/, '')))].slice(0, PLACES_SHOWN)
+	const files = Map.groupBy(lines, line => line.slice(0, line.lastIndexOf(':')))
+
+	return [...files]
+		.map(([file, own]) => `${file}:${own.map(line => line.slice(file.length + 1)).join(', ')}`)
+		.join(', ')
+}
+
 const reportFile = ([file, findings]: [string, Finding[]]) => {
 	const rows = findings.map(finding => ({
 		kind: finding.status === 'manual' ? `${finding.kind} (by hand)` : finding.kind,
 		level: finding.status === 'warning' ? 'warning' : 'error',
 		message: messageFor(finding),
 		place: `${finding.line}:${finding.column}`,
+		places: isForTests(finding) ? '' : placesFor(finding),
 	}))
 	const placeWidth = Math.max(...rows.map(({ place }) => place.length))
 	const levelWidth = Math.max(...rows.map(({ level }) => level.length))
 	const messageWidth = Math.max(...rows.map(({ message }) => message.length))
-	const lines = rows.map(({ kind, level, message, place }) =>
+	const placesWidth = Math.max(...rows.map(({ places }) => places.length))
+	const lines = rows.map(({ kind, level, message, place, places }) =>
 		[
 			`  ${styleText('dim', place.padStart(placeWidth))}`,
 			styleText(level === 'error' ? 'red' : 'yellow', level.padEnd(levelWidth)),
 			message.padEnd(messageWidth),
+			...(placesWidth > 0 ? [styleText('dim', places.padEnd(placesWidth))] : []),
 			styleText('dim', kind),
 		].join('  '),
 	)
@@ -78,14 +96,30 @@ const reportLeft = (left: Finding[]) => {
 				]
 			: []),
 		...(manual > 0 ? [`  ${FALLBACK}`] : []),
-		'  If one must stay optional, put `// unoptional-ignore` on the line above it.',
+		`  If one must stay optional, ${KEEP}`,
 	]
 }
 
-const reportWarnings = (warnings: Finding[]) => [
-	warn(`${count(warnings.length, 'optional')} that only tests need`),
-	'  Pass the value in those tests, then run with --fix.',
-]
+const reportWarnings = (warnings: Finding[]) => {
+	const forTests = warnings.filter(isForTests)
+	const unsure = warnings.length - forTests.length
+
+	return [
+		...(unsure > 0
+			? [
+					warn(`${count(unsure, 'optional')} to check`),
+					'  A package or generated file says the value is always there, but your code expects that it can be missing.',
+					`  Change one only if you know that the type is right. To keep it, ${KEEP}`,
+				]
+			: []),
+		...(forTests.length > 0
+			? [
+					warn(`${count(forTests.length, 'optional')} that only tests need`),
+					'  Pass the value in those tests, then run with --fix.',
+				]
+			: []),
+	]
+}
 
 const reportChecks = ({ checksLeft, checksRemoved }: Report) => [
 	...(checksRemoved > 0 ? [good(`Removed ${count(checksRemoved, 'useless check')}.`)] : []),

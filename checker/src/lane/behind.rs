@@ -35,8 +35,14 @@ pub(super) struct Handed {
 }
 
 #[derive(Default)]
+pub struct Origins {
+	pub definitions: Vec<Definition>,
+	pub packages: Vec<&'static str>,
+}
+
+#[derive(Default)]
 struct Behind {
-	found: Vec<Definition>,
+	found: Origins,
 	handed: Vec<Handed>,
 	calls: Vec<N>,
 	seen: Set<(N, Proof, Vec<N>)>,
@@ -89,6 +95,9 @@ impl Lane {
 		}
 		let is_open = proof.is_inside() || self.is_declared_as_present(bare, proof) && !self.has_fallback(bare, proof);
 		let read = if is_open { self.definitions_read(bare) } else { &[] };
+		if is_open && !proof.is_inside() {
+			behind.found.packages.extend(self.package_behind(bare));
+		}
 		let named = if is_name { self.value_at(bare) } else { None };
 		let mut all = named.map_or(Vec::new(), |only| self.front_of_setter(only.node).before);
 		for definition in read.iter().filter(|definition| is_filled_elsewhere(definition.node, proof)) {
@@ -97,11 +106,11 @@ impl Lane {
 		}
 		for definition in all {
 			let is_open = !proof.is_inside() && self.is_left_to_callers(definition.node, proof);
-			behind.found.push(definition.about(if is_open { proof.on(About::Told) } else { proof }));
+			behind.found.definitions.push(definition.about(if is_open { proof.on(About::Told) } else { proof }));
 		}
-		behind.found.extend(self.context_read_by(bare).map(|context| context.about(proof)));
+		behind.found.definitions.extend(self.context_read_by(bare).map(|context| context.about(proof)));
 		let taken_apart = named.and_then(|only| list_taken_apart(only.node)).and_then(|list| self.definition_of(list));
-		behind.found.extend(taken_apart.map(|list| list.about(proof.on(About::Items))));
+		behind.found.definitions.extend(taken_apart.map(|list| list.about(proof.on(About::Items))));
 		let values = self.values_behind(bare, proof);
 		let is_entered = is_call(bare) && self.body_behind(bare).is_some();
 		let before = is_entered.then(|| behind.enter(bare));
@@ -128,7 +137,7 @@ impl Lane {
 		behind
 	}
 
-	pub fn declarations_behind(&mut self, value: N, proof: Proof) -> Vec<Definition> {
+	pub fn origins_of(&mut self, value: N, proof: Proof) -> Origins {
 		self.behind(value, proof).found
 	}
 

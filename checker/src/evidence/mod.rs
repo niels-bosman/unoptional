@@ -21,6 +21,7 @@ mod names;
 mod namespaces;
 mod offers;
 mod outline;
+mod outside;
 mod outsiders;
 mod overview;
 mod places;
@@ -108,7 +109,8 @@ pub fn proven_strictly(crew: &Crew, settings: &Settings, asked: &[&Candidate], a
 	let (surveys, mut found) = overview(crew);
 	found.index.candidates = asked.iter().map(|candidate| &*Box::leak(Box::new(candidate.asked_for(proof)))).collect();
 	let proven = judge_all(crew, settings, (surveys, found)).judgements.into_iter();
-	proven.filter(|judgement| judgement.needed_at.is_empty()).map(|judgement| judgement.candidate.key).collect()
+	let is_certain = |judgement: &Judgement| judgement.needed_at.is_empty() && judgement.types_from.is_empty();
+	proven.filter(is_certain).map(|judgement| judgement.candidate.key).collect()
 }
 
 fn judge_all(crew: &Crew, settings: &Settings, (surveys, found): (Vec<Vec<Survey>>, Overview)) -> Verdict {
@@ -127,6 +129,7 @@ fn judge_all(crew: &Crew, settings: &Settings, (surveys, found): (Vec<Vec<Survey
 	case.screen();
 	case.trust();
 	case.doubt();
+	case.weigh();
 	let judgements = case.judge(Known::Everything);
 	let surveys = case.surveys.into_iter().flatten().map(|survey| (survey.id, survey)).collect();
 	Verdict { judgements, surveys, reach: case.reach }
