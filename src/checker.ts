@@ -18,9 +18,12 @@ export type Finding = {
 	passedAt: string[]
 	neverPassed: 'null' | 'undefined' | ''
 	neededAt: string[]
+	typesFrom: string[]
 	advice: string
 	status: 'fixable' | 'fixed' | 'manual' | 'warning' | 'suppressed'
 }
+
+export const isForTests = ({ neededAt }: Finding) => neededAt.length > 0
 
 export type Report = { files: number; findings: Finding[] }
 

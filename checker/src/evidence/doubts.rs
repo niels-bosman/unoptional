@@ -170,6 +170,7 @@ impl Case<'_> {
 			doubted.extend(found.omitted_candidates);
 			self.ledger.absorb(Ledger {
 				fed_by_source: found.fed_by_source,
+				fed_by_package: found.fed_by_package,
 				sources: found.sources,
 				offers: found.offers,
 				..Ledger::default()

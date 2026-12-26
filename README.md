@@ -47,7 +47,7 @@ npx unoptional
 
 ```
 src/price.ts
-  1:38  error  `currency` of `formatPrice`: remove the `?`, both callers pass it  parameter
+  1:38  error  `currency` of `formatPrice`: remove the `?`, both callers pass it  src/cart.ts:12, src/invoice.ts:40  parameter
 
 ✖ 1 unnecessary optional in 1 file (1 fixable)
   Run with --fix to make it required.
@@ -124,11 +124,12 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 - `--fix` updates your files and leaves the unclear cases to you.
 - To avoid false alarms, it stays silent when it cannot see every caller, and tests changes with TypeScript first.
+- When only the types of a package say that a value is always there, it [asks you to check](docs/how-it-works.md#optionals-to-check) and never fixes it.
 - It checks React and Vue props, functions, constructors, interfaces and type aliases.
 - In a monorepo, it follows calls between packages.
 - With `--tests`, it also warns about [optionals that only tests need](docs/how-it-works.md#optionals-that-only-tests-need).
 - It is written in Rust around [tsrs](https://github.com/oxc-project/tsrs), the Rust version of the TypeScript compiler, and uses all your cores. Checking VS Code takes [less than 5 seconds on an Apple M5 Pro](docs/how-it-works.md#speed), and next to nothing when [nothing changed](docs/how-it-works.md#the-cache).
-- The report is for people and agents. It looks like that of ESLint and says where, what to change and why. [`--json`](docs/how-it-works.md#json) gives the same as data, with the places that pass each value.
+- The report is for people and agents. It looks like that of ESLint and says where, what to change and why, with the first places that pass the value. [`--json`](docs/how-it-works.md#json) gives the same as data.
 
 ## Existing projects
 
@@ -159,6 +160,8 @@ npm install --save-dev oxlint tsrs
 ```
 
 Run `npx unoptional --fix` first, then `npx oxlint --fix-suggestions`.
+
+Review what Oxlint removes. Taking away a `?` changes nothing when your code runs, but deleting the check behind it does.
 
 ## Vue
 

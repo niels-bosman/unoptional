@@ -21,6 +21,7 @@ mod names;
 mod namespaces;
 mod offers;
 mod outline;
+mod outside;
 mod outsiders;
 mod overview;
 mod places;
@@ -97,6 +98,7 @@ pub fn investigate(crew: &Crew, settings: &Settings) -> Verdict {
 	case.screen();
 	case.trust();
 	case.doubt();
+	case.weigh();
 	let judgements = case.judge(Known::Everything);
 	let surveys = case.surveys.into_iter().flatten().map(|survey| (survey.id, survey)).collect();
 	Verdict { judgements, surveys, reach: case.reach }

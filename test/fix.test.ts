@@ -112,13 +112,13 @@ describe('leaves for a person', () => {
 			'a default whose type is not plain to see',
 			main(`const pad = (sizes = [1]) => sizes.length\npad([2])`),
 			[],
-			'error  `sizes` of `pad`: replace the default by a type, the only caller passes it  parameter (by hand)',
+			'error  `sizes` of `pad`: replace the default by a type, the only caller passes it  src/main.ts:2  parameter (by hand)',
 		],
 		[
 			'a comment in the part that has to go',
 			main(`const pad = (size: number /* in pixels */ | null) => size\npad(1)`),
 			[],
-			'error  `size` of `pad`: remove `| null`, nobody passes `null`  parameter (by hand)',
+			'error  `size` of `pad`: remove `| null`, nobody passes `null`  src/main.ts:2  parameter (by hand)',
 		],
 		[
 			'a default that gets its type from elsewhere',
@@ -132,7 +132,7 @@ describe('leaves for a person', () => {
 				`import { z } from 'zod'\nexport const Book = z.object({ title: z.string().optional() })\ntype Book = z.infer<typeof Book>\nconst show = (book: Book) => book.title\nshow({ title: 'a' })`,
 			),
 			['--schemas'],
-			'error  `title` of `Book`: remove `optional`, the only place passes it  schema (by hand)',
+			'error  `title` of `Book`: remove `optional`, the only place passes it  src/main.ts:5  schema (by hand)',
 		],
 	])('%s', async (_, files, args, line) => {
 		const { code, fixed, output } = await fixAndExpectNothingLeft(files, args)
@@ -162,7 +162,7 @@ test('reports what it fixed and what is left', async () => {
 	const { code, output } = await fixAndExpectNothingLeft(files)
 
 	expect(output).toBe(`src/main.ts
-  1:14  error  \`sizes\` of \`pad\`: replace the default by a type, the only caller passes it  parameter (by hand)
+  1:14  error  \`sizes\` of \`pad\`: replace the default by a type, the only caller passes it  src/main.ts:2  parameter (by hand)
 
 ✔ Fixed 1 unnecessary optional in 1 file.
 ✖ 1 unnecessary optional in 1 file (1 by hand)

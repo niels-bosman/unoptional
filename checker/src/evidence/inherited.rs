@@ -3,6 +3,7 @@ use tsrs_ast::Kind;
 use super::doubts::record_sources;
 use super::index::Index;
 use super::ledger::Ledger;
+use super::outside::record_origins;
 use super::reach::Parts;
 use super::survey::Survey;
 use crate::facts::Set;
@@ -36,8 +37,8 @@ pub fn record_inherited(
 				if made.is_some_and(|made| lane.is_possibly_absent(made, candidate.proof)) {
 					ledger.omit(candidate, false, survey.key(own.node));
 				}
-				let behind = made.map_or(Vec::new(), |made| lane.declarations_behind(made, candidate.proof));
-				record_sources(&behind, candidate.key, ledger);
+				let behind = made.map(|made| lane.origins_of(made, candidate.proof));
+				record_origins(&behind.unwrap_or_default(), candidate.key, ledger);
 				if is_field {
 					record_sources(&[own.about(candidate.proof)], candidate.key, ledger);
 				}

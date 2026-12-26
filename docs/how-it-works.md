@@ -15,6 +15,21 @@ The type of a value is not enough, because a type can say that a value is there 
 
 These are checked in the same way on parameters, props and fields, each on its own. So one value can be reported twice: `id?: string | null` once for the `?` and once for the `| null`. For `null`, only a value that can be `null` counts against it. Leaving the value out does not, because that gives `undefined`. A `| undefined` next to a `?` or a default is not reported, because it adds nothing there.
 
+### Optionals to check
+
+Some findings rest on a type that is not yours, such as a field in the `.d.ts` file of a package, a type in a generated file, or the answer of a TanStack query. Such a type can be wrong, because nobody checks the data against it. When your code also handles a missing value, somebody may know better than the type. So unoptional does not call that an error. It asks you to check:
+
+```
+src/render.ts
+  162:24  warning  `hash` of `compileHash`: remove `| undefined`, if the types of `handlebars` are right  src/render.ts:195, 292  parameter
+```
+
+Your code handles a missing value when it has a default, or when it reads the value with `?.` or `??`, tests it with `if`, `!`, `&&`, `||`, `? :`, `switch`, `typeof`, `instanceof` or a type guard, or compares it with `null` or `undefined`. A test of a value that is only `true` or `false` does not count, because leaving it out often just means `false`. unoptional looks only at the function or the fields of the finding itself, not at functions that they pass the value on to.
+
+These warnings never fail the check, and `--fix` leaves them alone. To hide one, put `// unoptional-ignore` on the line above it. `--suppress` accepts them too.
+
+What a function of a package returns is not in doubt, because its code made the value, as with `useCallback`. Neither is a type that you wrote yourself, or one that TypeScript brings along.
+
 ### Optionals that only tests need
 
 Tests count as callers, so an optional that only a test leaves out is not reported. `--tests` shows those as warnings, with the places in the tests that need them:
@@ -24,7 +39,7 @@ src/price.ts
   1:38  warning  `currency` of `formatPrice`: remove the `?`, only tests leave it out, as in src/price.test.ts:4:1  parameter
 ```
 
-A warning means that production code is kept loose for its tests. The production code is held to the same rules as for any other finding. TypeScript then tries the change on that code alone, because the tests are what has to change. Warnings never fail the check, and `--fix` and `--suppress` leave them alone. Pass the value in those tests, and it becomes a normal finding that `--fix` can fix.
+A warning means that production code is kept loose for its tests. The production code is held to the same rules as for any other finding. TypeScript then tries the change on that code alone, because the tests are what has to change. These warnings never fail the check, and `--fix` and `--suppress` leave them alone. Pass the value in those tests, and it becomes a normal finding that `--fix` can fix.
 
 ## What it does not report
 
@@ -44,7 +59,8 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 ### Known limits
 
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
-- Values that contradict their type can fool it, for example from a wrong `.d.ts` file. It follows a value of type `any`, but not when you put it in a field of an object that you write yourself, and then give that object to something that asks for another type with the same field. It also loses untyped data that goes through three types in a row.
+- Values that contradict their type can fool it. This happens in real codebases: in Grafana, Supabase and Twenty, the types of a package, a generated type and the answer of a query said that a value was always there, while the code handled a missing one. Where your code handles it too, you now get [a warning](#optionals-to-check) and not an error. Where it does not, or where only a function that it calls does, the finding is still an error.
+- Untyped data can still get lost on the way. It follows a value of type `any`, but not when you put it in a field of an object that you write yourself, and then give that object to something that asks for another type with the same field. It also loses untyped data that goes through three types in a row.
 - It is silent about more than it has to be. [The gaps](gaps/README.md) say what it misses, and why.
 - A `null` or `undefined` is only found where it is written. It is not found behind the name of a type, as in `type Id = string | null`, or in a property of a class.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
@@ -93,6 +109,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 			"passedAt": ["src/cart.ts:12:3", "src/invoice.ts:40:9"],
 			"neverPassed": "",
 			"neededAt": [],
+			"typesFrom": [],
 			"advice": "remove the `?`",
 			"status": "fixable"
 		}
@@ -105,7 +122,8 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `callers` counts all places that pass the value, and `passedAt` lists the first ten.
 - `neverPassed` is `null` or `undefined` when that is what nobody passes. It is empty when the finding is about a `?` or a default.
 - `neededAt` lists the first ten places in tests that need the optional. Only a warning has them.
-- `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
+- `typesFrom` lists the packages and generated files whose types say that the value is always there. Only [an optional to check](#optionals-to-check) has them.
+- `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [you should check](#optionals-to-check) or [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
 
 ## Exit codes
 

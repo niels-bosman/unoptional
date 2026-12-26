@@ -1,9 +1,9 @@
 use tsrs_ast::Kind;
 
 use super::candidates::Candidate;
-use super::doubts::record_sources;
 use super::index::Index;
 use super::ledger::Ledger;
+use super::outside::record_origins;
 use super::reach::Parts;
 use super::supply::{Given, Supply};
 use super::survey::Survey;
@@ -71,10 +71,10 @@ fn record_supply(
 		Given::Value if survey.is_test || is_own_default(literal) => {}
 		Given::Value => {
 			let site = site_of(supply.value().unwrap_or(literal));
-			let sources = supply.sources(lane, proof);
+			let origins = supply.origins(lane, proof);
 			let changed = supply.changed(lane);
 			for candidate in wanted {
-				record_sources(&sources, candidate.key, ledger);
+				record_origins(&origins, candidate.key, ledger);
 				if changed.contains(&candidate.declaration) {
 					continue;
 				}

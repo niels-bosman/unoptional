@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { checkAndFix, type Finding } from '../checker.ts'
+import { checkAndFix, isForTests, type Finding } from '../checker.ts'
 import { isRecord, parseJson } from '../json.ts'
 import { countSuppressions, readSuppressions, writeSuppressions } from '../suppressions.ts'
 import { HELP, readArguments } from './arguments.ts'
@@ -33,12 +33,13 @@ const check = async (root: string, options: ReturnType<typeof readArguments>) =>
 	const { files, findings } = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
 	const visible = findings.filter(({ status }) => status !== 'suppressed')
 	const left = visible.filter(({ status }) => status !== 'fixed' && status !== 'warning')
+	const accepted = visible.filter(finding => finding.status !== 'fixed' && !isForTests(finding))
 
 	if (suppress) {
-		writeSuppressions(root, left)
+		writeSuppressions(root, accepted)
 	}
 	const shown = suppress ? visible.filter(({ status }) => status === 'fixed') : visible
-	const suppressed = suppress ? left.length : findings.length - visible.length
+	const suppressed = suppress ? accepted.length : findings.length - visible.length
 	const unused = suppress ? 0 : countSuppressions(suppressions) - suppressed
 
 	return {

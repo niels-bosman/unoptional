@@ -83,6 +83,7 @@ fn describe(finding: &Finding) -> Value {
 		("passedAt", Value::Array(finding.passed_at.iter().map(|place| text(place)).collect())),
 		("neverPassed", text(finding.never_passed)),
 		("neededAt", Value::Array(finding.needed_at.iter().map(|place| text(place)).collect())),
+		("typesFrom", Value::Array(finding.types_from.iter().map(|name| text(name)).collect())),
 		("advice", text(&finding.advice)),
 		("status", text(finding.status.name())),
 	])

@@ -20,6 +20,7 @@ pub struct Judgement {
 	pub callers: Vec<Key>,
 	pub needed_at: Vec<Key>,
 	pub is_only_markup: bool,
+	pub types_from: Vec<&'static str>,
 }
 
 struct Judge<'a> {
@@ -138,7 +139,9 @@ pub fn judge(
 			let in_markup = related(&ledger.markup_suppliers_by_candidate, &candidate.key).count();
 			let is_only_markup = in_markup == callers.len();
 			let needed_at = related(&ledger.omitted_by_tests, &candidate.key).copied().collect();
-			Judgement { candidate, callers, needed_at, is_only_markup }
+			let mut types_from: Vec<&'static str> = related(&ledger.types_from, &candidate.key).copied().collect();
+			types_from.sort_unstable();
+			Judgement { candidate, callers, needed_at, is_only_markup, types_from }
 		})
 		.collect()
 }
