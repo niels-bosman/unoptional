@@ -92,6 +92,7 @@ impl Judge<'_> {
 			}),
 			Role::Property { owners } => !owners.iter().any(|owner| distrusted.contains(owner)),
 			Role::Schema => self.settings.schemas && !self.is_published(candidate.key),
+			Role::Check => false,
 		}
 	}
 

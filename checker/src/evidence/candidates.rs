@@ -22,10 +22,12 @@ pub struct Rewrite {
 	pub declaration: &'static str,
 }
 
+#[derive(Clone)]
 pub enum Role {
 	Parameter { receiver: Key, index: usize, earlier_optionals: Vec<Key> },
 	Property { owners: Vec<Key> },
 	Schema,
+	Check,
 }
 
 pub struct Candidate {
@@ -43,6 +45,16 @@ pub struct Candidate {
 }
 
 impl Candidate {
+	pub fn asked_for(&self, proof: Proof) -> Candidate {
+		Candidate {
+			role: self.role.clone(),
+			proof,
+			blanks: Vec::new(),
+			advice: String::new(),
+			rewrites: Vec::new(),
+			..*self
+		}
+	}
 	pub fn is_parameter(&self) -> bool {
 		matches!(self.role, Role::Parameter { .. })
 	}

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { checkAndFix, isForTests, type Finding } from '../checker.ts'
+import { checkAndFix, isForTests, type Finding, type Report } from '../checker.ts'
 import { isRecord, parseJson } from '../json.ts'
 import {
 	countSuppressions,
@@ -19,7 +19,7 @@ const readVersion = () => {
 	return isRecord(manifest) ? String(manifest.version) : ''
 }
 
-const describe = (findings: Finding[], files: number, suppressed: number) => {
+const describe = ({ checksLeft, checksRemoved, files, findings }: Report, suppressed: number) => {
 	const count = (wanted: Finding['status']) => findings.filter(({ status }) => status === wanted).length
 	const summary = {
 		files,
@@ -27,10 +27,11 @@ const describe = (findings: Finding[], files: number, suppressed: number) => {
 		manual: count('manual'),
 		warnings: count('warning'),
 		fixed: count('fixed'),
+		checksRemoved,
 		suppressed,
 	}
 
-	return JSON.stringify({ summary, findings }, null, 2)
+	return JSON.stringify({ summary, findings, checksLeft }, null, 2)
 }
 
 const readKept = (root: string, { paths, suppress }: ReturnType<typeof readArguments>) => {
@@ -45,7 +46,8 @@ const readKept = (root: string, { paths, suppress }: ReturnType<typeof readArgum
 const check = async (root: string, options: ReturnType<typeof readArguments>) => {
 	const { cache, configs, fix, json, paths, prune, schemas, suppress, tests } = options
 	const suppressions = readKept(root, options)
-	const { files, findings } = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
+	const checked = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
+	const { findings } = checked
 	const kept = findings.filter(({ status }) => status === 'suppressed')
 	const visible = findings.filter(({ status }) => status !== 'suppressed')
 	const left = visible.filter(({ status }) => status !== 'fixed' && status !== 'warning')
@@ -57,13 +59,13 @@ const check = async (root: string, options: ReturnType<typeof readArguments>) =>
 	} else if (prune && unused > 0) {
 		writeSuppressions(root, suppressionsFor(kept))
 	}
-	const shown = suppress ? visible.filter(({ status }) => status === 'fixed') : visible
+	const shown = { ...checked, findings: suppress ? visible.filter(({ status }) => status === 'fixed') : visible }
 	const suppressed = suppress ? accepted.length : kept.length
 
 	return {
 		output: json
-			? describe(shown, files, suppressed)
-			: report(shown, { files, isAccepting: suppress, isPruned: prune, suppressed, unused }),
+			? describe(shown, suppressed)
+			: report(shown, { isAccepting: suppress, isPruned: prune, suppressed, unused }),
 		exitCode: left.length > 0 && !suppress ? 1 : 0,
 	}
 }

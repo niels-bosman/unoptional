@@ -1,11 +1,22 @@
 use tsrs_ast::Kind;
 
 use super::builder::Builder;
-use crate::evidence::names::Name;
+use crate::evidence::names::{DEFAULT, Name};
 use crate::syntax::*;
 
 pub(super) fn names_bound_by(declaration: N) -> Vec<Name> {
 	names_declared_by(declaration).into_iter().map(Name::Text).collect()
+}
+
+pub fn names_set_by(statement: N) -> Vec<Name> {
+	let mut names = vec![DEFAULT, Name::Statement(offset(statement.pos()))];
+	if is(statement, Kind::VariableStatement) {
+		let list = statement.as_variable_statement().declaration_list.as_variable_declaration_list();
+		names.extend(list.declarations.nodes().iter().flat_map(|&declaration| names_bound_by(declaration)));
+	} else if is_declaration(statement) {
+		names.extend(names_bound_by(statement));
+	}
+	names
 }
 
 pub(super) fn named(text: &'static str) -> Vec<Name> {

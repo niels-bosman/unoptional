@@ -4,6 +4,7 @@ use crate::finding::{Answer, Finding, Suppressions};
 
 pub struct Settings {
 	pub root: String,
+	pub checks_left: Vec<String>,
 	pub configs: Vec<String>,
 	pub fix: bool,
 	pub memory: usize,
@@ -44,6 +45,7 @@ pub fn read(input: &str) -> Result<Settings, String> {
 	};
 	Ok(Settings {
 		root: given.get("root").and_then(text_of).ok_or("The settings have no root.")?,
+		checks_left: texts("checksLeft"),
 		configs: texts("configs"),
 		fix: is_on("fix"),
 		memory: given.get("memory").map_or(usize::MAX, |memory| count_of(memory) as usize),
@@ -91,9 +93,12 @@ fn describe(finding: &Finding) -> Value {
 
 pub fn write(answer: Result<Answer, String>) -> String {
 	let answer = match answer {
-		Ok(Answer { findings, files }) => {
-			object([("files", number(files)), ("findings", Value::Array(findings.iter().map(describe).collect()))])
-		}
+		Ok(Answer { findings, files, checks }) => object([
+			("files", number(files)),
+			("findings", Value::Array(findings.iter().map(describe).collect())),
+			("checksRemoved", number(checks.removed)),
+			("checksLeft", Value::Array(checks.left.iter().map(|place| text(place)).collect())),
+		]),
 		Err(message) => object([("error", text(&message))]),
 	};
 	marshal(&answer).expect("an answer without numbers that JSON lacks")

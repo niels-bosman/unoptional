@@ -12,6 +12,7 @@ use super::names::{EVERYTHING, Name};
 use crate::facts::{FileId, Key, Set};
 use crate::syntax::{N, is_augmentation};
 use builder::{Builder, is_module_statement};
+pub use globals::names_set_by;
 use private::private_names;
 
 pub struct Import {

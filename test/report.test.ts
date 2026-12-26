@@ -35,7 +35,7 @@ describe('the report', () => {
 				],
 			)
 			expect(summary).toStartWith(
-				'4 unnecessary optionals in 2 files (3 fixable, 1 by hand)\n  Run with --fix to make 3 of them required.\n',
+				'4 unnecessary optionals in 2 files (3 fixable, 1 by hand)\n  Run with --fix to make 3 of them required, and remove the checks that this makes useless.\n',
 			)
 			expect(summary).toEndWith('Checked 2 files in 0.1s.\n')
 		}))

@@ -9,7 +9,7 @@ An optional is reported only when all of this holds:
 3. No caller can be hidden. See below.
 4. TypeScript accepts all reported optionals as required, tried in memory.
 
-The type of a value is not enough, because a type can say that a value is there when it is not. So unoptional follows each value back through your own functions, callbacks and classes, to see where it comes from. Removing a `?` never changes what your code does, but removing a default can. So a default also stays when only a test needs it, because the test passes an incomplete stand-in.
+The type of a value is not enough, because a type can say that a value is there when it is not. So unoptional follows each value back through your own functions, callbacks and classes, to see where it comes from. Removing a `?` never changes what your code does, but removing a default can. So a default also stays when only a test needs it, because the test passes an incomplete stand-in. The same goes for [a check](#checks-that-a-fix-makes-useless).
 
 ### `| null` and `| undefined`
 
@@ -65,12 +65,35 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 - A `null` or `undefined` is only found where it is written. It is not found behind the name of a type, as in `type Id = string | null`, or in a property of a class.
 - A published HTTP route is only as safe as its schema. `--schemas` cannot see clients outside the repository, so treat those findings as questions.
 
+## Checks that a fix makes useless
+
+Once a value is required, code that was only there for the missing value can never run. `--fix` removes it, but only for a value that it makes required in the same run:
+
+- `currency ?? 'EUR'`, `box?.width`, and the default in `({ size = 3 }) => …`.
+- A check for only `null` or `undefined`, such as `if (id === undefined) return`, `id == null ? 0 : 1` or `typeof id === 'undefined'`. The branch that always runs takes its place.
+- `if (!box)`, `box && box.width` and `box || other`, when no value of the type counts as false. So these stay for a string, a number, a boolean, `any`, `unknown` and a type parameter: `if (!currency)` is also true for an empty text.
+
+This changes what your code does if a value is missing after all. So a check only goes with the same strict proof as a default, and TypeScript tries each removal in memory first.
+
+It shows you where a useless check is, and leaves it there, when:
+
+- the proof is not strong enough, for example because a test leaves the value out behind a cast, or because only the types of a package say that the value is there.
+- it has a comment, or something in it still runs, as in `save() || id === undefined`.
+- the check is read through another field. After `user?.name ?? 'Ada'` becomes `user.name ?? 'Ada'`, the type says that `name` is always there, but nobody proved it.
+- the code around it would change more than the check, as in `if (id !== undefined) { return id } return 0`.
+- it is outside the files and folders that you named.
+- TypeScript rejects the code without it. This also happens when an import is then unused and `noUnusedLocals` is on.
+
+Without `noUnusedLocals`, an import or variable can stay behind that nobody uses. Your linter finds those. A `!`, as in `id!`, stays too, because it does nothing when your code runs.
+
+Dead checks that were there before are left alone. [Oxlint finds these](../README.md#use-with-oxlint).
+
 ## What `--fix` leaves to you
 
 - **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
 - **Schemas.** Clients outside your repository may leave the value out, and only you can know.
 - **A type with a comment in the part that has to go**, as in `string /* the id */ | null`, so that the comment is not lost.
-- **Safety checks.** `currency ?? 'EUR'` still works after the fix, but the `'EUR'` is never used. [Oxlint finds these](../README.md#use-with-oxlint).
+- **Checks that it cannot safely remove.** [See above](#checks-that-a-fix-makes-useless).
 
 If a file changes during the check, it stops before writing.
 
@@ -98,7 +121,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ```json
 {
-	"summary": { "files": 8, "fixable": 1, "manual": 0, "warnings": 0, "fixed": 0, "suppressed": 0 },
+	"summary": { "files": 8, "fixable": 1, "manual": 0, "warnings": 0, "fixed": 0, "checksRemoved": 0, "suppressed": 0 },
 	"findings": [
 		{
 			"kind": "parameter",
@@ -115,7 +138,8 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 			"advice": "remove the `?`",
 			"status": "fixable"
 		}
-	]
+	],
+	"checksLeft": []
 }
 ```
 
@@ -126,6 +150,7 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `neededAt` lists the first ten places in tests that need the optional. Only a warning has them.
 - `typesFrom` lists the packages and generated files whose types say that the value is always there. Only [an optional to check](#optionals-to-check) has them.
 - `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [you should check](#optionals-to-check) or [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
+- `checksRemoved` counts [the checks that `--fix` removed](#checks-that-a-fix-makes-useless), and `checksLeft` lists the places of those that it left, as in `src/price.ts:4:9`.
 
 ## Exit codes
 

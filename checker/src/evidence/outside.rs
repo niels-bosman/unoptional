@@ -11,7 +11,7 @@ use super::stages::{Case, reversed};
 use super::survey::Survey;
 use super::visits::{Inputs, Stage};
 use crate::facts::{FileId, Key, Relation, Set, follow_all, relate, related};
-use crate::lane::{Lane, MICROS_BEFORE_TYPES, Origins, Proof};
+use crate::lane::{About, Lane, MICROS_BEFORE_TYPES, Origins, Proof};
 use crate::syntax::*;
 use crate::workspace::World;
 
@@ -123,7 +123,7 @@ impl Case<'_> {
 		self.read_with_care(&asked);
 		let fed_by = reversed(&self.ledger.fed_by_source);
 		let is_careful = |candidate: &&&Candidate| {
-			candidate.proof == Proof::OF_VALUES || self.ledger.expected_missing.contains(&candidate.key)
+			candidate.proof.about == About::Default || self.ledger.expected_missing.contains(&candidate.key)
 		};
 		let mut found = Relation::default();
 		for candidate in asked.iter().filter(is_careful) {
