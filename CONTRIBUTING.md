@@ -70,6 +70,7 @@ Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, th
 | `threads/`    | How work is shared. A thread without work takes over half of the busiest one's |
 | `evidence/`   | Who calls, who supplies, which types can be trusted, and the decision from it  |
 | `confirm/`    | Trying the changes in memory, and finding what TypeScript rejects              |
+| `useless/`    | The checks that a fix makes useless, and how to cut them out                   |
 | `fix.rs`      | Writing the changes, or nothing at all if a file is not as it was              |
 
 A run has three steps:

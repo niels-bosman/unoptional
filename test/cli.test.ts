@@ -18,9 +18,8 @@ describe('the command', () => {
   1:28  error  \`size\` of \`pad\`: replace the default by \`: number\`, both callers pass it  src/main.ts:2, 3  parameter
 
 ✖ 1 unnecessary optional in 1 file (1 fixable)
-  Run with --fix to make it required.
+  Run with --fix to make it required, and remove the checks that this makes useless.
   If one must stay optional, put \`// unoptional-ignore\` on the line above it.
-  A fallback for a required value, such as \`?? 1\`, is never used and can go.
 Checked 1 file in 0.1s.
 `,
 		)
@@ -39,7 +38,7 @@ Checked 1 file in 0.1s.
 		const { output } = await run(unnecessary, ['--json'])
 
 		expect(JSON.parse(output)).toEqual({
-			summary: { files: 1, fixable: 1, manual: 0, warnings: 0, fixed: 0, suppressed: 0 },
+			summary: { files: 1, fixable: 1, manual: 0, warnings: 0, fixed: 0, checksRemoved: 0, suppressed: 0 },
 			findings: [
 				{
 					kind: 'parameter',
@@ -57,6 +56,7 @@ Checked 1 file in 0.1s.
 					status: 'fixable',
 				},
 			],
+			checksLeft: [],
 		})
 	})
 

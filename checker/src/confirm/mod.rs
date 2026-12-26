@@ -31,8 +31,9 @@ pub enum Checked {
 
 pub struct Confirm {
 	checked: Checked,
-	crew: &'static Crew,
-	verdict: &'static Verdict,
+	pub crew: &'static Crew,
+	pub verdict: &'static Verdict,
+	given: Candidates,
 	drafts: &'static Drafts,
 	baselines: Vec<Baseline>,
 	baselines_alone: Vec<Baseline>,
@@ -68,6 +69,7 @@ impl Confirm {
 			checked,
 			crew,
 			verdict,
+			given: Vec::new(),
 			drafts: Box::leak(Box::default()),
 			baselines: baselines(),
 			baselines_alone: baselines(),
@@ -78,6 +80,15 @@ impl Confirm {
 	fn accepted_among(&self, candidates: &Candidates) -> Set<Key> {
 		let accepted = without(candidates, &self.breaking_among(candidates));
 		keys_of(&without(&accepted, &after_an_optional(&accepted)))
+	}
+
+	pub fn after(&self, given: &[&'static Candidate]) -> Confirm {
+		Confirm { given: given.to_vec(), ..Confirm::new(self.crew, self.verdict, Checked::Everything) }
+	}
+
+	pub fn accepted(&self, candidates: &[&'static Candidate]) -> Vec<&'static Candidate> {
+		let accepted = self.accepted_among(&candidates.to_vec());
+		candidates.iter().copied().filter(|candidate| accepted.contains(&candidate.key)).collect()
 	}
 
 	pub fn confirm(&self, judgements: &[&'static Judgement]) -> Vec<&'static Judgement> {

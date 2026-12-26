@@ -3,22 +3,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { findingsIn, runCli } from './support/cli.ts'
+import { fixAndExpectNothingLeft, main } from './support/fix.ts'
 import { config, linkDependencies, withFolder, type Files } from './support/workspace.ts'
-
-const fixAndExpectNothingLeft = (files: Files, args: string[] = []) =>
-	withFolder(files, async root => {
-		const read = () =>
-			Object.fromEntries(Object.keys(files).map(file => [file, readFileSync(join(root, file), 'utf8')]))
-		const { code, errors, output } = await runCli(root, ['--fix', ...args])
-		const fixed = read()
-
-		await runCli(root, ['--fix', ...args])
-		expect(read(), 'after a second run').toEqual(fixed)
-
-		return { code, errors, fixed, output }
-	})
-
-const main = (code: string) => ({ 'src/main.ts': `${code}\nexport {}` })
 
 describe('makes required', () => {
 	test.each<[string, string, string]>([
@@ -166,8 +152,8 @@ test('reports what it fixed and what is left', async () => {
 
 ✔ Fixed 1 unnecessary optional in 1 file.
 ✖ 1 unnecessary optional in 1 file (1 by hand)
-  If one must stay optional, put \`// unoptional-ignore\` on the line above it.
   A fallback for a required value, such as \`?? 1\`, is never used and can go.
+  If one must stay optional, put \`// unoptional-ignore\` on the line above it.
 Checked 1 file in 0.1s.
 `)
 	expect(code).toBe(1)

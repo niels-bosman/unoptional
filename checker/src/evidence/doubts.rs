@@ -70,7 +70,7 @@ impl Case<'_> {
 				key if key.is_name() => proof.on(About::Name),
 				key if key.is_results() => proof.on(About::Results),
 				key if key.is_told() => proof.on(About::Told),
-				key if strict.contains(&key) => Proof::OF_VALUES,
+				key if strict.contains(&key) => proof.on(About::Default),
 				_ => proof,
 			};
 			let (candidate, declared) = as_candidate(source, proof, self.crew.world.files);
@@ -96,10 +96,11 @@ impl Case<'_> {
 		self.reach.files_naming(spots)
 	}
 
-	fn sources_feeding(&self, defaults: &Set<Key>) -> (Vec<Definition>, Set<Key>) {
+	fn sources_feeding(&self, defaults: &Set<Key>, proof: Proof) -> (Vec<Definition>, Set<Key>) {
 		let strict = follow_all(defaults.iter().copied(), &reversed(&self.ledger.fed_by_source));
 		let sources = self.ledger.sources.values().copied();
-		(sources.filter(|source| is_followed(source) && strict.contains(&source.key)).collect(), strict)
+		let is_asked = |source: &Definition| proof.against_null || is_followed(source);
+		(sources.filter(|source| is_asked(source) && strict.contains(&source.key)).collect(), strict)
 	}
 
 	fn settle(&self, defaults: &mut Set<Key>, doubted: impl IntoIterator<Item = Key>) -> Set<Key> {
@@ -108,18 +109,15 @@ impl Case<'_> {
 		settled
 	}
 
-	fn doubted_by_tests(&self, mut defaults: Set<Key>) -> Set<Key> {
+	fn doubted_by_tests(&self, mut defaults: Set<Key>, proof: Proof) -> Set<Key> {
 		let asked = defaults.clone();
-		let (sources, strict) = self.sources_feeding(&defaults);
+		let (sources, strict) = self.sources_feeding(&defaults, proof);
 		if !sources.is_empty() {
-			let index = Index {
-				asks_tests: true,
-				..self.index_of(&sources, &strict, Proof::OF_VALUES, &mut Ledger::default())
-			};
+			let index = Index { asks_tests: true, ..self.index_of(&sources, &strict, proof, &mut Ledger::default()) };
 			let found = self.supplies_for(&index, &self.files_around(&sources));
 			self.settle(&mut defaults, found.into_iter().flat_map(|part| part.omitted_by_tests.into_keys()));
 		}
-		let (sources, _) = self.sources_feeding(&defaults);
+		let (sources, _) = self.sources_feeding(&defaults, proof);
 		if !sources.is_empty() {
 			self.settle(&mut defaults, self.filled_unchecked(&sources, &self.files_around(&sources), true));
 		}
@@ -129,7 +127,7 @@ impl Case<'_> {
 	fn doubt_about(&mut self, judged: &[&Candidate], proof: Proof) {
 		let own: Set<Key> = judged.iter().map(|candidate| candidate.key).collect();
 		let mut wave = own.clone();
-		let defaults = judged.iter().filter(|candidate| candidate.proof == Proof::OF_VALUES);
+		let defaults = judged.iter().filter(|candidate| candidate.proof.about == About::Default);
 		let defaults: Set<Key> = defaults.map(|candidate| candidate.key).collect();
 		let mut asked: Set<(Key, bool)> = Set::default();
 		let mut doubted: Set<Key> = Set::default();
@@ -179,7 +177,7 @@ impl Case<'_> {
 		let mut left = defaults;
 		let settled = self.settle(&mut left, doubted);
 		self.ledger.omitted_candidates.extend(settled.intersection(&own));
-		let by_tests = self.doubted_by_tests(left);
+		let by_tests = self.doubted_by_tests(left, proof);
 		self.ledger.omitted_candidates.extend(by_tests);
 	}
 

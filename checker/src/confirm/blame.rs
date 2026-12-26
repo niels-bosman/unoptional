@@ -17,7 +17,7 @@ fn is_at_place(problem: &Problem, candidate: &Candidate) -> bool {
 impl Confirm {
 	fn can_reach(&self, candidate: &Candidate, file: FileId) -> bool {
 		let reached = Arc::clone(self.reached.lock().unwrap().entry(candidate.key).or_default());
-		reached.get_or_init(|| self.verdict.affected_by(std::iter::once(candidate.key)).files()).contains(&file)
+		reached.get_or_init(|| self.verdict.affected_by(std::iter::once(candidate)).files()).contains(&file)
 	}
 
 	pub(super) fn reaching(&self, file: FileId, candidates: &Candidates) -> Set<Key> {

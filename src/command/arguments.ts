@@ -9,7 +9,7 @@ Checks every tsconfig.json in the current folder, or only the ones that you name
 Name files or folders to report and fix only those. It still looks for callers everywhere.
 
 Options:
-  --fix          Make the findings required in your files, where that is safe
+  --fix          Make the findings required in your files, and remove the checks this makes useless
   --suppress     Accept all current findings, so that only new ones are reported
   --schemas      Also check optional properties of TypeBox, Zod and Valibot schemas
   --tests        Also warn about optionals that only tests need

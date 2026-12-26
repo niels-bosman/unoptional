@@ -13,6 +13,7 @@ mod protocol;
 mod recall;
 mod syntax;
 mod threads;
+mod useless;
 mod workspace;
 
 use std::io::{Read, Result, stdin};

@@ -90,7 +90,7 @@ impl Change<'_> {
 					let mut changing = parts.iter().skip(1);
 					match proof {
 						_ if proof.is_inside() => false,
-						Proof::AGAINST_NULL => changing.any(|&part| lane.may_hold_null(part, name)),
+						_ if proof.against_null => changing.any(|&part| lane.may_hold_null(part, name)),
 						_ => changing.any(|&part| lane.may_hold(part, name) && !lane.surely_holds(part, name)),
 					}
 				});
@@ -104,7 +104,7 @@ impl Change<'_> {
 		for (name, definitions) in lane.properties_at(cast, self.names) {
 			self.omit(definitions, cast, ledger, |proof| match proof {
 				_ if proof.is_inside() => false,
-				Proof::AGAINST_NULL => lane.may_hold_null(value, name),
+				_ if proof.against_null => lane.may_hold_null(value, name),
 				_ => !lane.surely_holds(value, name),
 			});
 		}

@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use crate::evidence::{Judgement, Role};
-use crate::facts::Key;
-use crate::workspace::World;
+use crate::facts::{FileId, Key};
+use crate::workspace::{World, resolve};
 
 const CALLERS_SHOWN: usize = 10;
 
@@ -47,10 +47,19 @@ impl Status {
 	}
 }
 
+#[derive(Default)]
+pub struct Checks {
+	pub removed: usize,
+	pub left: Vec<String>,
+}
+
 pub struct Answer {
 	pub findings: Vec<Finding>,
 	pub files: usize,
+	pub checks: Checks,
 }
+
+pub type Place = (FileId, u32);
 
 fn line_and_column(text: &str, at: u32) -> Option<(usize, usize)> {
 	let before = text.get(..at as usize)?;
@@ -58,15 +67,32 @@ fn line_and_column(text: &str, at: u32) -> Option<(usize, usize)> {
 	Some((before.matches('\n').count() + 1, before[line_start..].encode_utf16().count() + 1))
 }
 
+pub fn describe_place(world: &World, file: &str, text: &str, at: u32) -> Option<String> {
+	let (line, column) = line_and_column(text, at)?;
+	Some(format!("{}:{line}:{column}", world.workspace.relative(file)))
+}
+
+pub fn read_place(world: &World, place: &str) -> Option<Place> {
+	let mut parts = place.rsplitn(3, ':');
+	let (column, line) = (parts.next()?.parse::<usize>().ok()?, parts.next()?.parse::<usize>().ok()?);
+	let id = world.files.named(&resolve(&world.workspace.root, parts.next()?))?;
+	let text = world.files.text(id);
+	let start: usize = text.split_inclusive('\n').take(line - 1).map(str::len).sum();
+	let mut units = 1;
+	let is_before = |letter: &char| {
+		units += letter.len_utf16();
+		units <= column
+	};
+	let within: usize = text[start..].chars().take_while(is_before).map(char::len_utf8).sum();
+	Some((id, (start + within) as u32))
+}
+
 fn first_places(callers: &[Key], world: &World) -> Vec<String> {
 	let mut places: Vec<(&str, &Key)> = callers.iter().map(|key| (world.files.name(key.file), key)).collect();
 	places.sort_unstable_by_key(|(name, key)| (*name, key.pos));
 	let written = places.iter().take(CALLERS_SHOWN).map(|(name, key)| {
-		let file = world.workspace.relative(name);
-		match line_and_column(world.files.text(key.file), key.pos) {
-			Some((line, column)) => format!("{file}:{line}:{column}"),
-			None => file.to_owned(),
-		}
+		let place = describe_place(world, name, world.files.text(key.file), key.pos);
+		place.unwrap_or_else(|| world.workspace.relative(name).to_owned())
 	});
 	written.collect()
 }
@@ -79,6 +105,7 @@ impl Finding {
 		let kind = match candidate.role {
 			Role::Parameter { .. } => "parameter",
 			Role::Schema => "schema",
+			Role::Check => "check",
 			Role::Property { .. } if judgement.is_only_markup => "prop",
 			Role::Property { .. } => "field",
 		};

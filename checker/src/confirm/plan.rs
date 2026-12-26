@@ -46,7 +46,7 @@ impl Confirm {
 	}
 
 	fn affected_by(&self, candidates: &Candidates) -> Reached {
-		self.verdict.affected_by(candidates.iter().map(|candidate| candidate.key))
+		self.verdict.affected_by(candidates.iter().copied())
 	}
 
 	fn items_for(&self, member: usize, candidates: &Candidates, reached: &[Reached]) -> Vec<FileCheck> {
