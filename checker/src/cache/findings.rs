@@ -14,7 +14,7 @@ pub(super) fn write(to: &mut Writer, finding: &Finding) {
 	for number in [finding.line, finding.column, finding.callers] {
 		to.number(number as u64);
 	}
-	for places in [&finding.passed_at, &finding.needed_at] {
+	for places in [&finding.passed_at, &finding.needed_at, &finding.types_from] {
 		to.all(places.iter(), |to, place| to.text(place));
 	}
 	to.number(match finding.status {
@@ -38,6 +38,7 @@ pub(super) fn read(from: &mut Reader) -> Option<Finding> {
 		callers: callers as usize,
 		passed_at: from.all(|from| from.text().map(str::to_owned))?,
 		needed_at: from.all(|from| from.text().map(str::to_owned))?,
+		types_from: from.all(|from| from.text().map(str::to_owned))?,
 		never_passed,
 		advice: advice.to_owned(),
 		status: match from.number()? {

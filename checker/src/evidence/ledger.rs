@@ -15,11 +15,14 @@ pub struct Ledger {
 	pub names_by_exported_type: Relation<Key, &'static str>,
 	pub reexports_by_file: Relation<Key, Key>,
 	pub fed_by_source: Relation<Key, Key>,
+	pub fed_by_package: Relation<&'static str, Key>,
 	pub sources: FxHashMap<Key, Definition>,
 	pub holders_by_parameter: Relation<Key, Key>,
 	pub offers: Relation<Key, Key>,
 	pub omitted_candidates: Set<Key>,
 	pub omitted_by_tests: Relation<Key, Key>,
+	pub expected_missing: Set<Key>,
+	pub types_from: Relation<Key, &'static str>,
 	pub exported_receivers: Set<Key>,
 	pub passed_around_receivers: Set<Key>,
 	pub leaked_receivers: Set<Key>,
@@ -79,11 +82,14 @@ impl Ledger {
 		merge(&mut self.names_by_exported_type, other.names_by_exported_type);
 		merge(&mut self.reexports_by_file, other.reexports_by_file);
 		merge(&mut self.fed_by_source, other.fed_by_source);
+		merge(&mut self.fed_by_package, other.fed_by_package);
 		self.sources.extend(other.sources);
 		merge(&mut self.holders_by_parameter, other.holders_by_parameter);
 		merge(&mut self.offers, other.offers);
 		self.omitted_candidates.extend(other.omitted_candidates);
 		merge(&mut self.omitted_by_tests, other.omitted_by_tests);
+		self.expected_missing.extend(other.expected_missing);
+		merge(&mut self.types_from, other.types_from);
 		self.exported_receivers.extend(other.exported_receivers);
 		self.passed_around_receivers.extend(other.passed_around_receivers);
 		self.leaked_receivers.extend(other.leaked_receivers);

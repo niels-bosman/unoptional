@@ -15,7 +15,7 @@ describe('the command', () => {
 
 		expect(output).toBe(
 			`src/main.ts
-  1:28  error  \`size\` of \`pad\`: replace the default by \`: number\`, both callers pass it  parameter
+  1:28  error  \`size\` of \`pad\`: replace the default by \`: number\`, both callers pass it  src/main.ts:2, 3  parameter
 
 ✖ 1 unnecessary optional in 1 file (1 fixable)
   Run with --fix to make it required.
@@ -52,6 +52,7 @@ Checked 1 file in 0.1s.
 					passedAt: ['src/main.ts:2:1', 'src/main.ts:3:1'],
 					neverPassed: '',
 					neededAt: [],
+					typesFrom: [],
 					advice: 'replace the default by `: number`',
 					status: 'fixable',
 				},

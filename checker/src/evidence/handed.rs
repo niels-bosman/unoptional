@@ -4,6 +4,7 @@ use super::candidates::{Candidate, Role};
 use super::doubts::record_sources;
 use super::index::Index;
 use super::ledger::Ledger;
+use super::outside::record_origins;
 use super::reach::{Parts, Reached};
 use super::recalled::{facts_in, write_parts};
 use super::stages::Case;
@@ -50,7 +51,7 @@ fn record_handed(lane: &mut Lane, survey: &Survey, index: &Index, parts: &Parts,
 			if lane.is_possibly_absent(value, candidate.proof) {
 				ledger.omit(candidate, survey.is_test, survey.key(value));
 			} else {
-				record_sources(&lane.declarations_behind(value, candidate.proof), candidate.key, ledger);
+				record_origins(&lane.origins_of(value, candidate.proof), candidate.key, ledger);
 			}
 		}
 		for (own, front) in lane.fronts_of(value, |parameter| index.candidates.has(parameter.key)) {

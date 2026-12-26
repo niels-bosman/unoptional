@@ -26,6 +26,12 @@ pub fn is_outside(file: &str) -> bool {
 	file.contains("/node_modules/") || file.starts_with("bundled:")
 }
 
+pub fn package_of(file: &str) -> Option<&str> {
+	let (_, inside) = file.rsplit_once("/node_modules/")?;
+	let depth = if inside.starts_with('@') { 2 } else { 1 };
+	inside.match_indices('/').nth(depth - 1).map(|(end, _)| &inside[..end])
+}
+
 fn without_extension(path: &str) -> &str {
 	match path.rsplit_once('.') {
 		Some((stem, _)) if is_source(path) => stem,

@@ -2,7 +2,16 @@
 
 What the checker misses, one file for each cause, so that each one can be picked up on its own. Each has one small test in [test/gaps.test.ts](../../test/gaps.test.ts).
 
-First of all: [one kind of wrong report is left](wrong-report-untyped-data-under-another-type.md).
+## Reported by mistake
+
+A wrong report is worse than a missed one, so take these first. They are the ones we know. A type that is wrong can always lead to one more, so there is no promise that this list is complete.
+
+| Kind                                                                                                          | Seen in                  |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| [A wrong type of a package, checked further on](wrong-report-a-wrong-type-of-a-package-checked-further-on.md) | vscode and n8n           |
+| [Untyped data under another type](wrong-report-untyped-data-under-another-type.md)                            | Only examples we made up |
+
+Up to 0.6.1, there were also wrong reports about a value that a type of a package or a generated file says is always there, while the function itself handled a missing one. We found five, in Grafana, Supabase and Twenty. Those are now [optionals to check](../how-it-works.md#optionals-to-check).
 
 ## Silent without need
 

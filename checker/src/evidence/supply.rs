@@ -1,7 +1,7 @@
 use tsrs_ast::Kind;
 
 use crate::facts::Key;
-use crate::lane::{About, Definition, Lane, Proof};
+use crate::lane::{About, Definition, Lane, Origins, Proof};
 use crate::syntax::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,11 +87,14 @@ impl Supply {
 		self.value().map_or(&[], |value| lane.definitions_copied(value))
 	}
 
-	pub fn sources(&self, lane: &mut Lane, proof: Proof) -> Vec<Definition> {
+	pub fn origins(&self, lane: &mut Lane, proof: Proof) -> Origins {
 		if let Some(holder) = self.last_spread(lane) {
-			return lane.definitions_spread(holder, self.name).to_vec();
+			return Origins {
+				definitions: lane.definitions_spread(holder, self.name).to_vec(),
+				packages: lane.package_spread(holder, self.name).into_iter().collect(),
+			};
 		}
-		self.value_for(proof).map_or(Vec::new(), |value| lane.declarations_behind(value, proof))
+		self.value_for(proof).map(|value| lane.origins_of(value, proof)).unwrap_or_default()
 	}
 
 	pub fn changed(&self, lane: &mut Lane) -> Vec<Key> {
