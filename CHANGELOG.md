@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/niels-bosman/unoptional/compare/v0.6.1...v0.7.0) (2026-12-26)
+
+
+### Features
+
+* ask to check a finding that rests on the types of a package ([#33](https://github.com/niels-bosman/unoptional/issues/33)) ([be26f7a](https://github.com/niels-bosman/unoptional/commit/be26f7a6eebd0aa5befbe66700c5f2c6be278cde))
+* remove the checks that --fix makes useless ([#34](https://github.com/niels-bosman/unoptional/issues/34)) ([f3d648b](https://github.com/niels-bosman/unoptional/commit/f3d648b819ad0ef909a4ce4d386eac8235196fdd))
+* work through accepted findings one folder at a time ([#36](https://github.com/niels-bosman/unoptional/issues/36)) ([48d118a](https://github.com/niels-bosman/unoptional/commit/48d118ad56b2dc66f75ad39979f16b63b1a6e238))
+
+
+### Bug Fixes
+
+* ask to check a value that a longer condition tests ([#38](https://github.com/niels-bosman/unoptional/issues/38)) ([ce9dae9](https://github.com/niels-bosman/unoptional/commit/ce9dae9e633abbb6e598a279e56bd7fe75f2a030))
+
 ## [0.6.1](https://github.com/niels-bosman/unoptional/compare/v0.6.0...v0.6.1) (2026-12-26)
 
 
