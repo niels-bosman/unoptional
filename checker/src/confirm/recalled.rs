@@ -66,9 +66,9 @@ fn describe(item: &FileCheck, purpose: &Purpose, mut print: Writer) -> u128 {
 }
 
 impl Confirm {
-	pub(super) fn edited(&self, member: usize, candidates: &[&'static Candidate]) -> &'static Edited {
+	pub fn edited(&self, member: usize, candidates: &[&'static Candidate]) -> &'static Edited {
 		let mut edits = rustc_hash::FxHashMap::<P<SourceFile>, Vec<Edit>>::default();
-		for candidate in candidates {
+		for candidate in self.given.iter().chain(candidates) {
 			if let Some(file) = self.file_in(member, candidate.key.file) {
 				edits.entry(file).or_default().extend(&candidate.blanks);
 			}

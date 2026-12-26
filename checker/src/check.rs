@@ -6,8 +6,8 @@ use crate::crew::{Crew, claim};
 use crate::disk::seen;
 use crate::evidence::{Judgement, Verdict, investigate};
 use crate::facts::{Key, Set};
-use crate::finding::{Answer, Finding, Status, suppress};
-use crate::fix::apply_fixes;
+use crate::finding::{Answer, Checks, Finding, Status, suppress};
+use crate::fix::fix;
 use crate::loading::Loader;
 use crate::protocol::Settings;
 use crate::recall::Store;
@@ -91,33 +91,15 @@ fn confirm_all(confirm: &Confirm, crew: &'static Crew, verdict: &'static Verdict
 	verdict.judgements.iter().filter(|judgement| reported.contains(&judgement.candidate.key)).collect()
 }
 
-fn fix(
-	confirm: &Confirm,
-	crew: &Crew,
-	reported: &[&'static Judgement],
-	findings: &mut [Finding],
-) -> Result<(), String> {
-	let found = reported.iter().zip(findings.iter());
-	let fixable = found.filter(|(_, finding)| finding.status == Status::Fixable);
-	let wanted: Vec<&'static Judgement> = fixable.map(|(judgement, _)| *judgement).collect();
-	let fixed = if wanted.len() == reported.len() { wanted } else { confirm.confirm(&wanted) };
-	apply_fixes(&fixed.iter().map(|judgement| judgement.candidate).collect::<Vec<_>>(), &crew.world)?;
-	let fixed: Set<Key> = fixed.iter().map(|judgement| judgement.candidate.key).collect();
-	for (judgement, finding) in reported.iter().zip(findings) {
-		if finding.status == Status::Fixable {
-			let is_fixed = fixed.contains(&judgement.candidate.key);
-			finding.status = if is_fixed { Status::Fixed } else { Status::Manual };
-		}
-	}
-	Ok(())
+pub fn is_covered(file: &str, paths: &[String]) -> bool {
+	paths.is_empty() || paths.iter().any(|path| is_within(file, path))
 }
 
 fn mark(findings: &mut [Finding], settings: &Settings, root: &str, paths: &[String]) {
 	suppress(findings, &settings.suppressions);
 	for finding in findings {
 		let file = resolve(root, &finding.file);
-		let is_asked = paths.is_empty() || paths.iter().any(|path| is_within(&file, path));
-		if !is_asked && finding.status != Status::Suppressed {
+		if !is_covered(&file, paths) && finding.status != Status::Suppressed {
 			finding.status = Status::Elsewhere;
 		}
 	}
@@ -132,7 +114,7 @@ fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Resu
 	let answer = paths.map(|paths| {
 		mark(&mut findings, settings, root, &paths);
 		findings.retain(|finding| finding.status != Status::Elsewhere);
-		Answer { findings, files }
+		Answer { findings, files, checks: Checks::default() }
 	});
 	let has_work = |finding: &Finding| settings.fix && finding.status == Status::Fixable;
 	let has_work = answer.as_ref().is_ok_and(|answer| answer.findings.iter().any(has_work));
@@ -181,9 +163,10 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 		}
 	}
 	mark(&mut findings, settings, &root, &paths);
+	let mut checks = Checks::default();
 	if settings.fix {
-		fix(&confirm, crew, &reported, &mut findings)?;
+		checks = fix(&confirm, settings, &reported, &mut findings, &paths)?;
 	}
 	findings.retain(|finding| finding.status != Status::Elsewhere);
-	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))) })
+	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))), checks })
 }

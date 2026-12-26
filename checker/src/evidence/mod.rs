@@ -47,11 +47,14 @@ use rustc_hash::FxHashMap;
 
 use crate::crew::Crew;
 use crate::facts::{FileId, Key, Set};
+use crate::lane::{About, Proof};
 use crate::protocol::Settings;
 
 pub use candidates::{ByDeclaration, Candidate, Edit, Rewrite, Role, STAND_INS};
 pub use judge::Judgement;
 use judge::Known;
+use names::Name;
+use outline::names_set_by;
 use overview::{Overview, overview};
 use reach::Reach;
 pub use reach::{Parts, Reached};
@@ -65,8 +68,23 @@ pub struct Verdict {
 }
 
 impl Verdict {
-	pub fn affected_by(&self, keys: impl Iterator<Item = Key>) -> Reached {
-		self.reach.files_affected_by(keys)
+	fn changed_by(&self, candidate: &Candidate) -> Vec<(FileId, Name)> {
+		let key = candidate.key;
+		let mut names = vec![Name::Candidate(key)];
+		if matches!(candidate.role, Role::Check) {
+			let survey = &self.surveys[&key.file];
+			let around = survey.file.get().statements().nodes().get(survey.statement_at(key.pos));
+			names.extend(around.into_iter().flat_map(|&statement| names_set_by(statement)));
+		}
+		names.into_iter().map(|name| (key.file, name)).collect()
+	}
+
+	pub fn affected_by<'a>(&self, candidates: impl Iterator<Item = &'a Candidate>) -> Reached {
+		self.reach.files_naming(candidates.flat_map(|candidate| self.changed_by(candidate)))
+	}
+
+	pub fn names_any(&self, file: FileId, names: &Set<&str>) -> bool {
+		self.surveys[&file].names.keys().any(|name| names.contains(name))
 	}
 
 	pub fn statements_at(&self, file: FileId, positions: impl Iterator<Item = u32>) -> Set<usize> {
@@ -82,7 +100,19 @@ impl Verdict {
 }
 
 pub fn investigate(crew: &Crew, settings: &Settings) -> Verdict {
-	let (surveys, Overview { mut index, ledger, outlines }) = overview(crew);
+	judge_all(crew, settings, overview(crew))
+}
+
+pub fn proven_strictly(crew: &Crew, settings: &Settings, asked: &[&Candidate], against_null: bool) -> Set<Key> {
+	let proof = Proof { about: About::Default, against_null };
+	let (surveys, mut found) = overview(crew);
+	found.index.candidates = asked.iter().map(|candidate| &*Box::leak(Box::new(candidate.asked_for(proof)))).collect();
+	let proven = judge_all(crew, settings, (surveys, found)).judgements.into_iter();
+	proven.filter(|judgement| judgement.needed_at.is_empty()).map(|judgement| judgement.candidate.key).collect()
+}
+
+fn judge_all(crew: &Crew, settings: &Settings, (surveys, found): (Vec<Vec<Survey>>, Overview)) -> Verdict {
+	let Overview { mut index, ledger, outlines } = found;
 	index.follow_links();
 	let files = crew.world.files;
 	let mut asked: Vec<&'static Candidate> = index.candidates.iter().collect();

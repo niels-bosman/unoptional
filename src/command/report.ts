@@ -1,8 +1,8 @@
 import { styleText } from 'node:util'
-import type { Finding } from '../checker.ts'
+import type { Finding, Report } from '../checker.ts'
 import { SUPPRESSIONS } from '../suppressions.ts'
 
-type Run = { files: number; isAccepting: boolean; suppressed: number; unused: number }
+type Run = { isAccepting: boolean; suppressed: number; unused: number }
 
 const FALLBACK = 'A fallback for a required value, such as `?? 1`, is never used and can go.'
 
@@ -12,6 +12,8 @@ const countFiles = (findings: Finding[]) => count(new Set(findings.map(({ file }
 
 const good = (text: string) => `${styleText('green', '✔')} ${text}`
 const bad = (text: string) => `${styleText('red', '✖')} ${styleText('bold', text)}`
+
+const warn = (text: string) => `${styleText('yellow', '⚠')} ${styleText('bold', text)}`
 
 const callersOf = ({ callers, kind }: Finding) => {
 	const noun = kind === 'parameter' ? 'caller' : 'place'
@@ -70,14 +72,30 @@ const reportLeft = (left: Finding[]) => {
 
 	return [
 		bad(`${countOptionals(left.length)} in ${countFiles(left)} (${parts.join(', ')})`),
-		...(fixable > 0 ? [`  Run with --fix to make ${manual > 0 ? `${fixable} of them` : pronoun} required.`] : []),
+		...(fixable > 0
+			? [
+					`  Run with --fix to make ${manual > 0 ? `${fixable} of them` : pronoun} required, and remove the checks that this makes useless.`,
+				]
+			: []),
+		...(manual > 0 ? [`  ${FALLBACK}`] : []),
 		'  If one must stay optional, put `// unoptional-ignore` on the line above it.',
 	]
 }
 
 const reportWarnings = (warnings: Finding[]) => [
-	`${styleText('yellow', '⚠')} ${styleText('bold', `${count(warnings.length, 'optional')} that only tests need`)}`,
+	warn(`${count(warnings.length, 'optional')} that only tests need`),
 	'  Pass the value in those tests, then run with --fix.',
+]
+
+const reportChecks = ({ checksLeft, checksRemoved }: Report) => [
+	...(checksRemoved > 0 ? [good(`Removed ${count(checksRemoved, 'useless check')}.`)] : []),
+	...(checksLeft.length > 0
+		? [
+				warn(`${count(checksLeft.length, 'useless check')} left`),
+				'  The new types say that this code is not needed, but look at it before you remove it.',
+				...checksLeft.map(place => `  ${place}`),
+			]
+		: []),
 ]
 
 const reportNothing = ({ isAccepting, suppressed }: Run) => {
@@ -92,7 +110,8 @@ const reportNothing = ({ isAccepting, suppressed }: Run) => {
 	)
 }
 
-export const report = (findings: Finding[], run: Run) => {
+export const report = (checked: Report, run: Run) => {
+	const { files, findings } = checked
 	const fixed = findings.filter(({ status }) => status === 'fixed')
 	const warnings = findings.filter(({ status }) => status === 'warning')
 	const left = findings.filter(({ status }) => status !== 'fixed' && status !== 'warning')
@@ -107,13 +126,13 @@ export const report = (findings: Finding[], run: Run) => {
 			),
 		].flatMap(reportFile),
 		...(fixed.length > 0 ? [good(`Fixed ${countOptionals(fixed.length)} in ${countFiles(fixed)}.`)] : []),
+		...reportChecks(checked),
 		...(left.length > 0 ? reportLeft(left) : []),
 		...(warnings.length > 0 ? reportWarnings(warnings) : []),
-		...(left.length + fixed.length > 0 ? [`  ${FALLBACK}`] : []),
 		...(left.length + warnings.length === 0 && (fixed.length === 0 || run.suppressed > 0) ? [reportNothing(run)] : []),
 		...(isOutdated
 			? [`  ${SUPPRESSIONS} accepts ${run.unused} more than there are. Run with --suppress to lower it.`]
 			: []),
-		styleText('dim', `Checked ${count(run.files, 'file')} in ${seconds}s.`),
+		styleText('dim', `Checked ${count(files, 'file')} in ${seconds}s.`),
 	].join('\n')
 }

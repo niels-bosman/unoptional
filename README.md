@@ -50,7 +50,7 @@ src/price.ts
   1:38  error  `currency` of `formatPrice`: remove the `?`, both callers pass it  parameter
 
 ✖ 1 unnecessary optional in 1 file (1 fixable)
-  Run with --fix to make it required.
+  Run with --fix to make it required, and remove the checks that this makes useless.
 ```
 
 Let it fix what it finds:
@@ -58,6 +58,15 @@ Let it fix what it finds:
 ```sh
 npx unoptional --fix
 ```
+
+A fallback or a check that only existed for the missing value goes too:
+
+```diff
+- const formatPrice = (amount: number, currency?: string) => `${amount} ${currency ?? 'EUR'}`
++ const formatPrice = (amount: number, currency: string) => `${amount} ${currency}`
+```
+
+It only removes a check when it is sure that it can never matter again. It [shows you the others](docs/how-it-works.md#checks-that-a-fix-makes-useless).
 
 For a part of your project, name files or folders. It still looks for callers everywhere:
 
@@ -122,7 +131,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 ## Features
 
-- `--fix` updates your files and leaves the unclear cases to you.
+- `--fix` updates your files, removes the checks that this makes useless, and leaves the unclear cases to you.
 - To avoid false alarms, it stays silent when it cannot see every caller, and tests changes with TypeScript first.
 - It checks React and Vue props, functions, constructors, interfaces and type aliases.
 - In a monorepo, it follows calls between packages.
@@ -142,7 +151,7 @@ To keep a single optional, put `// unoptional-ignore` on the line above it.
 
 ## Use with Oxlint
 
-Once a value is required, checks like `currency ?? 'EUR'` are dead code. [Oxlint](https://oxc.rs/docs/guide/usage/linter/type-aware) finds those. Install it and add two rules to `.oxlintrc.json`:
+You do not need this for the checks that `--fix` makes useless, because it removes those itself. But your code may have had other dead checks before. [Oxlint](https://oxc.rs/docs/guide/usage/linter/type-aware) finds those. Install it and add two rules to `.oxlintrc.json`:
 
 ```sh
 npm install --save-dev oxlint tsrs
@@ -158,7 +167,7 @@ npm install --save-dev oxlint tsrs
 }
 ```
 
-Run `npx unoptional --fix` first, then `npx oxlint --fix-suggestions`.
+Then run `npx oxlint --fix-suggestions`.
 
 ## Vue
 

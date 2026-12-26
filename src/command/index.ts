@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { checkAndFix, type Finding } from '../checker.ts'
+import { checkAndFix, type Finding, type Report } from '../checker.ts'
 import { isRecord, parseJson } from '../json.ts'
 import { countSuppressions, readSuppressions, writeSuppressions } from '../suppressions.ts'
 import { HELP, readArguments } from './arguments.ts'
@@ -13,7 +13,7 @@ const readVersion = () => {
 	return isRecord(manifest) ? String(manifest.version) : ''
 }
 
-const describe = (findings: Finding[], files: number, suppressed: number) => {
+const describe = ({ checksLeft, checksRemoved, files, findings }: Report, suppressed: number) => {
 	const count = (wanted: Finding['status']) => findings.filter(({ status }) => status === wanted).length
 	const summary = {
 		files,
@@ -21,30 +21,30 @@ const describe = (findings: Finding[], files: number, suppressed: number) => {
 		manual: count('manual'),
 		warnings: count('warning'),
 		fixed: count('fixed'),
+		checksRemoved,
 		suppressed,
 	}
 
-	return JSON.stringify({ summary, findings }, null, 2)
+	return JSON.stringify({ summary, findings, checksLeft }, null, 2)
 }
 
 const check = async (root: string, options: ReturnType<typeof readArguments>) => {
 	const { cache, configs, fix, json, paths, schemas, suppress, tests } = options
 	const suppressions = suppress ? {} : readSuppressions(root)
-	const { files, findings } = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
+	const checked = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
+	const { findings } = checked
 	const visible = findings.filter(({ status }) => status !== 'suppressed')
 	const left = visible.filter(({ status }) => status !== 'fixed' && status !== 'warning')
 
 	if (suppress) {
 		writeSuppressions(root, left)
 	}
-	const shown = suppress ? visible.filter(({ status }) => status === 'fixed') : visible
+	const shown = { ...checked, findings: suppress ? visible.filter(({ status }) => status === 'fixed') : visible }
 	const suppressed = suppress ? left.length : findings.length - visible.length
 	const unused = suppress ? 0 : countSuppressions(suppressions) - suppressed
 
 	return {
-		output: json
-			? describe(shown, files, suppressed)
-			: report(shown, { files, isAccepting: suppress, suppressed, unused }),
+		output: json ? describe(shown, suppressed) : report(shown, { isAccepting: suppress, suppressed, unused }),
 		exitCode: left.length > 0 && !suppress ? 1 : 0,
 	}
 }

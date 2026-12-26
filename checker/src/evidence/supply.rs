@@ -112,13 +112,13 @@ impl Supply {
 		is_held && !self.value().is_some_and(|value| lane.is_possibly_absent(value, proof))
 	}
 
-	fn may_be_null(&self, lane: &mut Lane) -> bool {
+	fn may_be_null(&self, lane: &mut Lane, proof: Proof) -> bool {
 		let mut holders = vec![self.literal];
 		if is(self.literal, Kind::JsxAttributes) {
 			holders = self.spreads_after().collect();
 		}
 		holders.into_iter().any(|holder| lane.may_hold_null(holder, self.name))
-			|| self.value().is_some_and(|value| lane.is_possibly_absent(value, Proof::AGAINST_NULL))
+			|| self.value().is_some_and(|value| lane.is_possibly_absent(value, proof))
 	}
 
 	fn is_taken_by_clone(&self, lane: &mut Lane, proof: Proof) -> bool {
@@ -151,7 +151,7 @@ impl Supply {
 		if !proof.against_null {
 			return if self.is_present(lane, proof) { Given::Value } else { Given::Empty };
 		}
-		if self.may_be_null(lane) {
+		if self.may_be_null(lane, proof) {
 			Given::Empty
 		} else if self.written.is_some() || self.last_spread(lane).is_some() {
 			Given::Value
