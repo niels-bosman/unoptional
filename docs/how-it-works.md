@@ -58,6 +58,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 
 ### Known limits
 
+- It can be wrong. In [300 findings of 0.6.1 from 12 projects](accuracy.md), 2 were, and both were about `| null`.
 - `import(name)` with only a variable is not followed. ``import(`./pages/${name}.ts`)`` is.
 - Values that contradict their type can fool it. This happens in real codebases: in Grafana, Supabase and Twenty, the types of a package, a generated type and the answer of a query said that a value was always there, while the code handled a missing one. Where your code handles it too, you now get [a warning](#optionals-to-check) and not an error. Where it does not, or where only a function that it calls does, the finding is still an error.
 - Untyped data can still get lost on the way. It follows a value of type `any`, but not when you put it in a field of an object that you write yourself, and then give that object to something that asks for another type with the same field. It also loses untyped data that goes through three types in a row.

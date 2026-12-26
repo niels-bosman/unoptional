@@ -1,8 +1,8 @@
 # Wrong report: untyped data under another type
 
-**This one is reported and should not be.** So is [a wrong type of a package, checked further on](wrong-report-a-wrong-type-of-a-package-checked-further-on.md). All other files here are about findings that are missing.
+**This one is reported and should not be.** So are [the others at the top of the list](README.md#reported-by-mistake).
 
-Tests, in [test/gaps.test.ts](../../test/gaps.test.ts), under 'still reports by mistake':
+Tests, in [test/wrong-reports.test.ts](../../test/wrong-reports.test.ts):
 
 - `a field from any, in an object that goes in under another type`
 - `untyped data that goes in under a third type`

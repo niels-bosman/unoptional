@@ -2,7 +2,7 @@
 
 **This one is reported as an error and should be [an optional to check](../how-it-works.md#optionals-to-check).**
 
-Test, in [test/gaps.test.ts](../../test/gaps.test.ts), under 'still reports by mistake':
+Test, in [test/wrong-reports.test.ts](../../test/wrong-reports.test.ts):
 
 - `a value of a package that another function expects to be missing`
 
