@@ -3,6 +3,7 @@ import { checkAndFix, isForTests, type Finding, type Report } from '../checker.t
 import { isRecord, parseJson } from '../json.ts'
 import {
 	countSuppressions,
+	highestSuppressions,
 	readSuppressions,
 	suppressionsFor,
 	suppressionsOutside,
@@ -34,28 +35,29 @@ const describe = ({ checksLeft, checksRemoved, files, findings }: Report, suppre
 	return JSON.stringify({ summary, findings, checksLeft }, null, 2)
 }
 
-const readKept = (root: string, { paths, suppress }: ReturnType<typeof readArguments>) => {
-	if (suppress && paths.length === 0) {
-		return {}
+const readKept = (root: string, { configs, paths, suppress }: ReturnType<typeof readArguments>) => {
+	if (suppress && configs.length + paths.length === 0) {
+		return { before: {}, suppressions: {} }
 	}
-	const suppressions = readSuppressions(root)
+	const all = readSuppressions(root)
+	const suppressions = suppress ? suppressionsOutside(root, paths, all) : all
 
-	return suppress ? suppressionsOutside(root, paths, suppressions) : suppressions
+	return { before: configs.length > 0 ? all : suppressions, suppressions }
 }
 
 const check = async (root: string, options: ReturnType<typeof readArguments>) => {
 	const { cache, configs, fix, json, paths, prune, schemas, suppress, tests } = options
-	const suppressions = readKept(root, options)
+	const { before, suppressions } = readKept(root, options)
 	const checked = await checkAndFix({ cache, configs, fix, paths, root, schemas, suppressions, tests })
 	const { findings } = checked
 	const kept = findings.filter(({ status }) => status === 'suppressed')
 	const visible = findings.filter(({ status }) => status !== 'suppressed')
 	const left = visible.filter(({ status }) => status !== 'fixed' && status !== 'warning')
 	const accepted = visible.filter(finding => finding.status !== 'fixed' && !isForTests(finding))
-	const unused = suppress ? 0 : countSuppressions(suppressions) - kept.length
+	const unused = suppress || configs.length > 0 ? 0 : countSuppressions(suppressions) - kept.length
 
 	if (suppress) {
-		writeSuppressions(root, { ...suppressions, ...suppressionsFor(accepted) })
+		writeSuppressions(root, highestSuppressions(before, suppressionsFor(accepted)))
 	} else if (prune && unused > 0) {
 		writeSuppressions(root, suppressionsFor(kept))
 	}

@@ -97,7 +97,9 @@ test.each(['<<<<<<< HEAD\n{}', '[1]', '{ "src/main.ts": 1 }'])('refuses a damage
 	withFolder({ 'src/main.ts': one, [FILE]: content }, async root => {
 		const { code, errors } = await runCli(root)
 
-		expect(errors).toBe(`Error: ${FILE} is damaged. Repair it, or run with --suppress to write it again.\n`)
+		expect(errors).toBe(
+			`Error: ${FILE} is damaged. Repair it, or run with --suppress on the whole project to write it again.\n`,
+		)
 		expect(code).toBe(2)
 	}),
 )

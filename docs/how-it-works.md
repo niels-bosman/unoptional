@@ -108,11 +108,13 @@ If a file changes during the check, it stops before writing.
 
 `--prune-suppressions` removes what is gone, such as findings that you fixed by hand and files that you deleted. It never accepts anything new: new findings are still reported, and still fail the check. Use the same options as in your checks, because a run without `--schemas` does not see what a run with it accepted.
 
+A run with [a named `tsconfig.json`](#choosing-what-to-check) sees only a part of the project. It can find something new, but it cannot know that an accepted finding is gone. So `--suppress` then only adds to the file, also when `--fix` fixed something that was accepted, and `--prune-suppressions` is an error. If you always check the same `tsconfig.json`, delete the file and run `--suppress` with that `tsconfig.json` again to remove what is gone.
+
 ## Choosing what to check
 
-Without arguments it reads every `tsconfig.json` in the folder. You can name one instead: `npx unoptional tsconfig.app.json`. The rest of a monorepo then counts as unknown code, so run it from the root when packages use each other.
+Without arguments it reads every `tsconfig.json` in the folder. You can name one instead: `npx unoptional tsconfig.app.json`. The rest of a monorepo then counts as unknown code, so run it from the root when packages use each other. What you [accepted](#accepted-findings) elsewhere stays accepted.
 
-Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--prune-suppressions` always looks at everything, so it takes no files or folders.
+Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--prune-suppressions` always looks at everything, so it takes no files, folders or `tsconfig.json`.
 
 For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. So only check a project whose dependencies you trust.
 
