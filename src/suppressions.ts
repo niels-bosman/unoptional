@@ -23,7 +23,9 @@ export const readSuppressions = (root: string): Suppressions => {
 	const content = parseJson(readFileSync(file, 'utf8'))
 
 	if (!isSuppressions(content)) {
-		throw new UsageError(`${SUPPRESSIONS} is damaged. Repair it, or run with --suppress to write it again.`)
+		throw new UsageError(
+			`${SUPPRESSIONS} is damaged. Repair it, or run with --suppress on the whole project to write it again.`,
+		)
 	}
 
 	return content
@@ -42,7 +44,9 @@ export const suppressionsOutside = (root: string, paths: string[], suppressions:
 	const folders = paths.map(path => realPath(resolve(root, path)))
 
 	return Object.fromEntries(
-		Object.entries(suppressions).filter(([file]) => !folders.some(folder => isWithin(folder, join(base, file)))),
+		Object.entries(suppressions).filter(
+			([file]) => folders.length > 0 && !folders.some(folder => isWithin(folder, join(base, file))),
+		),
 	)
 }
 
@@ -53,6 +57,17 @@ export const suppressionsFor = (findings: Finding[]): Suppressions =>
 
 			return [file, Object.fromEntries(names.map(([name, { length }]) => [name, length]))]
 		}),
+	)
+
+const highestCounts = (before: Record<string, number>, found: Record<string, number>) => {
+	const ascending = [before, found].flatMap(Object.entries<number>).toSorted(([, a], [, b]) => a - b)
+
+	return Object.fromEntries(Object.entries(Object.fromEntries(ascending)).toSorted(byName))
+}
+
+export const highestSuppressions = (before: Suppressions, found: Suppressions): Suppressions =>
+	Object.fromEntries(
+		Object.keys({ ...before, ...found }).map(file => [file, highestCounts(before[file] ?? {}, found[file] ?? {})]),
 	)
 
 export const writeSuppressions = (root: string, suppressions: Suppressions) => {

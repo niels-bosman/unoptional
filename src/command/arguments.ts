@@ -7,11 +7,12 @@ Usage: unoptional [options] [file, folder or tsconfig.json …]
 
 Checks every tsconfig.json in the current folder, or only the ones that you name.
 Name files or folders to report and fix only those. It still looks for callers everywhere.
+If you name a tsconfig.json, --suppress only adds to what was accepted before.
 
 Options:
   --fix                 Make the findings required in your files, and remove the checks this makes useless
   --suppress            Accept all current findings, so that only new ones are reported
-  --prune-suppressions  Stop accepting findings that are gone, such as those you fixed
+  --prune-suppressions  Stop accepting findings that are gone. Only for the whole project
   --schemas             Also check optional properties of TypeBox, Zod and Valibot schemas
   --tests               Also warn about optionals that only tests need
   --json                Print the result as JSON
@@ -69,8 +70,10 @@ export const readArguments = (args: string[]) => {
 
 	const prune = values['prune-suppressions']
 
-	if (prune && paths.length > 0) {
-		throw new UsageError('--prune-suppressions looks at all accepted findings. Run it without files or folders.')
+	if (prune && positionals.length > 0) {
+		throw new UsageError(
+			'--prune-suppressions looks at all accepted findings. Run it without files, folders or a tsconfig.json.',
+		)
 	}
 
 	return { ...values, cache: !values['no-cache'], configs, paths, prune }
