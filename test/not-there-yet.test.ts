@@ -55,6 +55,20 @@ describe('stays silent when undefined is written over a value', () => {
 		['and the result is given on', `visit({ ...shop, ...patch })`],
 		['and the result is made first', `{ const next: Shop = { ...shop, ...patch }; visit(next) }`],
 	])('%s', (_, body) => expectSilencedBy(app(merge(`{ id: 'b' }`, body)), app(merge(`{ id: undefined }`, body))))
+
+	test.each([
+		['in a private package', '{ "private": true }'],
+		['in a package that others may import', '{ "name": "shops" }'],
+	])('next to an optional field, %s', (_, manifest) => {
+		const update = (given: string) => ({
+			...app(
+				`export type Named = { id: string; name?: string }\nconst visit = (shop: Named) => pick(shop.id)\nconst step = (shop: Named, patch: Partial<Named>) => visit({ ...shop, ...patch })\nstep({ id: 'a', name: 'b' }, ${given})`,
+			),
+			'package.json': manifest,
+		})
+
+		return expectSilencedBy(update(`{ id: 'b' }`), update(`{ id: undefined }`))
+	})
 })
 
 describe('stays silent when a name was never checked', () => {
