@@ -11,6 +11,7 @@ use tsrs_module::packagejson::InfoCache;
 use tsrs_tsoptions::{ExtendedConfigCache, ExtendedConfigCacheEntry, ParseConfigHost, ParsedCommandLine};
 use tsrs_vfs::{FS, bundled, cachedvfs, osvfs, wrapvfs};
 
+use super::configs::follow_base_url;
 use super::mappers::Mappers;
 use crate::disk;
 
@@ -156,7 +157,7 @@ pub fn parse_config(path: &str, fs: &Arc<dyn FS>, root: &str, shared: &Arc<Share
 	let forced = CompilerOptions { run_external_code: Tristate::True, checkers: Some(1), ..Default::default() };
 	let (config, _) =
 		tsrs_tsoptions::get_parsed_command_line_of_config_file(path, Some(&forced), None, &host, Some(&**shared));
-	config.map(P::new)
+	config.map(follow_base_url).map(P::new)
 }
 
 pub fn create_program(
