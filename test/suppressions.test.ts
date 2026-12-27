@@ -32,6 +32,8 @@ test('accepts what is suppressed, also when it moves', () =>
 			summary: { files: 1, fixable: 0, manual: 0, warnings: 0, fixed: 0, checksRemoved: 0, suppressed: 1 },
 			findings: [],
 			checksLeft: [],
+			uncheckedPackages: [],
+			configProblems: [],
 		})
 	}))
 

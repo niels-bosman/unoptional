@@ -57,6 +57,8 @@ Checked 1 file in 0.1s.
 				},
 			],
 			checksLeft: [],
+			uncheckedPackages: [],
+			configProblems: [],
 		})
 	})
 
