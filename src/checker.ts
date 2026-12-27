@@ -25,7 +25,13 @@ export type Finding = {
 
 export const isForTests = ({ neededAt }: Finding) => neededAt.length > 0
 
-export type Report = { files: number; findings: Finding[]; checksRemoved: number; checksLeft: string[] }
+export type UncheckedPackage = { name: string; manifest: string; optionals: number; publishFields: string[] }
+
+export type ConfigProblem = { config: string; problem: string }
+
+type Fixes = { findings: Finding[]; checksRemoved: number; checksLeft: string[] }
+
+export type Report = Fixes & { files: number; uncheckedPackages: UncheckedPackage[]; configProblems: ConfigProblem[] }
 
 export type Suppressions = Record<string, Record<string, number>>
 
@@ -119,15 +125,12 @@ const check = async (settings: Settings, checksLeft: string[]): Promise<Report> 
 
 const NOTHING_FIXED = { findings: [], checksRemoved: 0, checksLeft: [] }
 
-export const checkAndFix = async (
-	settings: Settings,
-	before: Omit<Report, 'files'> = NOTHING_FIXED,
-): Promise<Report> => {
-	const { files, findings, ...checks } = await check(settings, before.checksLeft)
+export const checkAndFix = async (settings: Settings, before: Fixes = NOTHING_FIXED): Promise<Report> => {
+	const { findings, ...checks } = await check(settings, before.checksLeft)
 	const fixed = findings.filter(({ status }) => status === 'fixed')
 
 	if (fixed.length === 0) {
-		return { ...before, files, findings: [...before.findings, ...findings] }
+		return { ...checks, ...before, findings: [...before.findings, ...findings] }
 	}
 
 	return checkAndFix(settings, {

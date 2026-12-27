@@ -4,6 +4,7 @@ mod host;
 mod mappers;
 mod merge;
 mod origins;
+mod problems;
 mod strays;
 
 use std::cmp::Reverse;
@@ -17,6 +18,7 @@ use tsrs_tsoptions::ParsedCommandLine;
 use tsrs_vfs::FS;
 
 use crate::facts::Set;
+use crate::skipped::ConfigProblem;
 use crate::threads::{parallel, threads};
 use crate::workspace::*;
 
@@ -24,6 +26,7 @@ use configs::{references_of, visit};
 use host::{Shared, Texts, create_program, overlay, parse_config};
 use mappers::{Mappers, open_mappers};
 use merge::merge_programs;
+use problems::problems_in;
 use strays::adopt_stray_tests;
 
 pub struct Planned {
@@ -84,7 +87,7 @@ impl Loader {
 		parse_config(config, &self.fs, &self.root, &self.shared)
 	}
 
-	pub fn list(&self, configs: &[String], tests: &[String]) -> Vec<Planned> {
+	pub fn list(&self, configs: &[String], tests: &[String]) -> (Vec<Planned>, Vec<ConfigProblem>) {
 		let mut known: FxHashMap<String, Option<P<ParsedCommandLine>>> = FxHashMap::default();
 		let mut unknown: Vec<String> = configs.to_vec();
 		while !unknown.is_empty() {
@@ -99,7 +102,8 @@ impl Loader {
 			visit(config, &known, &mut seen, &mut ordered);
 		}
 		adopt_stray_tests(tests, &mut ordered);
-		merge_programs(ordered)
+		let opened = known.iter().filter_map(|(config, parsed)| Some((config, (*parsed)?)));
+		(merge_programs(ordered), problems_in(opened, &self.root))
 	}
 
 	pub fn load(&self, listed: &[Planned]) -> Result<Vec<Project>, String> {

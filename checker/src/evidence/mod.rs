@@ -43,6 +43,7 @@ mod unchecked;
 mod unread_lines;
 mod uses;
 mod visits;
+mod withheld;
 
 use rustc_hash::FxHashMap;
 
@@ -61,9 +62,11 @@ use reach::Reach;
 pub use reach::{Parts, Reached};
 use stages::Case;
 use survey::Survey;
+pub use withheld::Withheld;
 
 pub struct Verdict {
 	pub judgements: Vec<Judgement>,
+	pub withheld: Withheld,
 	surveys: FxHashMap<FileId, Survey>,
 	reach: Reach,
 }
@@ -124,7 +127,8 @@ fn judge_all(crew: &Crew, settings: &Settings, (surveys, found): (Vec<Vec<Survey
 	let place: FxHashMap<FileId, usize> = owners.into_iter().zip(0..).collect();
 	asked.sort_by_key(|candidate| (place[&candidate.key.file], candidate.start, candidate.key.pos));
 	let reach = Reach::new(outlines, files);
-	let mut case = Case { crew, surveys, index, ledger, reach, listed: Set::default(), asked, settings };
+	let (listed, withheld) = (Set::default(), Withheld::default());
+	let mut case = Case { crew, surveys, index, ledger, reach, listed, asked, withheld, settings };
 	case.link();
 	case.screen();
 	case.trust();
@@ -132,5 +136,5 @@ fn judge_all(crew: &Crew, settings: &Settings, (surveys, found): (Vec<Vec<Survey
 	case.weigh();
 	let judgements = case.judge(Known::Everything);
 	let surveys = case.surveys.into_iter().flatten().map(|survey| (survey.id, survey)).collect();
-	Verdict { judgements, surveys, reach: case.reach }
+	Verdict { judgements, withheld: case.withheld, surveys, reach: case.reach }
 }

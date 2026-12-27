@@ -14,6 +14,7 @@ use super::supplies::record_supplies;
 use super::survey::Survey;
 use super::trust::record_mentions;
 use super::visits::{Inputs, Stage};
+use super::withheld::Withheld;
 use crate::crew::Crew;
 use crate::facts::{FileId, Relation, Set, merge, relate, related};
 use crate::lane::{MICROS_BEFORE_NAMES, MICROS_BEFORE_TYPES};
@@ -28,6 +29,7 @@ pub struct Case<'a> {
 	pub reach: Reach,
 	pub listed: Set<FileId>,
 	pub asked: Vec<&'static Candidate>,
+	pub withheld: Withheld,
 	pub settings: &'a Settings,
 }
 
@@ -47,7 +49,7 @@ pub fn reversed<A: Copy + Eq + Hash, B: Copy + Eq + Hash>(relation: &Relation<A,
 
 impl Case<'_> {
 	pub fn judge(&self, known: Known) -> Vec<Judgement> {
-		judge(&self.asked, &self.index, &self.ledger, &self.crew.world, known, self.settings)
+		judge(&self.asked, &self.index, &self.ledger, &self.crew.world, known, self.settings, false)
 	}
 
 	pub(super) fn open_candidates(&self, known: Known) -> Vec<&'static Candidate> {
@@ -132,16 +134,21 @@ impl Case<'_> {
 		)
 	}
 
-	pub fn screen(&mut self) {
-		self.record_outsiders();
-		let candidates = self.open_candidates(Known::Names);
+	pub(super) fn supplied_among(&self, candidates: &[&'static Candidate]) -> Vec<Ledger> {
 		let receivers = candidates.iter().filter_map(|candidate| match candidate.role {
 			Role::Parameter { receiver, .. } => Some(receiver),
 			_ => None,
 		});
-		let index = self.index.narrow(&candidates, &receivers.collect());
+		let index = self.index.narrow(candidates, &receivers.collect());
 		let files = self.files_reached_by(candidates.iter().copied().filter(|candidate| !candidate.is_parameter()));
-		let found = self.supplies_for(&index, &files);
+		self.supplies_for(&index, &files)
+	}
+
+	pub fn screen(&mut self) {
+		self.record_outsiders();
+		let candidates = self.open_candidates(Known::Names);
+		self.withheld = self.withheld_beside(&candidates);
+		let found = self.supplied_among(&candidates);
 		self.absorb(found);
 	}
 }

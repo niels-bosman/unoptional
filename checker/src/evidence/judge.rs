@@ -29,8 +29,17 @@ struct Judge<'a> {
 	world: &'a World,
 	known: Known,
 	settings: &'a Settings,
+	are_all_private: bool,
 	exposed: Set<Key>,
 	exposed_receivers: Set<Key>,
+}
+
+pub fn is_ignored(world: &World, candidate: &Candidate) -> bool {
+	let text = world.files.text(candidate.key.file);
+	let (before, after) = text.split_at(candidate.start as usize);
+	let from = before.rmatch_indices('\n').nth(1).map_or(0, |(at, _)| at + 1);
+	let to = after.find('\n').map_or(text.len(), |length| candidate.start as usize + length);
+	text[from..to].contains(IGNORE)
 }
 
 impl Judge<'_> {
@@ -53,7 +62,7 @@ impl Judge<'_> {
 	}
 
 	fn is_published(&self, key: Key) -> bool {
-		self.world.workspace.is_published(self.world.files.name(key.file))
+		!self.are_all_private && self.world.workspace.is_published(self.world.files.name(key.file))
 	}
 
 	fn is_unused(&self, receiver: &Receiver) -> bool {
@@ -96,22 +105,13 @@ impl Judge<'_> {
 		}
 	}
 
-	fn is_ignored(&self, candidate: &Candidate) -> bool {
-		let text = self.world.files.text(candidate.key.file);
-		let (before, after) = text.split_at(candidate.start as usize);
-		let from = before.rmatch_indices('\n').nth(1).map_or(0, |(at, _)| at + 1);
-		let to = after.find('\n').map_or(text.len(), |length| candidate.start as usize + length);
-		text[from..to].contains(IGNORE)
-	}
-
 	fn is_unnecessary(&self, candidate: &Candidate, distrusted: &Set<Key>) -> bool {
 		let is_supplied = self.known == Known::Names || self.ledger.suppliers_by_candidate.contains_key(&candidate.key);
 		is_supplied
-			&& !self.ledger.omitted_candidates.contains(&candidate.key)
-			&& (self.settings.tests || !self.ledger.omitted_by_tests.contains_key(&candidate.key))
+			&& !self.ledger.is_omitted(candidate, self.settings.tests)
 			&& self.world.files.is_source(candidate.key.file)
 			&& self.may_change(candidate, distrusted)
-			&& !(self.known == Known::Everything && self.is_ignored(candidate))
+			&& !(self.known == Known::Everything && is_ignored(self.world, candidate))
 	}
 }
 
@@ -122,6 +122,7 @@ pub fn judge(
 	world: &World,
 	known: Known,
 	settings: &Settings,
+	are_all_private: bool,
 ) -> Vec<Judgement> {
 	let exposed = follow_all(ledger.open_modules.iter().copied(), &ledger.reexports_by_file);
 	let exposed_receivers = index
@@ -130,7 +131,7 @@ pub fn judge(
 		.filter(|(declaration, _)| exposed.contains(declaration))
 		.flat_map(|(_, receivers)| receivers.iter().copied())
 		.collect();
-	let judge = Judge { index, ledger, world, known, settings, exposed, exposed_receivers };
+	let judge = Judge { index, ledger, world, known, settings, are_all_private, exposed, exposed_receivers };
 	let distrusted = judge.distrusted_types();
 	asked
 		.iter()
