@@ -130,15 +130,15 @@ impl Lane {
 	) -> Vec<(&'static str, &'static [Definition])> {
 		let Some(expected) = self.asked_of(literal) else { return Vec::new() };
 		let t = self.without_null_or_promise(expected);
+		for &member in if t.is_union() { parts_of(t) } else { std::slice::from_ref(&t) } {
+			self.note_offers(member);
+		}
 		let is_partial = t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial");
 		let emptied = if is_partial { self.names_emptied_in(literal, names) } else { Set::default() };
 		if is_partial && emptied.is_empty() {
 			return Vec::new();
 		}
 		let names = if is_partial { &emptied } else { names };
-		for &member in if t.is_union() { parts_of(t) } else { std::slice::from_ref(&t) } {
-			self.note_offers(member);
-		}
 		let members = self.members_that_fit(literal, t, names);
 		members.into_iter().flat_map(|member| self.properties_among(member, names)).collect()
 	}
