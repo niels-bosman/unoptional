@@ -149,7 +149,7 @@ If there are too many findings to fix at once:
 3. Add it to [your checks](#make-it-part-of-your-checks). From now on, only new ones are reported.
 4. Work through the accepted ones whenever you like, one folder at a time: `npx unoptional src/billing --fix --suppress` fixes what it can there, and accepts the rest again.
 
-When you fix some by hand, run `npx unoptional --prune-suppressions`, so that they cannot come back unnoticed.
+When you fix some by hand, run `npx unoptional --prune-suppressions`, so that they cannot come back unnoticed. That works only for the whole project. If you name a `tsconfig.json`, `--suppress` [only adds](docs/how-it-works.md#accepted-findings) to what was accepted before.
 
 To keep a single optional, put `// unoptional-ignore` on the line above it.
 
