@@ -1,6 +1,8 @@
 import { styleText } from 'node:util'
 import { isForTests, type Finding, type Report } from '../checker.ts'
 import { SUPPRESSIONS } from '../suppressions.ts'
+import { reportSkipped } from './skipped.ts'
+import { bad, count, good, warn } from './style.ts'
 
 type Run = { isAccepting: boolean; isPruned: boolean; suppressed: number; unused: number }
 
@@ -10,14 +12,8 @@ const KEEP = 'put `// unoptional-ignore` on the line above it.'
 const ACCEPT = 'Too many to fix now? Run with --suppress to accept these, so that only new ones are reported.'
 const FALLBACK = 'A fallback for a required value, such as `?? 1`, is never used and can go.'
 
-const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`
 const countOptionals = (amount: number) => count(amount, 'unnecessary optional')
 const countFiles = (findings: Finding[]) => count(new Set(findings.map(({ file }) => file)).size, 'file')
-
-const good = (text: string) => `${styleText('green', '✔')} ${text}`
-const bad = (text: string) => `${styleText('red', '✖')} ${styleText('bold', text)}`
-
-const warn = (text: string) => `${styleText('yellow', '⚠')} ${styleText('bold', text)}`
 
 const callersOf = ({ callers, kind }: Finding) => {
 	const noun = kind === 'parameter' ? 'caller' : 'place'
@@ -174,6 +170,7 @@ export const report = (checked: Report, run: Run) => {
 		...(warnings.length > 0 ? reportWarnings(warnings) : []),
 		...(left.length + warnings.length === 0 && (fixed.length === 0 || run.suppressed > 0) ? [reportNothing(run)] : []),
 		...(isOutdated ? [reportUnused(run)] : []),
+		...reportSkipped(checked),
 		styleText('dim', `Checked ${count(files, 'file')} in ${seconds}s.`),
 	].join('\n')
 }

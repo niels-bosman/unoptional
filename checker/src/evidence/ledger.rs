@@ -56,6 +56,11 @@ impl Ledger {
 		self.names_used_outside.contains(name) || self.names_near_unresolved_imports.contains(name)
 	}
 
+	pub fn is_omitted(&self, candidate: &Candidate, may_tests_omit: bool) -> bool {
+		self.omitted_candidates.contains(&candidate.key)
+			|| (!may_tests_omit && self.omitted_by_tests.contains_key(&candidate.key))
+	}
+
 	pub fn omit(&mut self, candidate: &Candidate, is_test: bool, site: Key) {
 		if is_test {
 			relate(&mut self.omitted_by_tests, candidate.key, site);

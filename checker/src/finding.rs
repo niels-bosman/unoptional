@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::evidence::{Judgement, Role};
 use crate::facts::{FileId, Key};
+use crate::skipped::Skipped;
 use crate::workspace::{World, resolve};
 
 const CALLERS_SHOWN: usize = 10;
@@ -57,6 +58,7 @@ pub struct Answer {
 	pub findings: Vec<Finding>,
 	pub files: usize,
 	pub checks: Checks,
+	pub skipped: Skipped,
 }
 
 pub type Place = (FileId, u32);

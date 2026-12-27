@@ -94,15 +94,24 @@ impl Listed {
 	}
 }
 
-pub(super) fn read_manifest(file: &str) -> (Option<String>, bool) {
+const PUBLISH_FIELDS: [&str; 2] = ["files", "publishConfig"];
+
+#[derive(Default)]
+pub struct Manifest {
+	pub name: String,
+	pub is_private: bool,
+	pub publish_fields: Vec<&'static str>,
+}
+
+pub(super) fn read_manifest(file: &str) -> Manifest {
 	let content = read(file).and_then(|text| unmarshal(&text).ok());
-	let Some(Value::Object(fields)) = content else { return (None, false) };
+	let Some(Value::Object(fields)) = content else { return Manifest::default() };
 	let name = match fields.get("name") {
-		Some(Value::String(name)) => Some(name.to_string()),
-		_ => None,
+		Some(Value::String(name)) => name.to_string(),
+		_ => String::new(),
 	};
 	let is_extension = matches!(fields.get("engines"), Some(Value::Object(engines)) if engines.get("vscode").is_some());
 	let is_marked_private = matches!(fields.get("private"), Some(Value::Bool(true)));
-	let can_be_published = ["files", "publishConfig"].into_iter().any(|field| fields.get(field).is_some());
-	(name, is_extension || (is_marked_private && !can_be_published))
+	let publish_fields: Vec<_> = PUBLISH_FIELDS.into_iter().filter(|field| fields.get(field).is_some()).collect();
+	Manifest { name, is_private: is_extension || (is_marked_private && publish_fields.is_empty()), publish_fields }
 }

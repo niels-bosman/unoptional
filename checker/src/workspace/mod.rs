@@ -13,7 +13,7 @@ use crate::threads::parallel;
 
 pub use files::Files;
 use listing::read_manifest;
-pub use listing::{Listed, Listing, configs_among, tests_among};
+pub use listing::{Listed, Listing, Manifest, configs_among, tests_among};
 pub use paths::*;
 pub use watched::watch_git;
 
@@ -47,8 +47,7 @@ pub struct Workspace {
 	pub listed: Set<&'static str>,
 	pub listing: u128,
 	pub is_from_git: bool,
-	package_names: Vec<String>,
-	manifests: FxHashMap<String, bool>,
+	manifests: FxHashMap<String, Manifest>,
 	modules: FxHashMap<&'static str, Vec<&'static str>>,
 }
 
@@ -62,48 +61,44 @@ impl Workspace {
 		})
 		.concat();
 		let mut manifests = FxHashMap::default();
-		let mut package_names = Vec::new();
 		for file in files.iter().filter(|file| base_name(file) == "package.json") {
-			let (name, is_private) = read_manifest(file);
-			manifests.insert(folder_of(file).to_owned(), is_private);
-			package_names.extend(name);
+			manifests.insert(folder_of(file).to_owned(), read_manifest(file));
 		}
 		let sources: Vec<&'static str> = files.iter().copied().filter(|file| is_source(file)).collect();
 		let mut modules: FxHashMap<&'static str, Vec<&'static str>> = FxHashMap::default();
 		for module in sources.iter().map(|file| module_of(file)) {
 			modules.entry(base_name(module)).or_default().push(module);
 		}
-		Workspace {
-			root,
-			sources,
-			listed: files.into_iter().collect(),
-			listing,
-			is_from_git,
-			package_names,
-			manifests,
-			modules,
-		}
+		Workspace { root, sources, listed: files.into_iter().collect(), listing, is_from_git, manifests, modules }
 	}
 
 	pub fn relative<'a>(&self, file: &'a str) -> &'a str {
-		file.strip_prefix(self.root.as_str()).and_then(|rest| rest.strip_prefix('/')).unwrap_or(file)
+		relative(&self.root, file)
 	}
 
 	pub fn is_test(&self, file: &str) -> bool {
 		is_test_path(self.relative(file))
 	}
 
-	pub fn is_published(&self, file: &str) -> bool {
+	pub fn published_package_of<'a>(&self, file: &'a str) -> Option<&'a str> {
 		let mut folder = folder_of(file);
 		loop {
-			if let Some(is_private) = self.manifests.get(folder) {
-				return !is_private;
+			if let Some(manifest) = self.manifests.get(folder) {
+				return (!manifest.is_private).then_some(folder);
 			}
 			if folder == self.root || folder.is_empty() {
-				return false;
+				return None;
 			}
 			folder = folder_of(folder);
 		}
+	}
+
+	pub fn is_published(&self, file: &str) -> bool {
+		self.published_package_of(file).is_some()
+	}
+
+	pub fn manifest_in(&self, folder: &str) -> &Manifest {
+		&self.manifests[folder]
 	}
 
 	pub fn has_module(&self, specifier: &str) -> bool {
@@ -115,7 +110,7 @@ impl Workspace {
 	}
 
 	pub fn has_package(&self, specifier: &str) -> bool {
-		self.package_names.iter().any(|name| {
+		self.manifests.values().map(|manifest| &manifest.name).filter(|name| !name.is_empty()).any(|name| {
 			specifier.strip_prefix(name.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 		})
 	}

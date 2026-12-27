@@ -19,7 +19,8 @@ const readVersion = () => {
 	return isRecord(manifest) ? String(manifest.version) : ''
 }
 
-const describe = ({ checksLeft, checksRemoved, files, findings }: Report, suppressed: number) => {
+const describe = (checked: Report, suppressed: number) => {
+	const { checksLeft, checksRemoved, configProblems, files, findings, uncheckedPackages } = checked
 	const count = (wanted: Finding['status']) => findings.filter(({ status }) => status === wanted).length
 	const summary = {
 		files,
@@ -31,7 +32,7 @@ const describe = ({ checksLeft, checksRemoved, files, findings }: Report, suppre
 		suppressed,
 	}
 
-	return JSON.stringify({ summary, findings, checksLeft }, null, 2)
+	return JSON.stringify({ summary, findings, checksLeft, uncheckedPackages, configProblems }, null, 2)
 }
 
 const readKept = (root: string, { paths, suppress }: ReturnType<typeof readArguments>) => {

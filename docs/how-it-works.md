@@ -52,7 +52,7 @@ Silence is not proof that an optional is needed. When unoptional cannot see ever
 - **Functions that promise too much:** `Object.entries` and `Object.values` of an object with optional fields, `JSON.stringify` of something that may be `undefined`, and `{ ...defaults, ...options }`, where an `undefined` in `options` wins. A `| null` also stays when the value comes from a field that a library may leave out, because many libraries put `null` there.
 - **Hidden callers:** functions passed around as a value (`items.map(format)`), decorated classes, pages rendered by a router, and modules loaded as a whole through `import()`, `import.meta.glob` or `import * as`. This also counts for each function that only hands the value on: when plain JavaScript, Svelte, Astro, a story or untyped code calls it, or nobody does, nothing that it hands on counts as passed.
 - **Changes that the type does not show:** a field set through a name that is only known at run time, as in `{ ...form, [name]: value }`, or changed by a function that asks for a looser type.
-- **Other people's code:** exports of a package without `"private": true`, or with it but also with `files` or `publishConfig`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it.
+- **Other people's code:** exports of a package without `"private": true`, or with it but also with `files` or `publishConfig`, every type that those exports take in, and names used in other files that no tsconfig covers. An extension for VS Code counts as private, because nobody imports it. When everyone in your code passes such an optional, the report ends with a line that names the package (`ℹ Exports of … were not checked`). If you do publish it, there is nothing to do.
 - **Public methods and functions inside objects:** an interface or a base class can call them.
 - **Overloads and function types.**
 
@@ -112,6 +112,8 @@ If a file changes during the check, it stops before writing.
 
 Without arguments it reads every `tsconfig.json` in the folder. You can name one instead: `npx unoptional tsconfig.app.json`. The rest of a monorepo then counts as unknown code, so run it from the root when packages use each other.
 
+When a config is not valid JSON, or extends a file that is not there, you get a warning (`⚠ TypeScript could not fully read …`). The check goes on with the settings that it could read, and the exit code stays the same.
+
 Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--prune-suppressions` always looks at everything, so it takes no files or folders.
 
 For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. So only check a project whose dependencies you trust.
@@ -140,7 +142,9 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 			"status": "fixable"
 		}
 	],
-	"checksLeft": []
+	"checksLeft": [],
+	"uncheckedPackages": [{ "name": "shop", "manifest": "package.json", "optionals": 3, "publishFields": [] }],
+	"configProblems": [{ "config": "tsconfig.json", "problem": "File './base' not found." }]
 }
 ```
 
@@ -152,6 +156,8 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 - `typesFrom` lists the packages and generated files whose types say that the value is always there. Only [an optional to check](#optionals-to-check) has them.
 - `status` is `fixable`, `manual` for what you have to change by hand, `fixed` after `--fix`, or `warning` for what [you should check](#optionals-to-check) or [only tests need](#optionals-that-only-tests-need). Accepted findings are only counted, as `suppressed`.
 - `checksRemoved` counts [the checks that `--fix` removed](#checks-that-a-fix-makes-useless), and `checksLeft` lists the places of those that it left, as in `src/price.ts:4:9`.
+- `uncheckedPackages` lists the packages whose exports [were not checked](#what-it-does-not-report), because others may import them. `optionals` counts the exported optionals that everyone in your code passes. If nobody else imports the package, its `manifest` needs `"private": true` and none of the `publishFields`.
+- `configProblems` lists each config that TypeScript [could not fully read](#choosing-what-to-check), and what it says about it.
 
 ## Exit codes
 

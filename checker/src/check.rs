@@ -11,15 +11,12 @@ use crate::fix::fix;
 use crate::loading::Loader;
 use crate::protocol::Settings;
 use crate::recall::Store;
+use crate::skipped::{ConfigProblem, Skipped};
 use crate::threads::both;
 use crate::workspace::{
-	Listing, Workspace, World, configs_among, is_declaration_file, is_outside, real_path, resolve, tests_among,
-	watch_git,
+	Listing, Workspace, World, configs_among, is_declaration_file, is_outside, real_path, relative, resolve,
+	tests_among, watch_git,
 };
-
-fn relative<'a>(root: &str, path: &'a str) -> &'a str {
-	path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path)
-}
 
 fn existing(root: &str, given: &[String]) -> Result<Vec<String>, String> {
 	let paths: Vec<String> = given.iter().map(|path| resolve(root, path)).collect();
@@ -51,7 +48,7 @@ fn covered_paths<'a, F: Iterator<Item = &'a str>>(
 	}
 }
 
-fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Result<Crew, String> {
+fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Result<(Crew, Vec<ConfigProblem>), String> {
 	let listing = Listing::start(&settings.root);
 	let root = listing.root.clone();
 	let given = existing(&root, &settings.configs)?;
@@ -59,7 +56,8 @@ fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Resu
 	let tests = tests_among(&root, listing.tracked());
 	let load = |configs: &[String], tests: &[String]| {
 		let loader = Loader::new(&root);
-		loader.load(&loader.list(configs, tests))
+		let (listed, problems) = loader.list(configs, tests);
+		loader.load(&listed).map(|projects| (projects, problems))
 	};
 	let look_around = || {
 		let files = listing.finish();
@@ -68,16 +66,16 @@ fn open_crew(settings: &Settings, store: impl FnOnce() -> Option<Store>) -> Resu
 		let workspace = Workspace::new(root.clone(), files);
 		(configs, tests, workspace)
 	};
-	let ((configs, all_tests, workspace), mut projects) = both(look_around, || load(&tracked, &tests));
-	let listed = projects.iter().flatten().flat_map(|project| &project.listed);
+	let ((configs, all_tests, workspace), mut opened) = both(look_around, || load(&tracked, &tests));
+	let listed = opened.iter().flat_map(|(projects, _)| projects).flat_map(|project| &project.listed);
 	let known: Set<&String> = listed.chain(&tests).collect();
 	if configs != tracked || !all_tests.iter().all(|test| known.contains(test)) {
-		projects = load(&configs, &all_tests);
+		opened = load(&configs, &all_tests);
 	}
-	let projects = projects?;
+	let (projects, problems) = opened?;
 	let loaded = projects.iter().flat_map(|project| project.program.source_files().iter().copied());
 	let (world, claimed) = both(|| World::new(workspace, loaded), || claim(&projects));
-	Ok(Crew::new(world, projects.into_iter().zip(claimed).collect(), settings.memory, store()))
+	Ok((Crew::new(world, projects.into_iter().zip(claimed).collect(), settings.memory, store()), problems))
 }
 
 fn confirm_all(confirm: &Confirm, crew: &'static Crew, verdict: &'static Verdict) -> Vec<&'static Judgement> {
@@ -114,7 +112,8 @@ fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Resu
 	let answer = paths.map(|paths| {
 		mark(&mut findings, settings, root, &paths);
 		findings.retain(|finding| finding.status != Status::Elsewhere);
-		Answer { findings, files, checks: Checks::default() }
+		let skipped = known.skipped.within(|file| is_covered(&resolve(root, file), &paths));
+		Answer { findings, files, checks: Checks::default(), skipped }
 	});
 	let has_work = |finding: &Finding| settings.fix && finding.status == Status::Fixable;
 	let has_work = answer.as_ref().is_ok_and(|answer| answer.findings.iter().any(has_work));
@@ -140,11 +139,12 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 	if cache.is_some() {
 		seen().watch();
 	}
-	let crew = std::thread::scope(|scope| {
+	let opened = std::thread::scope(|scope| {
 		let store = scope.spawn(|| cache.as_ref().map(Cache::store));
 		open_crew(settings, || store.join().expect("a panic ends the program"))
 	});
-	let crew: &'static Crew = Box::leak(Box::new(crew?));
+	let (crew, problems) = opened?;
+	let crew: &'static Crew = Box::leak(Box::new(crew));
 	if let Some(recall) = &crew.recall {
 		std::thread::spawn(|| recall.look());
 	}
@@ -156,8 +156,9 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 	let reported = confirm_all(&confirm, crew, verdict);
 	let mut findings: Vec<Finding> =
 		reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
+	let skipped = Skipped::describe(&verdict.withheld, problems, &crew.world);
 	if let Some((cache, notes)) = cache.zip(notes) {
-		cache.save(&findings, notes.join().expect("a panic ends the program"));
+		cache.save(&findings, &skipped, notes.join().expect("a panic ends the program"));
 		if let Some(recall) = &crew.recall {
 			cache.save_steps(&recall.store);
 		}
@@ -168,5 +169,6 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 		checks = fix(&confirm, settings, &reported, &mut findings, &paths)?;
 	}
 	findings.retain(|finding| finding.status != Status::Elsewhere);
-	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))), checks })
+	let skipped = skipped.within(|file| is_covered(&resolve(&root, file), &paths));
+	Ok(Answer { findings, files: count_own(files.loaded_ids().map(|file| files.name(file))), checks, skipped })
 }

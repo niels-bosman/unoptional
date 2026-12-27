@@ -22,6 +22,10 @@ pub fn is_declaration_file(file: &str) -> bool {
 	[".d.ts", ".d.cts", ".d.mts"].iter().any(|ending| file.ends_with(ending))
 }
 
+pub fn relative<'a>(root: &str, path: &'a str) -> &'a str {
+	path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path)
+}
+
 pub fn is_outside(file: &str) -> bool {
 	file.contains("/node_modules/") || file.starts_with("bundled:")
 }

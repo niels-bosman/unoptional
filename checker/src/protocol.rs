@@ -1,6 +1,7 @@
 use tsrs_core::json::{JsonMap, Value, marshal, unmarshal};
 
 use crate::finding::{Answer, Finding, Suppressions};
+use crate::skipped::{ConfigProblem, UncheckedPackage};
 
 pub struct Settings {
 	pub root: String,
@@ -91,13 +92,28 @@ fn describe(finding: &Finding) -> Value {
 	])
 }
 
+fn describe_package(package: &UncheckedPackage) -> Value {
+	object([
+		("name", text(&package.name)),
+		("manifest", text(&package.manifest)),
+		("optionals", number(package.files.len())),
+		("publishFields", Value::Array(package.publish_fields.iter().map(|field| text(field)).collect())),
+	])
+}
+
+fn describe_problem(ConfigProblem { config, problem }: &ConfigProblem) -> Value {
+	object([("config", text(config)), ("problem", text(problem))])
+}
+
 pub fn write(answer: Result<Answer, String>) -> String {
 	let answer = match answer {
-		Ok(Answer { findings, files, checks }) => object([
+		Ok(Answer { findings, files, checks, skipped }) => object([
 			("files", number(files)),
 			("findings", Value::Array(findings.iter().map(describe).collect())),
 			("checksRemoved", number(checks.removed)),
 			("checksLeft", Value::Array(checks.left.iter().map(|place| text(place)).collect())),
+			("uncheckedPackages", Value::Array(skipped.packages.iter().map(describe_package).collect())),
+			("configProblems", Value::Array(skipped.configs.iter().map(describe_problem).collect())),
 		]),
 		Err(message) => object([("error", text(&message))]),
 	};

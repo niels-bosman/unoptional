@@ -1,6 +1,7 @@
 mod collect;
 mod compare;
 mod findings;
+mod skipped;
 mod snapshot;
 
 use std::path::Path;
@@ -13,6 +14,7 @@ use crate::disk::{print_of_all, seen};
 use crate::finding::Finding;
 use crate::protocol::Settings;
 use crate::recall::{Reader, Store, Writer};
+use crate::skipped::Skipped;
 use crate::workspace::folder_of;
 
 const FOLDER: &str = "node_modules/.cache/unoptional";
@@ -25,6 +27,7 @@ pub struct Cache {
 
 pub struct Known {
 	pub findings: Vec<Finding>,
+	pub skipped: Skipped,
 	snapshot: Snapshot,
 }
 
@@ -78,18 +81,19 @@ impl Cache {
 		if u128::from_le_bytes(from.fixed()?) != self.build {
 			return None;
 		}
-		let findings = from.all(findings::read)?;
+		let (findings, skipped) = (from.all(findings::read)?, skipped::read(&mut from)?);
 		let Unchanged { snapshot, is_restamped } = compare(&Snapshot::read(&mut from)?, &self.root)?;
 		if is_restamped {
-			self.write(&findings, &snapshot);
+			self.write(&findings, &skipped, &snapshot);
 		}
-		Some(Known { findings, snapshot })
+		Some(Known { findings, skipped, snapshot })
 	}
 
-	fn write(&self, findings: &[Finding], snapshot: &Snapshot) {
+	fn write(&self, findings: &[Finding], skipped: &Skipped, snapshot: &Snapshot) {
 		let mut to = Writer::default();
 		to.fixed(self.build.to_le_bytes());
 		to.all(findings.iter(), findings::write);
+		skipped::write(&mut to, skipped);
 		snapshot.write(&mut to);
 		write_all(&self.file, to);
 	}
@@ -115,10 +119,10 @@ impl Cache {
 		}
 	}
 
-	pub fn save(&self, findings: &[Finding], notes: Notes) {
+	pub fn save(&self, findings: &[Finding], skipped: &Skipped, notes: Notes) {
 		let snapshot = notes.latest();
 		if seen().is_consistent() {
-			self.write(findings, &snapshot);
+			self.write(findings, skipped, &snapshot);
 		}
 	}
 }
