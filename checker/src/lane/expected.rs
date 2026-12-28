@@ -31,7 +31,8 @@ impl Lane {
 		let asked: Vec<T> = taking.map(|&own| self.checker.get_type_at_position_exported(own, at)).collect();
 		let is_taken = own.is_empty() || !asked.is_empty();
 		let is_as_asked = !is_unknown(given) && asked.contains(&given);
-		is_taken && !is_as_asked && self.is_unchecked(given)
+		let fits_any = given.flags().intersects(TypeFlags::Never) && !caller.has_rest_parameter();
+		is_taken && !is_as_asked && (fits_any || self.is_unchecked(given))
 	}
 
 	pub fn is_called_unchecked(&mut self, node: N, places: &[usize]) -> Option<bool> {

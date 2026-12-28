@@ -4,7 +4,7 @@ use super::About;
 use super::origins::declaration_around;
 use crate::syntax::*;
 
-fn scope_of(declaration: N) -> Option<N> {
+pub(super) fn scope_of(declaration: N) -> Option<N> {
 	ancestors(declaration).find(|&around| {
 		is_function(around)
 			|| matches!(around.kind(), Kind::SourceFile | Kind::ClassDeclaration | Kind::ClassExpression)

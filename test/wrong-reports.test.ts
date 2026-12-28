@@ -38,17 +38,6 @@ describe('still reports by mistake', () => {
 		return expectSilencedBy(show(`[{ id: 'a', size: 1, age: 1 }]`), show(`JSON.parse('')`))
 	})
 
-	test.failing('null in an argument that a library may leave out', () => {
-		const read = (argument: string) => ({
-			...app(
-				`import { read } from 'library'\nconst show = (id: string | null | undefined) => id // ← id, id\nread(id => show(id))`,
-			),
-			...library(`export const read: (run: (${argument}: string) => void) => void`),
-		})
-
-		return expectSilencedBy(read('id'), read('id?'))
-	})
-
 	test.failing('null that the type of a library does not mention', () => {
 		const pick = (file: string) => ({
 			...app(
@@ -58,25 +47,5 @@ describe('still reports by mistake', () => {
 		})
 
 		return expectSilencedBy(pick('own'), pick('file'))
-	})
-
-	test.failing('null from a library that gives our callback a never', () => {
-		const visit = (node: string) => ({
-			...app(
-				`import { visit } from 'library'\ntype Node = { name: string | null } // ← name\nexport const added: Node = { name: 'a' }\nvisit((node: Node) => node.name)`,
-			),
-			...library(`export const visit: (run: (node: ${node}) => void) => void`),
-		})
-
-		return expectSilencedBy(visit('{ name: string }'), visit('never'))
-	})
-
-	test.failing('an object in a variable, on a line with an ignored type error', () => {
-		const show = (comment: string, size: string) =>
-			app(
-				`const show = (shop: { id?: string }, size: number) => [shop.id, size] // ← id\nshow({ id: 'a' }, 1)\nconst none: { size?: number } = {}\n${comment}\nshow(${size})`,
-			)
-
-		return expectSilencedBy(show('', `{ id: 'b' }, 2`), show('// @ts-ignore', `none, '2'`))
 	})
 })

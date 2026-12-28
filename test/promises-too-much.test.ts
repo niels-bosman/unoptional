@@ -86,3 +86,16 @@ describe('stays silent about null for a field that a library may leave out', () 
 		['taken out of the object', `export const visit = ({ id }: Plot) => pick(id)`],
 	])('when it is %s', (_, use) => expectSilencedBy(plot('id', use), plot('id?', use)))
 })
+
+test('stays silent about null in an argument that a library may leave out', () => {
+	const read = (argument: string) => ({
+		...app(
+			NULLABLE,
+			`import { read } from 'reader'\nread(id => pick(id ?? 'none'))\nread(id => id !== undefined && pick(id))`,
+		),
+		'node_modules/reader/index.d.ts': `export const read: (run: (${argument}: string) => void) => void`,
+		'node_modules/reader/package.json': `{ "name": "reader", "types": "index.d.ts" }`,
+	})
+
+	return expectSilencedBy(read('id'), read('id?'))
+})

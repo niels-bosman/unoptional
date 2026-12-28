@@ -43,6 +43,10 @@ describe('stays silent about a type that unchecked data fills', () => {
 			`declare const bus: { on: (use: (item: any) => void) => void }\nconst show = (item: Box) => item.height\nbus.on(show)`,
 		],
 		[
+			'a function that gives never to a callback',
+			`declare const visit: (use: (item: never) => void) => void\nvisit((item: Box) => item.height)`,
+		],
+		[
 			'a function with a generic that only its callback names',
 			`declare const on: <T>(name: string, use: (item: T) => void) => void\non('box', (item: Box) => item.height)`,
 		],

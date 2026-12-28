@@ -85,8 +85,9 @@ fn record_unchecked_flows(
 	let literals = || survey.literals.iter().filter(|&&literal| parts.has(literal, survey));
 	let lines = silenced_lines(files.text(survey.id));
 	if !lines.is_empty() {
-		for &literal in literals().filter(|&&literal| is_silenced(literal, survey, &lines)) {
-			ledger.distrusted_types.extend(lane.types_expected_at(literal, suspects));
+		let values = literals().chain(survey.flows.iter().filter(|&&value| parts.has(value, survey)));
+		for &value in values.filter(|&&value| is_silenced(value, survey, &lines)) {
+			ledger.distrusted_types.extend(lane.types_expected_at(value, suspects));
 		}
 	}
 	for &value in survey.flows.iter().filter(|&&value| parts.has(value, survey) && !is_empty_collection(value)) {
@@ -98,7 +99,7 @@ fn record_unchecked_flows(
 		ledger.distrusted_types.extend(lane.types_let_go(value));
 		ledger.distrusted_types.extend(lane.types_spread_unchecked(value));
 		ledger.distrusted_types.extend(lane.types_forgotten(value, suspects));
-		ledger.distrusted_types.extend(lane.types_changed_by_callee(value));
+		ledger.distrusted_types.extend(lane.types_changed_under_another_name(value));
 		for call in untyped_calls_in(value) {
 			ledger.distrusted_types.extend(lane.types_invented_by(call, value, suspects));
 		}

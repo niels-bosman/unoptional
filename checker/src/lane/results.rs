@@ -25,14 +25,14 @@ impl Lane {
 		declaration.filter(|declaration| declaration.body().is_some())
 	}
 
-	pub(super) fn is_untyped_behind_overloads(&mut self, call: N) -> bool {
+	pub(super) fn is_doubtful_behind_overloads(&mut self, call: N, proof: Proof) -> bool {
 		let overload =
 			self.declaration_called(call).filter(|&function| is_function(function) && function.body().is_none());
 		let written = overload
 			.and_then(|overload| overload.symbol())
 			.map_or(&[][..], |symbol| self.definitions_of_symbol(symbol));
 		let functions = written.iter().map(|definition| definition.node).filter(|&node| is_function(node));
-		functions.flat_map(returned_by).any(|value| self.is_untyped(value))
+		functions.flat_map(returned_by).any(|value| self.is_untyped(value) || !self.is_told_at(value, proof))
 	}
 
 	pub(super) fn is_called_by_type(&mut self, call: N, proof: Proof) -> bool {

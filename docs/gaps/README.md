@@ -1,19 +1,17 @@
 # Gaps
 
-What the checker misses, one file for each cause, so that each one can be picked up on its own. Each has one small test in [test/gaps.test.ts](../../test/gaps.test.ts), or in [test/wrong-reports.test.ts](../../test/wrong-reports.test.ts) for a wrong report.
+What the checker misses, one file for each cause, so that each one can be picked up on its own. Each has one small test in [test/gaps.test.ts](../../test/gaps.test.ts), or in [test/wrong-reports.test.ts](../../test/wrong-reports.test.ts) or [test/programs](../../test/programs) for a wrong report.
 
 ## Reported by mistake
 
 A wrong report is worse than a missed one, so take these first. They are the ones we know. A type that is wrong can always lead to one more, so there is no promise that this list is complete.
 
-| Kind                                                                                                                       | Seen in                                       |
-| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| [A wrong type of a package, checked further on](wrong-report-a-wrong-type-of-a-package-checked-further-on.md)              | vscode and n8n                                |
-| [Null in an argument that a library may leave out](wrong-report-null-in-an-argument-that-a-library-may-leave-out.md)       | Hoppscotch                                    |
-| [Null that the type of a library does not mention](wrong-report-null-that-the-type-of-a-library-does-not-mention.md)       | Bluesky, where it is now an optional to check |
-| [Null from a library that gives our callback a never](wrong-report-null-from-a-library-that-gives-our-callback-a-never.md) | Trigger.dev                                   |
-| [An object on a line with an ignored type error](wrong-report-an-object-on-a-line-with-an-ignored-type-error.md)           | Logto                                         |
-| [Untyped data under another type](wrong-report-untyped-data-under-another-type.md)                                         | Only examples we made up                      |
+| Kind                                                                                                                 | Seen in                                       |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [A wrong type of a package, checked further on](wrong-report-a-wrong-type-of-a-package-checked-further-on.md)        | vscode and n8n                                |
+| [Null that the type of a library does not mention](wrong-report-null-that-the-type-of-a-library-does-not-mention.md) | Bluesky, where it is now an optional to check |
+| [Untyped data under another type](wrong-report-untyped-data-under-another-type.md)                                   | Only examples we made up                      |
+| [Code that gets around its own types](wrong-report-code-that-gets-around-its-own-types.md)                           | Only examples we made up                      |
 
 Up to 0.6.1, there were also wrong reports about a value that a type of a package or a generated file says is always there, while the function itself handled a missing one. We found five, in Grafana, Supabase and Twenty. Those are now [optionals to check](../how-it-works.md#optionals-to-check).
 

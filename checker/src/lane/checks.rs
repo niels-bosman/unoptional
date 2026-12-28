@@ -1,18 +1,9 @@
-use tsrs_ast::{Kind, is_assignment_target};
+use tsrs_ast::Kind;
 
+use super::later::assigned_later;
+use super::undone::{is_changed_after, is_same, last_set_before};
 use super::{Lane, Proof};
 use crate::syntax::*;
-
-fn is_same(one: N, other: N) -> bool {
-	match (one.kind(), other.kind()) {
-		(Kind::Identifier, Kind::Identifier) => one.text() == other.text(),
-		(Kind::ThisKeyword, Kind::ThisKeyword) => true,
-		(Kind::PropertyAccessExpression, Kind::PropertyAccessExpression) => {
-			callee_name(one) == callee_name(other) && is_same(callee_of(one), callee_of(other))
-		}
-		_ => false,
-	}
-}
 
 fn leaves(statement: N) -> bool {
 	match statement.kind() {
@@ -96,24 +87,6 @@ fn is_compared_to_another(value: N, around: N) -> bool {
 	is_comparison && !is_written(other)
 }
 
-fn is_done_elsewhere(change: N, value: N) -> bool {
-	let around: Vec<N> = ancestors(value).collect();
-	ancestors(change).any(|function| is_function(function) && !around.contains(&function))
-}
-
-fn is_changed_after(value: N, check: N) -> bool {
-	let parts: Vec<N> =
-		std::iter::successors(Some(value), |&part| is_property_access(part).then(|| callee_of(part))).collect();
-	let scope = ancestors(value).filter(|&around| is_function(around)).last().or_else(|| ancestors(value).last());
-	scope.is_some_and(|scope| {
-		contains(scope, &|node| {
-			parts.iter().any(|&part| is_same(part, node))
-				&& is_assignment_target(node)
-				&& (node.pos() > check.pos() || is_done_elsewhere(node, value))
-		})
-	})
-}
-
 fn always_holds(named: N, condition: &Condition) -> bool {
 	let parts: Vec<N> = ancestors(named).take_while(|&around| Some(around) != condition.written.parent()).collect();
 	let mut is_met = condition.is_met;
@@ -162,7 +135,9 @@ impl Lane {
 		if !is_name || (self.is_declared_as_present(value, proof) && !self.is_declared_generic(value, proof)) {
 			return None;
 		}
-		let made = self.value_at(value).filter(|only| is(only.node, Kind::VariableDeclaration));
+		let made = self
+			.value_at(value)
+			.filter(|only| is(only.node, Kind::VariableDeclaration) && assigned_later(only.node).is_empty());
 		if made.and_then(|only| only.node.initializer()).is_some_and(|made| self.is_present_at(made, proof)) {
 			return None;
 		}
@@ -176,6 +151,9 @@ impl Lane {
 				checks.extend(check.map(|is_proven| (is_proven, always_holds(named, &condition))));
 			}
 			let is_proven = checks.contains(&(true, true)) || checks.iter().all(|&(is_proven, _)| is_proven);
+			if is_proven && !checks.is_empty() && self.is_emptied_since(value, condition.written, proof) {
+				return Some(false);
+			}
 			if checks.is_empty() || (is_proven && is_changed_after(value, condition.written)) {
 				continue;
 			}
@@ -184,6 +162,7 @@ impl Lane {
 			}
 			finding = Some(false);
 		}
-		finding
+		let set = last_set_before(value).filter(|_| finding.is_none());
+		finding.or_else(|| self.is_emptied_since(value, set?, proof).then_some(false))
 	}
 }
