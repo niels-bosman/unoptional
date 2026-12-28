@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.8.0](https://github.com/niels-bosman/unoptional/compare/v0.7.0...v0.8.0) (2026-12-28)
+
+
+### Features
+
+* find a field that an object has before it gets the type ([#56](https://github.com/niels-bosman/unoptional/issues/56)) ([32dbdd9](https://github.com/niels-bosman/unoptional/commit/32dbdd91b2cecd38dd0a7433055116eb84a97009))
+
+
+### Bug Fixes
+
+* ask to check a field that a package makes up ([#58](https://github.com/niels-bosman/unoptional/issues/58)) ([1c85b17](https://github.com/niels-bosman/unoptional/commit/1c85b1785985540461bfc5ebdd068e068027b4b9))
+* call fixable only what --fix can fix ([#47](https://github.com/niels-bosman/unoptional/issues/47)) ([91fe205](https://github.com/niels-bosman/unoptional/commit/91fe205ac1e7786cdae1f993916e5d85ff6f0073))
+* doubt a field of a class that is filled later ([#57](https://github.com/niels-bosman/unoptional/issues/57)) ([3d47457](https://github.com/niels-bosman/unoptional/commit/3d474570fd0a21fe44400b05b27855e5dafc0bb6))
+* doubt a field that a schema declares when its data is not proven ([#55](https://github.com/niels-bosman/unoptional/issues/55)) ([f54cf99](https://github.com/niels-bosman/unoptional/commit/f54cf997e4bf1912c0c3b7167bb0763b909ff0e7))
+* doubt a null that a library hides, and a value emptied after its check ([#49](https://github.com/niels-bosman/unoptional/issues/49)) ([f55d0a0](https://github.com/niels-bosman/unoptional/commit/f55d0a0d5b3461c900ed0daeec57f7d1d1b489ca))
+* doubt a type that the caller chooses when nothing in the call proves it ([#53](https://github.com/niels-bosman/unoptional/issues/53)) ([062e413](https://github.com/niels-bosman/unoptional/commit/062e41333e598e21a5e8b94dd4fbbbb187fde5f8))
+* follow imports that go through baseUrl ([#40](https://github.com/niels-bosman/unoptional/issues/40)) ([99ed5e6](https://github.com/niels-bosman/unoptional/commit/99ed5e6e994bb884a4f3a5c730cc72e1dcb76ad4))
+* keep doubting unproven data when code takes it apart ([#54](https://github.com/niels-bosman/unoptional/issues/54)) ([de62f15](https://github.com/niels-bosman/unoptional/commit/de62f15b5ec27ffbe9a6de27c4e7595393e63af8))
+* **report:** say what was not checked, and why ([#42](https://github.com/niels-bosman/unoptional/issues/42)) ([00ef926](https://github.com/niels-bosman/unoptional/commit/00ef9266e8c256e33845a660c0afb1488eebfa03))
+* say when Node is too old or memory runs out ([#48](https://github.com/niels-bosman/unoptional/issues/48)) ([394be7d](https://github.com/niels-bosman/unoptional/commit/394be7d37ac0330eeb326b2ded786ef869534bf2))
+* see an undefined in an object that goes into a Partial ([#45](https://github.com/niels-bosman/unoptional/issues/45)) ([7d3ad09](https://github.com/niels-bosman/unoptional/commit/7d3ad09132ae98a45555357919f96f71721e9e16))
+* see an undefined in an update next to an optional field ([#43](https://github.com/niels-bosman/unoptional/issues/43)) ([25c9a88](https://github.com/niels-bosman/unoptional/commit/25c9a883174a4e7db96ba5a778d98bd3faa9c813))
+* see callers that are not in TypeScript ([#52](https://github.com/niels-bosman/unoptional/issues/52)) ([40c1002](https://github.com/niels-bosman/unoptional/commit/40c1002433d401ce0d60be8974a128c5535260bd))
+* see calls between referenced projects, and never fix past a tsconfig that cannot be read ([#46](https://github.com/niels-bosman/unoptional/issues/46)) ([e25084d](https://github.com/niels-bosman/unoptional/commit/e25084da8a4e910e15dc6c27506cad66e1ee22cf))
+* **suppressions:** keep accepted findings when a tsconfig is named ([#39](https://github.com/niels-bosman/unoptional/issues/39)) ([596e1bf](https://github.com/niels-bosman/unoptional/commit/596e1bf5d5cdeb01a5ff87ee8bd9d730db7d9ace))
+
+
+### Performance Improvements
+
+* ask once where a value comes from ([#59](https://github.com/niels-bosman/unoptional/issues/59)) ([e9432d5](https://github.com/niels-bosman/unoptional/commit/e9432d50cd7584145984568b10a3bf75acff74ae))
+
 ## [0.7.0](https://github.com/niels-bosman/unoptional/compare/v0.6.1...v0.7.0) (2026-12-26)
 
 
