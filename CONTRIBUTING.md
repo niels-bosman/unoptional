@@ -18,6 +18,8 @@ CI tests a pull request on Linux and Windows, and `main` on an Intel Mac as well
 
 A pull request that changes `src` or `checker` gets a comment that compares its speed with the branch it merges into. Both versions run on the same machine: once on one app, and once on a monorepo with 10 copies of it. The comment never blocks a merge.
 
+`test/speed.test.ts` does fail a pull request. It checks small code that once took very long, and gives it ten seconds.
+
 To see what a change does for large codebases, compare it with another checkout:
 
 ```sh
