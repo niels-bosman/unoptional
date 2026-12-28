@@ -27,10 +27,13 @@ fn is_among(doubted: &Set<Key>, source: &Definition) -> bool {
 impl Case<'_> {
 	pub(super) fn is_called_unseen(&self, receiver: &Receiver, found: &Ledger) -> bool {
 		let key = &receiver.key;
-		let is_offered = [&self.ledger, found]
-			.iter()
-			.any(|ledger| ledger.exported_receivers.contains(key) || ledger.handed_out_receivers.contains(key));
-		let is_named = |name| self.ledger.names_used_untyped.contains(name);
+		let is_global = !self.crew.world.files.is_module(key.file);
+		let is_offered = is_global
+			|| [&self.ledger, found]
+				.iter()
+				.any(|ledger| ledger.exported_receivers.contains(key) || ledger.handed_out_receivers.contains(key));
+		let named = if is_global { &self.ledger.names_used_outside } else { &self.ledger.names_used_untyped };
+		let is_named = |name| named.contains(name);
 		let is_named = is_named(receiver.name) && (receiver.owner.is_empty() || is_named(receiver.owner));
 		let is_known = receiver.is_member
 			|| receiver.name.is_empty()

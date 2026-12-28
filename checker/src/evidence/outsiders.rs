@@ -1,11 +1,12 @@
 use rustc_hash::FxHashMap;
+use tsrs_scanner::is_identifier_part;
 
 use super::stages::Case;
 use crate::facts::{
 	FileId, Relation, Set, follow_all, relate, words_in, words_in_code_blocks, words_outside_inline_code,
 };
 use crate::threads::{parallel, threads};
-use crate::workspace::{World, is_script};
+use crate::workspace::{World, is_sample, is_script};
 
 struct Outsider {
 	named: Set<&'static str>,
@@ -26,6 +27,12 @@ fn words_shown_in(page: &'static str) -> Set<&'static str> {
 	imports.chain(shown.filter_map(|rest| words_in(rest).next())).collect()
 }
 
+fn words_run_by(page: &'static str) -> impl Iterator<Item = &'static str> {
+	let scripts = page.split("<script").skip(1).filter_map(|rest| rest.split("</script").next()?.split_once('>'));
+	let called = page.split('(').filter(|before| before.ends_with(|last| is_identifier_part(last as u32)));
+	scripts.flat_map(|(_, script)| words_in(script)).chain(called.filter_map(|before| words_in(before).last()))
+}
+
 impl World {
 	fn is_own(&self, specifier: &str) -> bool {
 		self.workspace.has_package(specifier) || (specifier.contains('/') && self.workspace.has_module(specifier))
@@ -39,6 +46,9 @@ impl World {
 		} else if name.ends_with(".mdx") {
 			found.named = words_outside_inline_code(text).collect();
 			found.called = words_shown_in(text);
+		} else if name.ends_with(".html") {
+			found.named = words_run_by(text).collect();
+			found.called.clone_from(&found.named);
 		} else {
 			found.named = words_in(text).collect();
 			found.called.clone_from(&found.named);
@@ -54,13 +64,15 @@ impl World {
 
 impl Case<'_> {
 	pub(super) fn record_outsiders(&mut self) {
+		self.record_handlers();
 		let world = &self.crew.world;
 		let files = world.files;
 		let is_loaded = |file| self.crew.members.iter().any(|member| member.loaded.contains(&file));
 		let is_text = |file| [".md", ".mdx"].iter().any(|ending| files.name(file).ends_with(ending));
+		let is_fixture = |file| is_sample(world.workspace.relative(files.name(file)));
 		let outside: Vec<FileId> = files
 			.ids()
-			.filter(|&file| files.is_source(file) && (!files.is_test(file) || is_text(file)) && !is_loaded(file))
+			.filter(|&file| files.is_source(file) && (is_text(file) || !is_fixture(file)) && !is_loaded(file))
 			.collect();
 		let read = parallel(&outside, threads(), |&file| world.outsider(file));
 		let outsiders: FxHashMap<FileId, Outsider> = outside.into_iter().zip(read).collect();

@@ -8,6 +8,7 @@ A wrong report is worse than a missed one, so take these first. They are the one
 
 | Kind                                                                                                                 | Seen in                                       |
 | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [A setting that names only the file](wrong-report-a-setting-that-names-only-the-file.md)                             | Only examples we made up                      |
 | [A wrong type of a package, checked further on](wrong-report-a-wrong-type-of-a-package-checked-further-on.md)        | vscode and n8n                                |
 | [Null that the type of a library does not mention](wrong-report-null-that-the-type-of-a-library-does-not-mention.md) | Bluesky, where it is now an optional to check |
 | [Untyped data under another type](wrong-report-untyped-data-under-another-type.md)                                   | Only examples we made up                      |

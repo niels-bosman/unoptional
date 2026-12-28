@@ -11,6 +11,7 @@ mod escapes;
 mod flows;
 mod glob;
 mod handed;
+mod handlers;
 mod index;
 mod inherited;
 mod judge;

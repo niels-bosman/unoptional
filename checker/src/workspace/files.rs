@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use rustc_hash::FxHashMap;
-use tsrs_ast::SourceFile;
+use tsrs_ast::{SourceFile, is_external_or_common_js_module};
 use tsrs_core::P;
 
 use super::Workspace;
@@ -67,6 +67,9 @@ impl Files {
 	}
 	pub fn is_test(&self, id: FileId) -> bool {
 		self.tests[id.index()]
+	}
+	pub fn is_module(&self, id: FileId) -> bool {
+		self.source_of.get(&id).is_none_or(|file| is_external_or_common_js_module(*file))
 	}
 	pub fn is_source(&self, id: FileId) -> bool {
 		self.sources[id.index()]

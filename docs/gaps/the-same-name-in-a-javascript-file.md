@@ -6,7 +6,7 @@ Costs: 21 findings.
 
 ## What it misses
 
-A word in a file that no tsconfig covers counts as a call of every exported function with that name. A `reduce` or a `localize` in a build script silences all values that a function with that name hands on.
+A word in a file that no tsconfig covers counts as a call of every exported function with that name. So does a word in a script of an HTML page, or a name in front of a `(` in that page. A `reduce` or a `localize` in a build script silences all values that a function with that name hands on.
 
 ## What must stay silent
 
@@ -15,11 +15,12 @@ A function that the file really imports, requires or shows. These tests guard it
 - `in JavaScript` in [test/unseen-callers.test.ts](../../test/unseen-callers.test.ts)
 - `in a script with require` in [test/unseen-callers.test.ts](../../test/unseen-callers.test.ts)
 - `in Svelte` in [test/unseen-callers.test.ts](../../test/unseen-callers.test.ts)
+- `in JavaScript` and `through another function` in [test/outside-typescript.test.ts](../../test/outside-typescript.test.ts)
 - `for a method that JavaScript calls` in [test/unseen-callers.test.ts](../../test/unseen-callers.test.ts)
 
 ## Why it is silent now
 
-- `record_outsiders` in [evidence/outsiders.rs](../../checker/src/evidence/outsiders.rs) puts all words of such a file in `names_used_untyped`, once the file can reach our code.
+- `record_outsiders` in [evidence/outsiders.rs](../../checker/src/evidence/outsiders.rs) puts all words of such a file in `names_used_untyped`. A script must be able to reach our code first.
 - `is_called_unseen` in [evidence/distrust.rs](../../checker/src/evidence/distrust.rs) compares these words with the name of each function between the caller and the optional.
 - `is_named_outside` in [evidence/judge.rs](../../checker/src/evidence/judge.rs) does the same for the function that has the optional.
 
@@ -34,6 +35,11 @@ A function that the file really imports, requires or shows. These tests guard it
 - twenty: `packages/twenty-website/src/app-preview/terminal/ConversationPanel.tsx:47`, `instantComplete`
 - vscode: `extensions/copilot/src/platform/chat/common/sessionUtils.ts:35`, `currentSessionType` (`| undefined`)
 - and 13 more like these
+
+Since tests in JavaScript and pages count, there are two more:
+
+- grafana: `public/app/features/dashboard/dashgrid/DashboardLibrary/interactions.ts:151`, `properties`
+- vscode: `src/vs/platform/agentHost/node/copilot/copilotAgent.ts:3238`, `context` (`| undefined`)
 
 ## A way to fix it
 

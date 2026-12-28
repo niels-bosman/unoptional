@@ -46,10 +46,11 @@ impl Lane {
 
 	pub(super) fn is_given_unchecked(&mut self, parameter: N) -> bool {
 		let Some((function, at)) = place_among_parameters(parameter) else { return false };
-		self.signatures_expected_of(function).into_iter().any(|signature| {
-			let is_taken = at < signature.parameters().len() || signature.has_rest_parameter();
-			is_taken && is_unknown(self.checker.get_type_at_position_exported(signature, at))
-		})
+		is_put_on_window(function)
+			|| self.signatures_expected_of(function).into_iter().any(|signature| {
+				let is_taken = at < signature.parameters().len() || signature.has_rest_parameter();
+				is_taken && is_unknown(self.checker.get_type_at_position_exported(signature, at))
+			})
 	}
 
 	pub(super) fn is_argument_left_out_by_library(&mut self, parameter: N) -> bool {
