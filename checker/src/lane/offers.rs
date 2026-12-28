@@ -34,6 +34,11 @@ impl Lane {
 		}
 	}
 
+	pub fn note_field_at(&mut self, place: Key, field: Definition) {
+		self.offers.noted.entry(place).or_default();
+		relate(&mut self.offers.contexts, place, field.key);
+	}
+
 	pub fn note_context(&mut self, context: Definition) {
 		if let Some((place, ..)) = self.offers.place {
 			relate(&mut self.offers.contexts, place, context.key);

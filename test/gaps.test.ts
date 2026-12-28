@@ -47,11 +47,6 @@ const NEVER_REPORTED: Array<[string, Files, Files]> = [
 		app('class Shop { constructor(readonly size?: number) {} } // ← size\nexport const shop = new Shop(1)'),
 	],
 	[
-		'an object that a callback returns',
-		app(`${BOX}\nexport const boxes: Box[] = [1].map(size => ({ size }))`),
-		app(`${BOX}\nexport const boxes: Box[] = [1].map((size): Box => ({ size }))`),
-	],
-	[
 		'props of a class component',
 		app(
 			`import { Component } from 'react'\nclass Chip extends Component<{ size?: number }> { render() { return <i>{this.props.size}</i> } } // ← size\nexport const App = () => <Chip size={2} />`,

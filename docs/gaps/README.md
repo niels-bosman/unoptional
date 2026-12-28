@@ -11,7 +11,6 @@ A wrong report is worse than a missed one, so take these first. They are the one
 | [A setting that names only the file](wrong-report-a-setting-that-names-only-the-file.md)                             | Only examples we made up                      |
 | [A wrong type of a package, checked further on](wrong-report-a-wrong-type-of-a-package-checked-further-on.md)        | vscode and n8n                                |
 | [Null that the type of a library does not mention](wrong-report-null-that-the-type-of-a-library-does-not-mention.md) | Bluesky, where it is now an optional to check |
-| [Untyped data under another type](wrong-report-untyped-data-under-another-type.md)                                   | Only examples we made up                      |
 | [Code that gets around its own types](wrong-report-code-that-gets-around-its-own-types.md)                           | Only examples we made up                      |
 
 Up to 0.6.1, there were also wrong reports about a value that a type of a package or a generated file says is always there, while the function itself handled a missing one. We found five, in Grafana, Supabase and Twenty. Those are now [optionals to check](../how-it-works.md#optionals-to-check).
@@ -62,7 +61,6 @@ The checker does not find these at all, so nobody knows how many there are.
 | [A function that a function returns](a-function-that-a-function-returns.md)       |
 | [A function called where it is written](a-function-called-where-it-is-written.md) |
 | [A property that the constructor sets](a-property-that-the-constructor-sets.md)   |
-| [An object that a callback returns](an-object-that-a-callback-returns.md)         |
 | [Props of a class component](props-of-a-class-component.md)                       |
 | [An item of a tuple](an-item-of-a-tuple.md)                                       |
 | [A field set after the object is made](a-field-set-after-the-object-is-made.md)   |

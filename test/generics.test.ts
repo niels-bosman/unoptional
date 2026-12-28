@@ -62,7 +62,18 @@ describe('stays silent when untyped data goes in under another type', () => {
 		['in a call', `boxes.forEach(box => show(box))`],
 		['by the name of a function', `boxes.forEach(show)`],
 		['in a function with a type of its own', `boxes.forEach((one: Shop) => pick(one.id))`],
+		[
+			'under a third type',
+			`type Bag = { id: string; size: number }\nconst step = (bag: Bag) => show(bag)\nboxes.forEach(box => step(box))`,
+		],
 	])('%s', (_, use) => expectSilencedBy(boxes(`[{ id: 'a', size: 1 }]`, use), boxes(`JSON.parse('')`, use)))
+
+	test('in one field', () => {
+		const box = (id: string) =>
+			app(`type Box = { id: string; size: number }\nconst box: Box = { id: ${id}, size: 1 }\nshow(box)`)
+
+		return expectSilencedBy(box(`'a'`), box(`JSON.parse('')`))
+	})
 })
 
 describe('still reports it', () => {

@@ -30,7 +30,7 @@ impl Case<'_> {
 		let mut places: Vec<Key> = Vec::new();
 		if files.has(survey.id) {
 			let classes = survey.bases.iter().map(|(class, _)| class);
-			let nodes = survey.literals.iter().chain(&survey.changes).chain(classes);
+			let nodes = survey.literals.iter().chain(&survey.changes).chain(classes).chain(&survey.flows);
 			places.extend(nodes.map(|&node| survey.place_of(node)));
 			places.sort_unstable();
 			places.dedup();

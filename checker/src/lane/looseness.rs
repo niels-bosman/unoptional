@@ -41,7 +41,7 @@ fn changes(node: N, name: &str) -> bool {
 }
 
 impl Lane {
-	fn values_of_any_name(&mut self, t: T) -> Vec<T> {
+	pub(super) fn values_of_any_name(&mut self, t: T) -> Vec<T> {
 		let infos = members_of(&t).iter().flat_map(|&part| self.checker.get_index_infos_of_type_exported(part));
 		infos.map(|info| info.value_type()).collect()
 	}
