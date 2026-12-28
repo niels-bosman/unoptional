@@ -5,7 +5,7 @@ use tsrs_core::P;
 use super::loopholes::is_unknown;
 use super::{Definition, Lane, Proof, T, members_of, parts_of};
 use crate::facts::{Key, Set};
-use crate::syntax::{N, is, layers_of, name_of, outermost_layer};
+use crate::syntax::{N, is, is_put_on_window, layers_of, name_of, outermost_layer};
 
 fn is_spare_in(choice: N, value: N) -> bool {
 	is(choice, Kind::BinaryExpression) && {
@@ -36,7 +36,7 @@ impl Lane {
 	}
 
 	pub fn is_called_unchecked(&mut self, node: N, places: &[usize]) -> Option<bool> {
-		if self.is_given_something_invented(node) {
+		if is_put_on_window(node) || self.is_given_something_invented(node) {
 			return Some(true);
 		}
 		let expected = self.expected_at(node)?;

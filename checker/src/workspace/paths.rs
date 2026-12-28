@@ -18,6 +18,10 @@ pub(super) fn is_type_script(file: &str) -> bool {
 	is_script(file) && !is_java_script(file) && !is_declaration_file(file)
 }
 
+pub fn is_settings(file: &str) -> bool {
+	extension_in(file, &["json", "tf", "toml", "yaml", "yml"])
+}
+
 pub fn is_declaration_file(file: &str) -> bool {
 	[".d.ts", ".d.cts", ".d.mts"].iter().any(|ending| file.ends_with(ending))
 }
@@ -43,13 +47,18 @@ fn without_extension(path: &str) -> &str {
 	}
 }
 
+pub fn stem_of(file: &str) -> &str {
+	base_name(without_extension(file))
+}
+
 pub(super) fn module_of(file: &str) -> &str {
 	let stem = without_extension(file);
 	stem.strip_suffix("/index").unwrap_or(stem)
 }
 
 pub(super) fn is_source(file: &str) -> bool {
-	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "mdx", "md"])) && !is_declaration_file(file)
+	(is_script(file) || extension_in(file, &["vue", "svelte", "astro", "html", "mdx", "md"]))
+		&& !is_declaration_file(file)
 }
 
 const TEST_FOLDERS: [&str; 9] =

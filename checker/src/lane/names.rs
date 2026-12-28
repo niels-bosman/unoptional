@@ -16,7 +16,9 @@ impl Lane {
 		{
 			return true;
 		}
-		if is_set_in_markup(declaration) {
+		if is_set_in_markup(declaration)
+			|| (is(declaration, Kind::PropertyDeclaration) && self.is_open_to_markup(declaration))
+		{
 			return true;
 		}
 		self.remembered((declaration, Asked::Value), proof, |lane| {
@@ -69,6 +71,7 @@ impl Lane {
 				self.is_given_unchecked(only.node)
 					|| (proof.against_null && self.is_argument_left_out_by_library(only.node))
 					|| is_filled_by_framework(only.node)
+					|| only.node.parent().is_some_and(|function| self.is_open_to_markup(function))
 					|| holder.is_some_and(|holder| self.is_holder_doubtful(holder, proof))
 					|| (self.is_declared_as_present(name, proof) && self.is_fed_by_doubt(only.node, proof))
 			}

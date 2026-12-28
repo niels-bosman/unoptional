@@ -10,6 +10,7 @@ pub enum Place {
 	Checked,
 	Unchecked,
 	Argument(Key),
+	Field(N),
 	Guard(N),
 }
 
@@ -100,7 +101,7 @@ impl Context<'_> {
 			Kind::PropertyDeclaration => {
 				let is_unchecked =
 					is_decorated(parent) || parent.postfix_token().is_some_and(|mark| is(mark, Kind::ExclamationToken));
-				if is_unchecked { UNCHECKED } else { CHECKED }
+				if is_unchecked { UNCHECKED } else { Some(Step::Arrived(Place::Field(parent))) }
 			}
 			Kind::GetAccessor => CHECKED,
 			_ => None,

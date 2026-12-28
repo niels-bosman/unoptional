@@ -15,6 +15,7 @@ fn record_place(lane: &mut Lane, key: Key, mention: N, survey: &Survey, index: &
 	let place = place_of(mention, survey, &index.type_names);
 	let is_unchecked = match place {
 		Place::Unchecked => true,
+		Place::Field(field) => lane.is_open_to_markup(field),
 		Place::Guard(predicate) => !really_checks(lane, predicate),
 		Place::Checked | Place::Argument(_) => false,
 	};

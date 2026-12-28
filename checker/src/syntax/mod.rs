@@ -1,5 +1,6 @@
 mod declarations;
 mod names;
+mod pages;
 mod positions;
 mod styled;
 mod types;
@@ -9,6 +10,7 @@ use tsrs_core::P;
 
 pub use declarations::*;
 pub use names::*;
+pub use pages::*;
 pub use positions::*;
 pub use styled::*;
 pub use types::*;
