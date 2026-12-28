@@ -14,8 +14,10 @@ impl Lane {
 			return;
 		}
 		let given = self.workspace_types_in(given);
-		let others = taken.iter().filter(|key| wanted.contains(key) && !given.contains(key));
-		found.extend(others.flat_map(|&to| given.iter().map(move |&from| (from, to))));
+		for &to in taken.iter().filter(|key| wanted.contains(key)) {
+			let is_kept = given.contains(&to);
+			found.extend(given.iter().filter(|from| !(is_kept && taken.contains(from))).map(|&from| (from, to)));
+		}
 	}
 
 	pub fn types_poured(&mut self, value: N, wanted: &Set<Key>) -> Vec<(Key, Key)> {

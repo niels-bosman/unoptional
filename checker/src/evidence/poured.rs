@@ -1,3 +1,6 @@
+use tsrs_ast::Kind;
+
+use super::doubts::spots_of;
 use super::ledger::Ledger;
 use super::names::Name;
 use super::recalled::facts_about;
@@ -13,9 +16,12 @@ impl Case<'_> {
 		let surveys = self.surveys.iter().flatten();
 		let own =
 			surveys.flat_map(|survey| types.iter().filter(|key| key.file == survey.id).map(move |key| (survey, key)));
-		let declared = own.filter_map(|(survey, key)| node_at(survey.file, *key));
-		let declared = declared.filter(|&node| is_type_declaration(node));
-		declared.map(|node| (self.crew.world.files.id(file_of(node)), Name::Text(name_of(node)))).collect()
+		let written = own.filter_map(|(survey, key)| node_at(survey.file, *key)).filter(|&node| is_type_owner(node));
+		let spots = written.flat_map(|node| {
+			let around = std::iter::once(node).chain(ancestors(node).filter(move |_| is(node, Kind::TypeLiteral)));
+			spots_of(self.crew.world.files.id(file_of(node)), around)
+		});
+		spots.collect()
 	}
 
 	pub(super) fn follow_poured(&self, owners: &Set<Key>, types: &Set<Key>, found: &mut Ledger, in_tests: bool) {
