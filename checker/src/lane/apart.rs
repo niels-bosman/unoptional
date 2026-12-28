@@ -2,11 +2,12 @@ use tsrs_ast::SymbolFlags;
 use tsrs_checker::{Signature, TypeFlags};
 use tsrs_core::P;
 
+use super::packages::is_built_in;
 use super::{Lane, Proof, SEARCH_DEPTH, T, is_any, members_of};
 use crate::facts::Key;
 use crate::syntax::{N, is_optional};
 
-fn is_primitive(t: T) -> bool {
+pub(super) fn is_primitive(t: T) -> bool {
 	if t.is_union() {
 		t.alias().is_none() && t.types().iter().all(|&part| is_primitive(part))
 	} else {
@@ -136,6 +137,9 @@ impl Lane {
 		}
 		for (own, wanted) in self.arguments_of(actual).into_iter().zip(self.arguments_of(expected)) {
 			found.extend(self.types_apart(own, wanted, depth - 1));
+		}
+		if expected.symbol().is_some_and(is_built_in) {
+			return;
 		}
 		for &wanted in self.checker.get_properties_of_type(expected) {
 			let own = self.checker.get_property_of_type(actual, wanted.name());

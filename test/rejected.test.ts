@@ -100,7 +100,7 @@ describe('keeps the rest when an instance of a class lacks some fields', () => {
 		}
 
 		expect(await partsIn(files)).toEqual([])
-		expect(await partsIn(files, ['--tests'])).toEqual(['1 width: remove the `?`'])
+		expect(await partsIn(files, ['--tests'])).toEqual(['1 height: remove the `?`', '1 width: remove the `?`'])
 	})
 })
 

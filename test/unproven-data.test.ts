@@ -51,6 +51,7 @@ const programs = (sources: Record<string, Source>, type: string, use: string, ma
 			`${IMPORTS}
 type Row = { id: string; made: string }
 const schema = object({ id: string, made: string })
+type Card = { made: string }
 const show = (made?: string) => made ?? 'never'${mark}
 ${source(type)}
 ${use}
@@ -80,6 +81,28 @@ describe.each([
 		['a list of values', `for (const made of rows.map(row => row.made)) show(made)`],
 		['a copy', `for (const row of rows.map(row => ({ ...row, more: 1 }))) show(row.made)`],
 		['another object', `for (const row of rows.map(({ made }) => ({ made }))) show(row.made)`],
+		['another type', `const cards: Card[] = rows\nfor (const card of cards) show(card.made)`],
+		[
+			'cards made from it',
+			`const cards: Card[] = rows.map(row => ({ made: row.made }))\ncards.map(card => show(card.made))`,
+		],
+		['cards that copy it', `const cards: Card[] = rows.map(row => ({ ...row }))\ncards.map(card => show(card.made))`],
+		[
+			'cards added in a loop',
+			`const cards: Card[] = []\nfor (const { made } of rows) cards.push({ made })\ncards.map(card => show(card.made))`,
+		],
+		[
+			'a function that makes a card',
+			`const cardOf = (row: ${type}) => ({ made: row.made })\nconst cards: Card[] = rows.map(cardOf)\ncards.map(card => show(card.made))`,
+		],
+		[
+			'a query that makes cards',
+			`const { data: cards } = useQuery<Card[]>({ queryFn: () => rows.map(({ made }) => ({ made })) })\ncards.map(card => show(card.made))`,
+		],
+		[
+			'a function that asks for a card',
+			`const render = (card: Card) => show(card.made)\nrows.forEach(row => render(row))`,
+		],
 	])('through %s', (_, use) =>
 		expectMarked({
 			...LIBRARY,

@@ -104,3 +104,20 @@ test('names the first ten places that pass it, and counts them all', () => {
 		},
 	)
 })
+
+describe('counts the places that give a field:', () => {
+	test.each<[string, string, number]>([
+		['an object in brackets', `export const box = (): Box => ({ height: 1 })`, 1],
+		[
+			'an object on each side of a choice',
+			`export const box = (tall: boolean): Box => (tall ? { height: 2 } : { height: 1 })`,
+			2,
+		],
+		['an object that a callback returns', `export const all: Box[] = [1, 2].map(height => ({ height }))`, 1],
+		['a variable that is used twice', `const told = { height: 1 }\nexport const all: Box[] = [told, told]`, 2],
+	])('%s', (_, code, places) =>
+		withFolder({ 'src/main.ts': `type Box = { height?: number }\n${code}` }, async root => {
+			expect((await findingsIn(root)).map(finding => finding.callers)).toEqual([places])
+		}),
+	)
+})

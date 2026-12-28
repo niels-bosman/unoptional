@@ -30,8 +30,12 @@ pub fn relative<'a>(root: &str, path: &'a str) -> &'a str {
 	path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/')).unwrap_or(path)
 }
 
+pub fn is_bundled(file: &str) -> bool {
+	file.starts_with("bundled:")
+}
+
 pub fn is_outside(file: &str) -> bool {
-	file.contains("/node_modules/") || file.starts_with("bundled:")
+	file.contains("/node_modules/") || is_bundled(file)
 }
 
 pub fn package_of(file: &str) -> Option<&str> {

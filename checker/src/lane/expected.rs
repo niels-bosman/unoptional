@@ -15,6 +15,10 @@ fn is_spare_in(choice: N, value: N) -> bool {
 	}
 }
 
+pub(super) fn is_partial(t: T) -> bool {
+	t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial")
+}
+
 impl Lane {
 	pub(super) fn signatures_in(&mut self, t: T, found: &mut Vec<P<Signature>>) {
 		if t.flags().intersects(TypeFlags::Object) {
@@ -133,7 +137,7 @@ impl Lane {
 		for &member in members_of(&t) {
 			self.note_offers(member);
 		}
-		let is_partial = t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial");
+		let is_partial = is_partial(t);
 		let emptied = if is_partial { self.names_emptied_in(literal, names) } else { Set::default() };
 		if is_partial && emptied.is_empty() {
 			return Vec::new();

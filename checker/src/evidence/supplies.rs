@@ -1,6 +1,7 @@
 use tsrs_ast::Kind;
 
 use super::candidates::Candidate;
+use super::filled::record_filled;
 use super::index::Index;
 use super::ledger::Ledger;
 use super::outside::record_origins;
@@ -23,7 +24,7 @@ fn is_part_of_spread(lane: &mut Lane, node: N) -> bool {
 	}
 }
 
-fn callee_around(literal: N) -> &'static str {
+pub(super) fn callee_around(literal: N) -> &'static str {
 	literal.parent().filter(|&parent| is_call_or_new(parent)).map_or("", |call| callee_name(callee_of(call)))
 }
 
@@ -53,7 +54,7 @@ fn is_supplier(lane: &mut Lane, literal: N, survey: &Survey) -> bool {
 		&& !is_part_of_spread(lane, literal)
 }
 
-fn is_own_default(literal: N) -> bool {
+pub(super) fn is_own_default(literal: N) -> bool {
 	literal.parent().is_some_and(|parent| {
 		matches!(parent.kind(), Kind::Parameter | Kind::BindingElement) && parent.initializer() == Some(literal)
 	})
@@ -104,6 +105,7 @@ pub fn record_supplies(
 	parts: &Parts,
 	ledger: &mut Ledger,
 ) {
+	record_filled(lane, survey, index, parts, ledger);
 	for &literal in survey.literals.iter().filter(|&&literal| parts.has(literal, survey)) {
 		if !index.may_be_offered_at(lane, literal, Search::Supplies) {
 			continue;

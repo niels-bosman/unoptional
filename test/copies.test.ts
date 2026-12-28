@@ -55,10 +55,13 @@ describe('stays silent when a copy can lose the value', () => {
 		['a spare for an object without a type', `const copy = (box: Box) => ({ ...(box || {}), id: 1 })\ncopy(good)`],
 	])('through %s', (_, copy) => expectSilencedBy(box('', ' // ← depth, height'), box(copy)))
 
-	test('because the only code that sets it changes a value that comes from elsewhere', () => {
+	test.each<[string, string]>([
+		['where it hands it on', '({ ...box, height: 2 })'],
+		['in a variable', '{ const wide = { ...box, height: 2 }; return wide }'],
+	])('because the only code that sets it changes a value that comes from elsewhere, %s', (_, copy) => {
 		const source = (rest: string, mark = '') =>
 			inApp(
-				`type Box = { width: number; height?: number }${mark}\ndeclare const use: (run: (box: { width: number; height: number }) => unknown) => void\nconst widen = (box: Box): Box => ({ ...box, height: 2 })\nuse(widen)\n${rest}`,
+				`type Box = { width: number; height?: number }${mark}\nconst use = (run: (box: Box) => unknown) => run\nconst widen = (box: Box): Box => ${copy}\nuse(widen)\n${rest}`,
 			)
 		return expectSilencedBy(source(`widen({ width: 1, height: 1 })`, ' // ← height'), source(''))
 	})

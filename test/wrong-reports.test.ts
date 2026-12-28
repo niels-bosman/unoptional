@@ -7,8 +7,6 @@ const library = (types: string): Files => ({
 	'node_modules/library/package.json': '{ "name": "library", "types": "index.d.ts" }',
 })
 
-const PICK = 'const pick = (id?: string) => id // ← id'
-
 describe('still reports by mistake', () => {
 	test.failing('a value of a package that another function expects to be missing', async () => {
 		const { findings } = await check({
@@ -19,23 +17,6 @@ describe('still reports by mistake', () => {
 		})
 
 		expect(findings).toMatchObject([{ name: 'url', status: 'warning' }])
-	})
-
-	const BOXES = `${PICK}\ntype Shop = { id: string }\nconst visit = (shop: Shop) => pick(shop.id)\ntype Box = { id: string; size: number }`
-
-	test.failing('a field from any, in an object that goes in under another type', () => {
-		const show = (id: string) => app(`${BOXES}\nconst box: Box = { id: ${id}, size: 1 }\nvisit(box)`)
-
-		return expectSilencedBy(show(`'a'`), show(`JSON.parse('')`))
-	})
-
-	test.failing('untyped data that goes in under a third type', () => {
-		const show = (bags: string) =>
-			app(
-				`${BOXES}\ntype Bag = { id: string; size: number; age: number }\nconst step = (box: Box) => visit(box)\nconst bags: Bag[] = ${bags}\nbags.forEach(bag => step(bag))`,
-			)
-
-		return expectSilencedBy(show(`[{ id: 'a', size: 1, age: 1 }]`), show(`JSON.parse('')`))
 	})
 
 	test.failing('null that the type of a library does not mention', () => {

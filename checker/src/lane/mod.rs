@@ -15,6 +15,7 @@ mod doubts;
 mod expected;
 mod exposure;
 mod feeds;
+mod filled;
 mod fronts;
 mod guards;
 mod handing;
@@ -55,6 +56,7 @@ use crate::workspace::Files;
 pub use behind::Origins;
 pub use definitions::Definition;
 use doubts::Doubts;
+pub use filled::Filled;
 pub use fronts::Front;
 pub use looseness::arrives_unnamed;
 use offers::Offers;
@@ -79,6 +81,7 @@ pub struct Lane {
 	unchecked: Vec<FxHashMap<T, bool>>,
 	workspace_types: FxHashMap<T, &'static [Key]>,
 	apart: Vec<FxHashMap<(T, T), &'static [Key]>>,
+	filled: Vec<FxHashMap<(T, T), &'static [Filled]>>,
 	changing: FxHashMap<(N, usize), bool>,
 	clones: FxHashMap<N, Vec<N>>,
 	props: FxHashMap<(T, T), T>,
@@ -133,6 +136,7 @@ impl Lane {
 			unchecked: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			workspace_types: FxHashMap::default(),
 			apart: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
+			filled: vec![FxHashMap::default(); SEARCH_DEPTH + 1],
 			changing: FxHashMap::default(),
 			clones: FxHashMap::default(),
 			props: FxHashMap::default(),
