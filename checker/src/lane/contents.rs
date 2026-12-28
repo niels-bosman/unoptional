@@ -1,10 +1,10 @@
-use tsrs_ast::Symbol;
+use tsrs_ast::{Kind, Symbol};
 use tsrs_checker::{ObjectFlags, Signature, SignatureKind, TypeFlags};
 use tsrs_core::P;
 
 use super::{Lane, SEARCH_DEPTH, T, is_any, parts_of};
 use crate::facts::{Key, Set};
-use crate::syntax::N;
+use crate::syntax::{N, is};
 
 fn symbols_of(t: T) -> impl Iterator<Item = P<Symbol>> {
 	t.alias().and_then(|alias| alias.symbol()).into_iter().chain(t.symbol())
@@ -75,6 +75,12 @@ impl Lane {
 			return;
 		}
 		found.extend(symbols_of(t));
+		if t.flags().intersects(TypeFlags::Object) && t.object_flags().intersects(ObjectFlags::Mapped) {
+			let fields = self.checker.get_properties_of_type(t).iter().flat_map(|field| field.declarations());
+			let objects =
+				fields.filter_map(|field| field.parent()).filter(|&around| is(around, Kind::ObjectLiteralExpression));
+			found.extend(objects.filter_map(|object| object.symbol()));
+		}
 		for &part in parts_of(t) {
 			self.collect_symbols(part, depth - 1, found);
 		}
