@@ -137,6 +137,7 @@ impl Lane {
 	pub fn is_invented(&mut self, call: N) -> bool {
 		let declaration = self.declaration_called(call);
 		picks_any_name(call)
-			|| declaration.is_some_and(|declaration| invents_its_result(declaration) || reads_a_form(call, declaration))
+			|| declaration
+				.is_some_and(|declaration| invents_its_result(declaration, call) || reads_a_form(call, declaration))
 	}
 }
