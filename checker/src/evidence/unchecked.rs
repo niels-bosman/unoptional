@@ -98,7 +98,7 @@ fn record_unchecked_flows(
 		ledger.distrusted_types.extend(lane.types_let_go(value));
 		ledger.distrusted_types.extend(lane.types_spread_unchecked(value));
 		ledger.distrusted_types.extend(lane.types_forgotten(value, suspects));
-		ledger.distrusted_types.extend(lane.types_changed_by_callee(value));
+		ledger.distrusted_types.extend(lane.types_changed_under_another_name(value));
 		for call in untyped_calls_in(value) {
 			ledger.distrusted_types.extend(lane.types_invented_by(call, value, suspects));
 		}

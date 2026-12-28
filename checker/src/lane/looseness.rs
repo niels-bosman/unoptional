@@ -2,6 +2,7 @@ use tsrs_ast::Kind;
 use tsrs_checker::{LiteralValue, Signature, TypeFlags};
 use tsrs_core::P;
 
+use super::later::scope_of;
 use super::{Lane, Proof, T, members_of};
 use crate::facts::{Key, Set};
 use crate::syntax::*;
@@ -141,28 +142,33 @@ impl Lane {
 		})
 	}
 
-	pub fn types_changed_by_callee(&mut self, value: N) -> Vec<Key> {
-		let Some(call) = value.parent().filter(|&call| is_call(call)) else { return Vec::new() };
-		let Some(at) = call.arguments().iter().position(|&argument| argument == value) else { return Vec::new() };
+	fn renamed_by_call(&mut self, value: N, call: N) -> Option<(N, N, T)> {
+		let at = call.arguments().iter().position(|&argument| argument == value)?;
 		let offered = self.signatures_offered(call);
 		if !offered.is_empty() && !offered.iter().any(|signature| self.changes_what_it_gets(*signature, at)) {
-			return Vec::new();
+			return None;
 		}
 		let signature = self.signature_of(call);
-		let function = signature.declaration().filter(|function| function.body().is_some());
-		let Some((function, parameter)) =
-			function.and_then(|function| Some((function, *function.parameters().get(at)?)))
-		else {
-			return Vec::new();
-		};
-		let (actual, declared) = (self.type_at(value), self.type_at(parameter));
+		let function = signature.declaration().filter(|function| function.body().is_some())?;
+		let parameter = *function.parameters().get(at)?;
+		let declared = self.type_at(parameter);
 		let taken = if declared.flags().intersects(TypeFlags::TypeParameter) {
 			self.checker.get_base_constraint_of_type(declared).unwrap_or(declared)
 		} else {
 			self.checker.get_type_at_position_exported(signature, at)
 		};
-		let name = name_of(parameter);
-		if actual == taken || name.is_empty() || !contains(function, &|node| changes(node, name)) {
+		Some((function, parameter, taken))
+	}
+
+	pub fn types_changed_under_another_name(&mut self, value: N) -> Vec<Key> {
+		let renamed = match value.parent() {
+			Some(call) if is_call(call) => self.renamed_by_call(value, call),
+			_ => variable_holding(value)
+				.and_then(|variable| Some((scope_of(variable)?, variable, self.type_at(variable)))),
+		};
+		let Some((scope, renamed, taken)) = renamed else { return Vec::new() };
+		let (actual, name) = (self.type_at(value), name_of(renamed));
+		if actual == taken || name.is_empty() || !contains(scope, &|node| changes(node, name)) {
 			return Vec::new();
 		}
 		self.types_beyond(actual, taken)

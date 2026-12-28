@@ -80,7 +80,7 @@ impl Lane {
 	}
 
 	fn is_call_doubtful(&mut self, call: N, proof: Proof) -> bool {
-		if self.is_doubtful_since(call, Asked::Whole, proof) || self.is_untyped_behind_overloads(call) {
+		if self.is_doubtful_since(call, Asked::Whole, proof) || self.is_doubtful_behind_overloads(call, proof) {
 			return true;
 		}
 		let made =

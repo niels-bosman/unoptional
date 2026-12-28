@@ -22,7 +22,9 @@ describe.each(readdirSync(PROGRAMS))('%s', file => {
 		'main.ts': readFileSync(join(PROGRAMS, file), 'utf8'),
 	}
 
-	test('prints the same after --fix, and TypeScript accepts it', () =>
+	const isStillWrong = files['main.ts'].startsWith('// still wrong: ')
+
+	;(isStillWrong ? test.failing : test)('prints the same after --fix, and TypeScript accepts it', () =>
 		withFolder(files, async root => {
 			const [found, before] = [namesOf(await findingsIn(root)), run(root, 'node', 'main.ts')]
 
@@ -32,5 +34,6 @@ describe.each(readdirSync(PROGRAMS))('%s', file => {
 			expect(run(root, 'node', TSC)).toEqual({ code: 0, errors: '', output: '' })
 			expect(found).toEqual(markedIn(files))
 			expect(unexplainedIn(files['main.ts'])).toEqual([])
-		}))
+		}),
+	)
 })
