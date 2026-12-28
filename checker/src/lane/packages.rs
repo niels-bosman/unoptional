@@ -2,6 +2,7 @@ use tsrs_ast::{Kind, Symbol, SymbolFlags, get_source_file_of_node};
 use tsrs_core::P;
 
 use super::Lane;
+use super::contents::symbols_of;
 use crate::syntax::*;
 use crate::workspace::{is_bundled, package_of};
 
@@ -27,16 +28,24 @@ pub(super) fn is_function_of_platform(property: P<Symbol>) -> bool {
 
 impl Lane {
 	pub(super) fn package_behind(&mut self, value: N) -> Option<&'static str> {
-		let property = match value.kind() {
-			Kind::PropertyAccessExpression => value.name().and_then(|name| self.symbol_at(name)),
-			Kind::Identifier => self.value_at(value).and_then(|only| self.property_taken(only.node)),
+		match value.kind() {
+			Kind::PropertyAccessExpression => self.package_giving(value.expression()?, text_of(value.name())),
+			Kind::Identifier => {
+				let element = self.value_at(value)?.node;
+				let pattern = element.parent().filter(|&pattern| is(pattern, Kind::ObjectBindingPattern))?;
+				self.package_giving(pattern, text_of(element.property_name().or(element.name())))
+			}
 			_ => None,
-		};
-		property.and_then(package_declaring)
+		}
 	}
 
-	pub fn package_spread(&mut self, holder: N, name: &str) -> Option<&'static str> {
+	pub fn package_giving(&mut self, holder: N, name: &str) -> Option<&'static str> {
 		let t = self.type_at(holder);
-		self.checker.get_property_of_type(t, name).and_then(package_declaring)
+		let t = self.checker.get_non_nullable_type(t);
+		let property = self.checker.get_property_of_type(t, name)?;
+		if property.declarations().is_empty() {
+			return symbols_of(t).find_map(package_declaring);
+		}
+		package_declaring(property)
 	}
 }

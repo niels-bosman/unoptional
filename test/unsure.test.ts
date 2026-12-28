@@ -9,13 +9,15 @@ export interface Block { hash: Hash; open: boolean; onEnd: () => void }
 export declare const parse: () => Block
 export declare const makeHash: () => Hash
 export declare const isHash: (value: unknown) => value is Hash
+export type Named<Name extends string> = { count: number } & Record<Name, Hash>
+export declare const parseNamed: <Name extends string>(name: Name) => Named<Name>
 export declare const useQuery: <Data>(ask: () => Promise<Data>) => { data: Data }
 `
-const IMPORTS = `import { Hash, isHash, makeHash, parse, useQuery, type Block } from 'parser'`
+const IMPORTS = `import { Hash, isHash, makeHash, parse, parseNamed, useQuery, type Block } from 'parser'`
 const main = (...lines: string[]): Files => ({
 	'node_modules/parser/package.json': '{ "name": "parser", "types": "index.d.ts" }',
 	'node_modules/parser/index.d.ts': TYPES,
-	'src/main.ts': [IMPORTS, ...lines, 'export { Hash, isHash, makeHash, useQuery, type Block }'].join('\n'),
+	'src/main.ts': [IMPORTS, ...lines, 'export { Hash, isHash, makeHash, parseNamed, useQuery, type Block }'].join('\n'),
 })
 const read = (parameters: string, body: string, given = 'parse().hash') =>
 	main(`const read = (${parameters}) => { ${body} } // ← hash`, `read(${given})`)
@@ -56,6 +58,16 @@ describe('asks to check a value that the code expects to be missing, when its ty
 		[
 			'a spread of an object of a package',
 			read('{ hash }: { hash?: Hash }', 'return hash?.pairs', '{ ...parse() }'),
+			'parser',
+		],
+		[
+			'a field that a package makes up',
+			read('hash: Hash | undefined', 'return hash?.pairs', `parseNamed('hash').hash`),
+			'parser',
+		],
+		[
+			'a field that a package makes up, taken out by name',
+			main('const read = (hash?: Hash) => hash?.pairs // ← hash', `const { hash } = parseNamed('hash')`, 'read(hash)'),
 			'parser',
 		],
 		[
@@ -142,6 +154,14 @@ describe('is sure when', () => {
 			read('hash: Hash | null', 'return hash === undefined ? [] : hash.pairs'),
 		],
 		['the type is our own', show(HIDE, own)],
+		[
+			'our own record says so',
+			main(
+				'const read = (hash?: Hash) => hash?.pairs // ← hash',
+				`const named: Record<'hash', Hash> = { hash: new Hash() }`,
+				'read(named.hash)',
+			),
+		],
 		['our own file with types says so', show(HIDE, { 'src/spec.d.ts': SPEC })],
 		['a function of a package made the value', read('hash: Hash | undefined', 'return hash?.pairs', 'makeHash()')],
 		[
