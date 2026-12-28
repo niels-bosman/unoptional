@@ -165,7 +165,8 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 	}
 	mark(&mut findings, settings, &root, &paths);
 	let mut checks = Checks::default();
-	if settings.fix {
+	if settings.fix && findings.iter().any(|finding| finding.status == Status::Fixable) {
+		skipped.refuse_to_fix()?;
 		checks = fix(&confirm, settings, &reported, &mut findings, &paths)?;
 	}
 	findings.retain(|finding| finding.status != Status::Elsewhere);
