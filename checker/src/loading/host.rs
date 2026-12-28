@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 
 use rustc_hash::FxHashMap;
 use tsrs_ast::{Kind, SourceFile, SourceFileParseOptions};
-use tsrs_compiler::{CompilerHost, Context, Program, ProgramOptions};
+use tsrs_compiler::{CompilerHost, Context, Program, ProgramOptions, get_content_mapped_source_files_with};
 use tsrs_contentmapper as contentmapper;
 use tsrs_core::collections::SyncMap;
 use tsrs_core::{CompilerOptions, P, Tristate, tspath};
@@ -12,7 +12,7 @@ use tsrs_tsoptions::{ExtendedConfigCache, ExtendedConfigCacheEntry, ParseConfigH
 use tsrs_vfs::{FS, bundled, cachedvfs, osvfs, wrapvfs};
 
 use super::configs::follow_base_url;
-use super::mappers::Mappers;
+use super::mappers::{Mapped, Mappers};
 use crate::disk;
 
 pub type Texts = Arc<OnceLock<FxHashMap<String, String>>>;
@@ -21,7 +21,8 @@ type Parsed = Arc<OnceLock<Option<P<SourceFile>>>>;
 
 #[derive(Default)]
 pub struct Shared {
-	references: SyncMap<String, Option<P<ParsedCommandLine>>>,
+	pub configs: OnceLock<FxHashMap<String, Option<P<ParsedCommandLine>>>>,
+	pub mapped: OnceLock<Mapped>,
 	files: SyncMap<tspath::Path, Parsed>,
 	others: SyncMap<SourceFileParseOptions, Parsed>,
 	extended: SyncMap<tspath::Path, P<ExtendedConfigCacheEntry>>,
@@ -65,6 +66,7 @@ impl ExtendedConfigCache for Shared {
 struct Host {
 	host: Arc<dyn CompilerHost>,
 	shared: Arc<Shared>,
+	own: Vec<String>,
 }
 
 impl CompilerHost for Host {
@@ -94,17 +96,19 @@ impl CompilerHost for Host {
 		options: SourceFileParseOptions,
 		mapper: &contentmapper::Mapper,
 	) -> Result<contentmapper::SourceFiles, contentmapper::Error> {
-		self.host.get_content_mapped_source_files(options, mapper)
+		match self.shared.mapped.get().and_then(|mapped| mapped.get(&options.file_name)) {
+			Some((project, mapper)) => {
+				get_content_mapped_source_files_with(self.fs(), Some(&**project), options, mapper)
+			}
+			None => self.host.get_content_mapped_source_files(options, mapper),
+		}
 	}
 	fn content_mapper_project(&self) -> Option<Arc<dyn contentmapper::Project>> {
 		self.host.content_mapper_project()
 	}
-	fn get_resolved_project_reference(&self, file_name: &str, path: tspath::Path) -> Option<P<ParsedCommandLine>> {
-		if let Some(config) = self.shared.references.load(file_name) {
-			return config;
-		}
-		let config = self.host.get_resolved_project_reference(file_name, path);
-		self.shared.references.load_or_store(file_name.into(), config).0
+	fn get_resolved_project_reference(&self, file_name: &str, _: tspath::Path) -> Option<P<ParsedCommandLine>> {
+		let is_own = self.own.iter().any(|config| config == file_name);
+		self.shared.configs.get()?.get(file_name).copied().flatten().filter(|_| !is_own)
 	}
 }
 
@@ -162,6 +166,7 @@ pub fn parse_config(path: &str, fs: &Arc<dyn FS>, root: &str, shared: &Arc<Share
 
 pub fn create_program(
 	config: P<ParsedCommandLine>,
+	own: &[String],
 	fs: &Arc<dyn FS>,
 	root: &str,
 	shared: &Arc<Shared>,
@@ -178,7 +183,7 @@ pub fn create_program(
 		mappers.and_then(|m| m.project.clone()),
 	);
 	config.file_names_by_path();
-	let host = Arc::new(Host { host, shared: Arc::clone(shared) });
+	let host = Arc::new(Host { host, shared: Arc::clone(shared), own: own.to_vec() });
 	let mut options = ProgramOptions::new(config, host);
 	options.use_source_of_project_reference = true;
 	options.create_module_resolver = Some(Arc::new(move |mut resolver| {

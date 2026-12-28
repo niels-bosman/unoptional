@@ -13,6 +13,7 @@ use crate::disk::read;
 use crate::workspace::folder_of;
 
 type Answer = Arc<OnceLock<Result<TransformResultFiles, Error>>>;
+pub type Mapped = FxHashMap<String, (Arc<dyn Project>, &'static Mapper)>;
 
 const WAITING_THREADS: usize = 8;
 const WRITTEN_BY_INSTALLS: [&str; 5] = [
@@ -53,6 +54,7 @@ impl Project for Ahead {
 	}
 }
 
+#[derive(Clone)]
 pub struct Mappers {
 	_host: Arc<dyn Host>,
 	pub project: Option<Arc<dyn Project>>,
@@ -74,12 +76,8 @@ impl Mappers {
 	}
 }
 
-pub fn open_mappers(config: P<ParsedCommandLine>, fs: &Arc<dyn FS>) -> Option<Mappers> {
-	let options = config.compiler_options()?;
-	let config: &'static ParsedCommandLine = config.get();
-	if config.content_mappers().is_empty() {
-		return None;
-	}
+fn open(config: &'static ParsedCommandLine) -> Option<Mappers> {
+	let options = config.compiler_options().filter(|_| !config.content_mappers().is_empty())?;
 	let locale = Locale(options.locale.clone());
 	let host = new_host_with_options(&Context::background(), Arc::new(ProcessSpawner), locale, HostOptions::default());
 	let project = host.project(ProjectSpec {
@@ -87,28 +85,34 @@ pub fn open_mappers(config: P<ParsedCommandLine>, fs: &Arc<dyn FS>) -> Option<Ma
 		mappers: config.content_mappers().iter().collect(),
 		compiler_options: Some(options),
 	});
-	let project = project.map(|project| translate_ahead(project, config, fs));
+	let project = project.map(|project| Arc::new(Ahead { project, answers: Mutex::default() }) as Arc<dyn Project>);
 	Some(Mappers { _host: host, project })
 }
 
-fn translate_ahead(
-	project: Arc<dyn Project>,
-	config: &'static ParsedCommandLine,
-	fs: &Arc<dyn FS>,
-) -> Arc<dyn Project> {
-	let ahead = Arc::new(Ahead { project, answers: Mutex::default() });
-	let files =
-		config.file_names().iter().filter_map(|file| Some((file, config.get_content_mapper_for_file_name(file)?)));
-	let files: Arc<Mutex<Vec<_>>> = Arc::new(Mutex::new(files.rev().collect()));
+pub fn open_mappers(configs: &[P<ParsedCommandLine>], fs: &Arc<dyn FS>) -> (Vec<Option<Mappers>>, Mapped) {
+	let opened: Vec<Option<Mappers>> = configs.iter().map(|config| open(config.get())).collect();
+	let mut mapped = Mapped::default();
+	for (config, mappers) in configs.iter().map(|config| config.get()).zip(&opened) {
+		let Some(project) = mappers.as_ref().and_then(|mappers| mappers.project.as_ref()) else { continue };
+		let files = config.file_names().iter().filter(|file| !mapped.contains_key(*file));
+		let files = files.filter_map(|file| Some((file, config.get_content_mapper_for_file_name(file)?)));
+		let files: Vec<(&String, &Mapper)> = files.collect();
+		mapped.extend(files.iter().map(|&(file, mapper)| (file.clone(), (Arc::clone(project), mapper))));
+		translate_ahead(project, files, fs);
+	}
+	(opened, mapped)
+}
+
+fn translate_ahead(project: &Arc<dyn Project>, files: Vec<(&'static String, &'static Mapper)>, fs: &Arc<dyn FS>) {
+	let files: Arc<Mutex<Vec<_>>> = Arc::new(Mutex::new(files.into_iter().rev().collect()));
 	for _ in 0..WAITING_THREADS {
-		let (ahead, files, fs) = (Arc::clone(&ahead), Arc::clone(&files), Arc::clone(fs));
+		let (project, files, fs) = (Arc::clone(project), Arc::clone(&files), Arc::clone(fs));
 		std::thread::spawn(move || {
 			loop {
 				let Some((file, mapper)) = files.lock().unwrap().pop() else { return };
 				let Some(content) = fs.read_file(file) else { continue };
-				let _ = ahead.transform(mapper, Request { file_name: file, content: &content });
+				let _ = project.transform(mapper, Request { file_name: file, content: &content });
 			}
 		});
 	}
-	ahead
 }
