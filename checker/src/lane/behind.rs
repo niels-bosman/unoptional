@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use tsrs_ast::Kind;
 
 use super::handing::argument_for;
@@ -137,8 +139,13 @@ impl Lane {
 		behind
 	}
 
-	pub fn origins_of(&mut self, value: N, proof: Proof) -> Origins {
-		self.behind(value, proof).found
+	pub fn origins_of(&mut self, value: N, proof: Proof) -> Rc<Origins> {
+		if let Some(known) = self.origins.get(&(value, proof)) {
+			return Rc::clone(known);
+		}
+		let found = Rc::new(self.behind(value, proof).found);
+		self.origins.insert((value, proof), Rc::clone(&found));
+		found
 	}
 
 	pub(super) fn handed_to(&mut self, call: N, proof: Proof) -> Vec<Handed> {

@@ -42,6 +42,7 @@ mod undone;
 mod untyped;
 
 use std::mem::ManuallyDrop;
+use std::rc::Rc;
 
 use rustc_hash::FxHashMap;
 use tsrs_ast::{Kind, SourceFile, Symbol};
@@ -86,6 +87,7 @@ pub struct Lane {
 	clones: FxHashMap<N, Vec<N>>,
 	props: FxHashMap<(T, T), T>,
 	types_at: FxHashMap<N, T>,
+	origins: FxHashMap<(N, Proof), Rc<Origins>>,
 	checks_fields: bool,
 	visited: Option<P<SourceFile>>,
 	asked: Set<Place>,
@@ -141,6 +143,7 @@ impl Lane {
 			clones: FxHashMap::default(),
 			props: FxHashMap::default(),
 			types_at: FxHashMap::default(),
+			origins: FxHashMap::default(),
 			visited: None,
 			asked: Set::default(),
 			offers: Offers::default(),
@@ -154,11 +157,6 @@ impl Lane {
 
 	pub fn checker(&mut self) -> &mut Checker {
 		&mut self.checker
-	}
-
-	pub fn forget_nodes(&mut self) {
-		self.types_at.clear();
-		self.forget_doubts();
 	}
 
 	pub(super) fn symbol_at(&mut self, node: N) -> Option<P<Symbol>> {
