@@ -19,6 +19,7 @@ pub enum Status {
 	Elsewhere,
 }
 
+#[derive(Clone)]
 pub struct Finding {
 	pub kind: &'static str,
 	pub name: &'static str,

@@ -13,6 +13,7 @@ use crate::protocol::Settings;
 use crate::recall::Store;
 use crate::skipped::{ConfigProblem, Skipped};
 use crate::threads::both;
+use crate::tried::Tried;
 use crate::workspace::{
 	Listing, Workspace, World, configs_among, is_declaration_file, is_outside, real_path, relative, resolve,
 	tests_among, watch_git,
@@ -107,10 +108,16 @@ fn known_findings(settings: &Settings, cache: &Cache, root: &str) -> Option<Resu
 	let known = cache.known()?;
 	let loaded = known.loaded();
 	let files = count_own(loaded.iter().map(String::as_str));
-	let mut findings = known.findings;
+	let (mut findings, tried) = (known.findings, known.tried);
 	let paths = covered_paths(root, &settings.paths, || loaded.iter().map(String::as_str));
+	if let Ok(paths) = &paths {
+		mark(&mut findings, settings, root, paths);
+		if !tried.covers(&findings) {
+			return None;
+		}
+		tried.mark(&mut findings);
+	}
 	let answer = paths.map(|paths| {
-		mark(&mut findings, settings, root, &paths);
 		findings.retain(|finding| finding.status != Status::Elsewhere);
 		let skipped = known.skipped.within(|file| is_covered(&resolve(root, file), &paths));
 		Answer { findings, files, checks: Checks::default(), skipped }
@@ -154,16 +161,18 @@ pub fn check(settings: &Settings) -> Result<Answer, String> {
 	let notes = cache.as_ref().map(|_| take_notes(crew));
 	let confirm = Confirm::new(crew, verdict, Checked::Everything);
 	let reported = confirm_all(&confirm, crew, verdict);
-	let mut findings: Vec<Finding> =
-		reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
+	let found: Vec<Finding> = reported.iter().map(|judgement| Finding::describe(judgement, &crew.world)).collect();
+	let mut findings = found.clone();
+	mark(&mut findings, settings, &root, &paths);
+	let tried = Tried::new(&confirm, &reported, &findings);
+	tried.mark(&mut findings);
 	let skipped = Skipped::describe(&verdict.withheld, problems, &crew.world);
 	if let Some((cache, notes)) = cache.zip(notes) {
-		cache.save(&findings, &skipped, notes.join().expect("a panic ends the program"));
+		cache.save(&found, &tried, &skipped, notes.join().expect("a panic ends the program"));
 		if let Some(recall) = &crew.recall {
 			cache.save_steps(&recall.store);
 		}
 	}
-	mark(&mut findings, settings, &root, &paths);
 	let mut checks = Checks::default();
 	if settings.fix {
 		checks = fix(&confirm, settings, &reported, &mut findings, &paths)?;

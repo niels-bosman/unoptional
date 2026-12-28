@@ -77,8 +77,8 @@ impl Confirm {
 		}
 	}
 
-	fn accepted_among(&self, candidates: &Candidates) -> Set<Key> {
-		let accepted = without(candidates, &self.breaking_among(candidates));
+	fn accepted_among(&self, candidates: &Candidates, left_out: Option<&Candidates>) -> Set<Key> {
+		let accepted = without(candidates, &self.breaking_among(candidates, left_out));
 		keys_of(&without(&accepted, &after_an_optional(&accepted)))
 	}
 
@@ -87,12 +87,17 @@ impl Confirm {
 	}
 
 	pub fn accepted(&self, candidates: &[&'static Candidate]) -> Vec<&'static Candidate> {
-		let accepted = self.accepted_among(&candidates.to_vec());
+		let accepted = self.accepted_among(&candidates.to_vec(), None);
 		candidates.iter().copied().filter(|candidate| accepted.contains(&candidate.key)).collect()
 	}
 
 	pub fn confirm(&self, judgements: &[&'static Judgement]) -> Vec<&'static Judgement> {
-		let accepted = self.accepted_among(&judgements.iter().map(|judgement| judgement.candidate).collect());
+		let accepted = self.accepted_among(&judgements.iter().map(|judgement| judgement.candidate).collect(), None);
 		judgements.iter().copied().filter(|judgement| accepted.contains(&judgement.candidate.key)).collect()
+	}
+
+	pub fn breaking_without(&self, left_out: &Candidates, accepted: &Candidates) -> Set<Key> {
+		let still_accepted = self.accepted_among(accepted, Some(left_out));
+		keys_of(&without(accepted, &still_accepted))
 	}
 }

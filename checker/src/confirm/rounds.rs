@@ -112,8 +112,8 @@ impl Confirm {
 		}
 	}
 
-	pub(super) fn breaking_among(&self, candidates: &Candidates) -> Set<Key> {
-		let mut round = self.first_round(candidates);
+	pub(super) fn breaking_among(&self, candidates: &Candidates, left_out: Option<&Candidates>) -> Set<Key> {
+		let mut round = self.first_round(candidates, left_out);
 		while !round.jobs.is_empty() {
 			round = self.check_all(round);
 			self.jobs_for_failing(&mut round);
