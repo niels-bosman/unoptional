@@ -6,7 +6,11 @@ const LIBRARY: Files = {
 	'node_modules/library/index.d.ts': `
 export declare const http: { get<T = any>(url: string): Promise<{ data: T }> }
 export declare function useQuery<T>(options: { queryFn: () => T | Promise<T> }): { data: T }
-export declare function useState<T>(first: T): [T, (next: T) => void]`,
+export declare function useState<T>(first: T): [T, (next: T) => void]
+export type Schema<T> = { output: T }
+export type Infer<S extends Schema<any>> = S['output']
+export declare function object<F extends Record<string, Schema<any>>>(fields: F): Schema<{ [K in keyof F]: Infer<F[K]> }>
+export declare const string: Schema<string>`,
 	'src/load.ts': `export const load = async <T>(url: string): Promise<T> => (await fetch(url)).json()`,
 }
 
@@ -38,7 +42,7 @@ const UNPROVEN: Record<string, Source> = {
 		`const [rows, setRows] = useState<${type}[]>([])\nfetch('a').then(async found => setRows(await found.json()))`,
 }
 
-const IMPORTS = `import { http, useQuery, useState } from 'library'\nimport { load } from './load'`
+const IMPORTS = `import { http, object, string, useQuery, useState, type Infer } from 'library'\nimport { load } from './load'`
 
 const programs = (sources: Record<string, Source>, type: string, use: string, mark: string): Files =>
 	Object.fromEntries(
@@ -46,16 +50,18 @@ const programs = (sources: Record<string, Source>, type: string, use: string, ma
 			`src/${name}${mark === '' ? '' : '-proven'}.ts`,
 			`${IMPORTS}
 type Row = { id: string; made: string }
+const schema = object({ id: string, made: string })
 const show = (made?: string) => made ?? 'never'${mark}
 ${source(type)}
 ${use}
-export const used = [http, useQuery, useState, load]`,
+export const used = [http, useQuery, useState, load, schema]`,
 		]),
 	)
 
 describe.each([
 	['a type with a name', 'Row'],
 	['a type written in place', '{ id: string; made: string }'],
+	['a type made from a schema', 'Infer<typeof schema>'],
 ])('reports only proven data of %s', (_, type) => {
 	test.each([
 		['a loop', `for (const row of rows) show(row.made)`],

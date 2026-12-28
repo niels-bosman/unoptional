@@ -17,7 +17,9 @@ use crate::syntax::*;
 
 fn owners_of(source: &Definition) -> impl Iterator<Item = Key> {
 	let file = source.key.file;
-	type_owners(source.node).map(move |owner| key_in(file, owner))
+	let around = ancestors(source.node).take_while(|&node| !is_function(node));
+	let objects = around.filter(|&node| is(node, Kind::ObjectLiteralExpression));
+	type_owners(source.node).chain(objects).map(move |owner| key_in(file, owner))
 }
 
 fn is_among(doubted: &Set<Key>, source: &Definition) -> bool {
