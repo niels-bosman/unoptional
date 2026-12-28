@@ -75,6 +75,18 @@ export const replaceFiles = (root: string, before: Files, after: Files) => {
 	)
 }
 
+const removeOnceUnused = async (folder: string, tries: number): Promise<void> => {
+	try {
+		rmSync(folder, { recursive: true, force: true })
+	} catch (error) {
+		if (tries === 1) {
+			throw error
+		}
+		await Bun.sleep(100)
+		await removeOnceUnused(folder, tries - 1)
+	}
+}
+
 export const withFolder = async <Result>(files: Files, use: (root: string) => Promise<Result>) => {
 	const root = mkdtempSync(join(tmpdir(), HIDDEN_FOLDER))
 
@@ -84,7 +96,7 @@ export const withFolder = async <Result>(files: Files, use: (root: string) => Pr
 
 		return await use(root)
 	} finally {
-		rmSync(root, { recursive: true })
+		await removeOnceUnused(root, 50)
 	}
 }
 
