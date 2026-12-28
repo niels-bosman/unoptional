@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { UsageError } from './errors.ts'
 import { isRecord, parseJson } from './json.ts'
+import { nodeProblem } from './node.ts'
 
 export type Finding = {
 	kind: 'parameter' | 'prop' | 'field' | 'schema'
@@ -57,6 +58,8 @@ const MOST_MEMORY_WORTH_USING = 12e9
 const MISSING = `unoptional has no checker for ${SYSTEM}. It runs on macOS, Linux and Windows. If you have one of those, install unoptional again, with optional dependencies. In a clone of its repository, run \`npm run build:checker\` first.`
 const CRASHED =
 	'The checker stopped unexpectedly. Please report this at https://github.com/niels-bosman/unoptional/issues'
+const KILLED =
+	'The system stopped the checker, most likely because there was too little memory. Close other programs, or give the machine or container more memory. Or name one tsconfig.json, to check only that part.'
 
 const memoryToUse = () => {
 	const total = Math.min(totalmem(), process.constrainedMemory() || Infinity)
@@ -88,10 +91,12 @@ const ask = async (program: string, settings: Settings, checksLeft: string[]) =>
 		finish('')
 	}
 
-	child.on('error', giveUp).on('close', giveUp)
+	child.on('error', giveUp).on('close', (_, signal) => {
+		finish(signal === 'SIGKILL' ? JSON.stringify({ error: KILLED }) : '')
+	})
 	child.stderr.pipe(process.stderr)
 	child.stdin
-		.on('error', giveUp)
+		.on('error', () => {})
 		.write(`${JSON.stringify({ ...settings, checksLeft, root: resolve(settings.root), memory: memoryToUse() })}\n`)
 	child.stdout.setEncoding('utf8').on('data', (part: string) => {
 		output += part
@@ -110,6 +115,9 @@ const ask = async (program: string, settings: Settings, checksLeft: string[]) =>
 }
 
 const check = async (settings: Settings, checksLeft: string[]): Promise<Report> => {
+	if (nodeProblem !== '') {
+		throw new UsageError(nodeProblem)
+	}
 	const answer = await ask(findProgram(), settings, checksLeft).catch(() => null)
 
 	if (isRecord(answer) && typeof answer.error === 'string') {

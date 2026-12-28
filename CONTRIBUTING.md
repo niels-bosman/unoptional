@@ -59,6 +59,7 @@ Found a wrong report? If a program can show it, add the smallest one to `test/pr
 | `command/`        | Arguments, exit codes, and the text for people and agents                                |
 | `checker.ts`      | Finding, starting and stopping the checker, how much memory it gets, and what goes wrong |
 | `suppressions.ts` | The file with accepted findings                                                          |
+| `node.ts`         | Which version of Node it needs                                                           |
 
 `checker/src/` is the checker, in Rust:
 
