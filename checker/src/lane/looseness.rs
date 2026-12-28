@@ -2,7 +2,7 @@ use tsrs_ast::Kind;
 use tsrs_checker::{LiteralValue, Signature, TypeFlags};
 use tsrs_core::P;
 
-use super::{Lane, Proof, T, parts_of};
+use super::{Lane, Proof, T, members_of};
 use crate::facts::{Key, Set};
 use crate::syntax::*;
 
@@ -41,8 +41,7 @@ fn changes(node: N, name: &str) -> bool {
 
 impl Lane {
 	fn values_of_any_name(&mut self, t: T) -> Vec<T> {
-		let parts = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-		let infos = parts.into_iter().flat_map(|part| self.checker.get_index_infos_of_type_exported(part));
+		let infos = members_of(&t).iter().flat_map(|&part| self.checker.get_index_infos_of_type_exported(part));
 		infos.map(|info| info.value_type()).collect()
 	}
 
@@ -62,8 +61,7 @@ impl Lane {
 		let Some(key) = computed_key(property) else { return true };
 		let t = self.type_at(key);
 		let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
-		let parts = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-		parts.into_iter().any(|part| {
+		members_of(&t).iter().any(|part| {
 			!part.is_string_literal()
 				|| matches!(part.as_literal_type().value(), Some(LiteralValue::String(text)) if text == name)
 		})

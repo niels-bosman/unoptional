@@ -1,7 +1,7 @@
 use tsrs_ast::Kind;
 use tsrs_checker::TypeFlags;
 
-use super::{Definition, Lane, Proof, parts_of};
+use super::{Definition, Lane, Proof, members_of};
 use crate::syntax::*;
 
 fn is_nothing(value: N, proof: Proof) -> bool {
@@ -18,8 +18,7 @@ impl Lane {
 	fn is_yes_or_no(&mut self, value: N) -> bool {
 		let t = self.type_at(value);
 		let t = self.checker.get_non_nullable_type(t);
-		let parts = if t.is_union() { parts_of(t) } else { std::slice::from_ref(&t) };
-		parts.iter().all(|part| part.flags().intersects(TypeFlags::BooleanLike))
+		members_of(&t).iter().all(|part| part.flags().intersects(TypeFlags::BooleanLike))
 	}
 
 	fn is_guarded_by(&mut self, call: N) -> bool {

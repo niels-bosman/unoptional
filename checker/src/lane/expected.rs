@@ -3,7 +3,7 @@ use tsrs_checker::{Signature, TypeFlags};
 use tsrs_core::P;
 
 use super::loopholes::is_unknown;
-use super::{Definition, Lane, Proof, T, parts_of};
+use super::{Definition, Lane, Proof, T, members_of, parts_of};
 use crate::facts::{Key, Set};
 use crate::syntax::{N, is, layers_of, name_of, outermost_layer};
 
@@ -49,7 +49,7 @@ impl Lane {
 			self.signatures_in(own, &mut taken);
 			self.signatures_in(expected, &mut signatures);
 		} else {
-			for &part in if expected.is_union() { parts_of(expected) } else { std::slice::from_ref(&expected) } {
+			for &part in members_of(&expected) {
 				signatures.extend(self.made_signatures(part));
 			}
 		}
@@ -96,8 +96,7 @@ impl Lane {
 		for layer in layers_of(holder) {
 			let t = self.type_at(layer);
 			let t = self.checker.get_base_constraint_of_type(t).unwrap_or(t);
-			let members = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-			for member in members {
+			for &member in members_of(&t) {
 				self.note_offers(member);
 				found.extend(self.properties_among(member, names));
 			}
@@ -130,7 +129,7 @@ impl Lane {
 	) -> Vec<(&'static str, &'static [Definition])> {
 		let Some(expected) = self.asked_of(literal) else { return Vec::new() };
 		let t = self.without_null_or_promise(expected);
-		for &member in if t.is_union() { parts_of(t) } else { std::slice::from_ref(&t) } {
+		for &member in members_of(&t) {
 			self.note_offers(member);
 		}
 		let is_partial = t.alias().and_then(|alias| alias.symbol()).is_some_and(|symbol| symbol.name() == "Partial");

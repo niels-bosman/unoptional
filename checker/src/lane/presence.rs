@@ -2,7 +2,7 @@ use tsrs_ast::{Kind, SymbolFlags};
 use tsrs_checker::TypeFlags;
 
 use super::loopholes::is_filled_unchecked;
-use super::{Lane, Proof, T, is_any, parts_of};
+use super::{Lane, Proof, T, is_any, members_of, parts_of};
 use crate::syntax::*;
 
 const GENERIC: TypeFlags = TypeFlags::TypeParameter
@@ -70,11 +70,10 @@ impl Lane {
 		if is_any(given) || is_any(claimed) {
 			return false;
 		}
-		let whole = |t: T| if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-		let parts = whole(given);
+		let parts = members_of(&given);
 		claimed == given
 			|| (claimed.is_intersection() && parts_of(claimed).contains(&given) && has_check)
-			|| (has_check && whole(claimed).iter().all(|part| parts.contains(part)))
+			|| (has_check && members_of(&claimed).iter().all(|part| parts.contains(part)))
 	}
 
 	pub fn is_needless_spare(&mut self, spare: N, choice: N) -> bool {
