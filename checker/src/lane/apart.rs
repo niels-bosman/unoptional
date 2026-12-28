@@ -1,9 +1,10 @@
+use tsrs_ast::SymbolFlags;
 use tsrs_checker::{Signature, TypeFlags};
 use tsrs_core::P;
 
-use super::{Lane, SEARCH_DEPTH, T, is_any};
+use super::{Lane, Proof, SEARCH_DEPTH, T, is_any, members_of};
 use crate::facts::Key;
-use crate::syntax::N;
+use crate::syntax::{N, is_optional};
 
 fn is_primitive(t: T) -> bool {
 	if t.is_union() {
@@ -96,12 +97,35 @@ impl Lane {
 		found
 	}
 
+	fn may_empty_field(&mut self, holder: T, name: &str) -> bool {
+		self.checker.get_property_of_type(holder, name).is_some_and(|field| {
+			let held = self.checker.get_type_of_symbol(field);
+			!field.flags().intersects(SymbolFlags::Optional) && !self.is_present(held, Proof::OF_TYPES)
+		})
+	}
+
+	fn collect_emptied(&mut self, actual: T, expected: T, found: &mut Vec<Key>) {
+		for taker in members_of(&expected).iter().filter(|taker| taker.flags().intersects(TypeFlags::Object)) {
+			let fields = self.checker.get_properties_of_type(*taker).iter();
+			for field in fields.filter(|field| field.flags().intersects(SymbolFlags::Optional)) {
+				let required = self.definitions_of_symbol(*field).iter().filter(|field| !is_optional(field.node));
+				let mut required = required.map(|field| field.key).peekable();
+				if required.peek().is_some()
+					&& members_of(&actual).iter().any(|&given| self.may_empty_field(given, field.name()))
+				{
+					found.extend(required);
+				}
+			}
+		}
+	}
+
 	fn collect_apart(&mut self, actual: T, expected: T, depth: usize, found: &mut Vec<Key>) {
 		self.types_between(actual, expected, found);
 		if actual == expected || depth == 0 {
 			return;
 		}
 		let expected = self.without_null_or_promise(expected);
+		self.collect_emptied(actual, expected, found);
 		let (mut signatures, mut callers) = (Vec::new(), Vec::new());
 		self.signatures_in(actual, &mut signatures);
 		self.signatures_in(expected, &mut callers);

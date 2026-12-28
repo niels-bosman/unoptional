@@ -1,7 +1,7 @@
 use tsrs_ast::{Kind, SymbolFlags};
 
 use super::inferred::hands_on_what_it_gets;
-use super::{About, Lane, Proof, is_any, parts_of};
+use super::{About, Lane, Proof, is_any, members_of};
 use crate::syntax::*;
 
 pub(super) fn is_called_on(call: N, owner: &str, names: &[&str]) -> bool {
@@ -70,14 +70,12 @@ impl Lane {
 			}
 			let Some(spread) = property.expression() else { continue };
 			let t = self.type_at(spread);
-			let parts = if t.is_union() { parts_of(t).to_vec() } else { vec![t] };
-			let count = parts.len();
-			let held: Vec<_> =
-				parts.into_iter().filter_map(|part| self.checker.get_property_of_type(part, name)).collect();
+			let parts = members_of(&t);
+			let held: Vec<_> = parts.iter().filter_map(|&part| self.checker.get_property_of_type(part, name)).collect();
 			if held.iter().any(|field| field.flags().intersects(SymbolFlags::Optional)) {
 				return true;
 			}
-			if held.len() == count {
+			if held.len() == parts.len() {
 				return false;
 			}
 		}

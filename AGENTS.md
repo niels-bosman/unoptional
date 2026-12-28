@@ -8,7 +8,7 @@ A command that finds optional TypeScript values that every caller supplies.
 
 The rules are in `checker/src`, in Rust. `src` is the command around it, in TypeScript.
 
-A wrong report is the worst bug. When in doubt, stay silent, and prove it with an `expectSilencedBy` test. A test goes through the command, never through a module inside `src` or `checker/src`.
+A wrong report is the worst bug. When in doubt, stay silent, and prove it with a program in `test/programs` or an `expectSilencedBy` test. A test goes through the command, never through a module inside `src` or `checker/src`.
 
 See [the map](CONTRIBUTING.md#how-the-code-is-organised).
 

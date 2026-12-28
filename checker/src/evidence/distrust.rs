@@ -20,6 +20,10 @@ fn owners_of(source: &Definition) -> impl Iterator<Item = Key> {
 	type_owners(source.node).map(move |owner| key_in(file, owner))
 }
 
+fn is_among(doubted: &Set<Key>, source: &Definition) -> bool {
+	doubted.contains(&source.key.of_node()) || owners_of(source).any(|owner| doubted.contains(&owner))
+}
+
 impl Case<'_> {
 	pub(super) fn is_called_unseen(&self, receiver: &Receiver, found: &Ledger) -> bool {
 		let key = &receiver.key;
@@ -80,8 +84,7 @@ impl Case<'_> {
 		let arriving = arriving.filter(|(_, receivers)| receivers.iter().any(|key| unseen.contains(key)));
 		known.distrusted_types.extend(arriving.map(|(key, _)| key));
 		let faked = types_doubted(&known.distrusted_types, &self.ledger.mentions_by_type, &known.types_poured);
-		let is_faked = |source: &&Definition| owners_of(source).any(|owner| faked.contains(&owner));
-		sources.iter().filter(is_faked).map(|source| source.key).collect()
+		sources.iter().filter(|source| is_among(&faked, source)).map(|source| source.key).collect()
 	}
 
 	pub(super) fn doubt_unchecked(&mut self, judged: &[&Candidate]) {
@@ -99,8 +102,7 @@ impl Case<'_> {
 		let fields = self.ledger.sources.values().copied().filter(is_field);
 		let distrusted =
 			types_doubted(&self.ledger.distrusted_types, &self.ledger.mentions_by_type, &self.ledger.types_poured);
-		let is_distrusted = |source: &Definition| owners_of(source).any(|owner| distrusted.contains(&owner));
-		let (doubted, others): (Vec<Definition>, Vec<_>) = fields.partition(is_distrusted);
+		let (doubted, others): (Vec<Definition>, Vec<_>) = fields.partition(|source| is_among(&distrusted, source));
 		let mut filled: Vec<Key> = doubted.iter().map(|source| source.key).collect();
 		if !others.is_empty() {
 			filled.extend(self.filled_unchecked(&others, &self.files_around(&others), false));
