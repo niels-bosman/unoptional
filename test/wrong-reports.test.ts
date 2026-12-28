@@ -48,4 +48,14 @@ describe('still reports by mistake', () => {
 
 		return expectSilencedBy(pick('own'), pick('file'))
 	})
+
+	test.failing('a function in a file that a setting names', () =>
+		expectSilencedBy(
+			{
+				'api/hello.ts': `export default (id: string, size = 2) => [id, size] // ← size`,
+				'src/app.ts': `import hello from '../api/hello'\nhello('a', 3)`,
+			},
+			{ 'vercel.json': '{ "functions": { "api/hello.ts": { "memory": 1024 } } }' },
+		),
+	)
 })
