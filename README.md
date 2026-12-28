@@ -78,6 +78,12 @@ In a monorepo, run it from the root, so that it sees the callers in other packag
 
 It runs on macOS, Linux and Windows, and needs Node 22.18 or newer. Any TypeScript version in your project is fine.
 
+## How often is it wrong?
+
+We ran it on 12 open-source projects that it was not made for, and read 300 of its reports. 2 were wrong, both about a `| null` that a library makes. On 8 of those projects we also ran the tests before and after `--fix`. All 39,688 gave the same result. See [how we measured this](docs/accuracy.md).
+
+Found a false alarm? [Tell us](https://github.com/niels-bosman/unoptional/issues/new?template=false-alarm.yml). A wrong report is the first thing we fix.
+
 ## Make it part of your checks
 
 Install it in your project:
@@ -201,7 +207,7 @@ Read [how it works](docs/how-it-works.md) for how it decides and what it does no
 
 ## Contributing
 
-Found a false alarm? Please [open an issue](https://github.com/niels-bosman/unoptional/issues). See the [contributing guide](CONTRIBUTING.md) to work on the code.
+See the [contributing guide](CONTRIBUTING.md) to work on the code.
 
 ## License
 

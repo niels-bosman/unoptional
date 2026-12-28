@@ -1,0 +1,25 @@
+name: False alarm
+description: It reported an optional that is needed, or --fix broke something
+labels: [bug]
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: What it reported
+      description: The line of the report, or what `--fix` changed.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code that shows it
+      description: As little as you can, with the optional and the place that leaves the value out. A link is fine too.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `npx unoptional --version` prints.
+    validations:
+      required: true
