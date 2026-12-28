@@ -88,6 +88,10 @@ describe.each([
 		],
 		['cards that copy it', `const cards: Card[] = rows.map(row => ({ ...row }))\ncards.map(card => show(card.made))`],
 		[
+			'four types in a row',
+			`type Two = { made: string }\ntype Three = { made: string }\nconst cards: Card[] = rows\nconst twos: Two[] = cards\nconst threes: Three[] = twos.map(({ made }) => ({ made }))\nfor (const three of threes) show(three.made)`,
+		],
+		[
 			'cards added in a loop',
 			`const cards: Card[] = []\nfor (const { made } of rows) cards.push({ made })\ncards.map(card => show(card.made))`,
 		],

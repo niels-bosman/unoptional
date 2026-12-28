@@ -91,7 +91,7 @@ impl Supply {
 		if let Some(holder) = self.last_spread(lane) {
 			return Origins {
 				definitions: lane.definitions_spread(holder, self.name).to_vec(),
-				packages: lane.package_spread(holder, self.name).into_iter().collect(),
+				packages: lane.package_giving(holder, self.name).into_iter().collect(),
 			};
 		}
 		self.value_for(proof).map(|value| lane.origins_of(value, proof)).unwrap_or_default()

@@ -6,7 +6,7 @@ use super::{Lane, SEARCH_DEPTH, T, is_any, parts_of};
 use crate::facts::{Key, Set};
 use crate::syntax::{N, is};
 
-fn symbols_of(t: T) -> impl Iterator<Item = P<Symbol>> {
+pub(super) fn symbols_of(t: T) -> impl Iterator<Item = P<Symbol>> {
 	t.alias().and_then(|alias| alias.symbol()).into_iter().chain(t.symbol())
 }
 
