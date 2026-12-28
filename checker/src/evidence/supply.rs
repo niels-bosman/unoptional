@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use tsrs_ast::Kind;
 
 use crate::facts::Key;
@@ -87,12 +89,12 @@ impl Supply {
 		self.value().map_or(&[], |value| lane.definitions_copied(value))
 	}
 
-	pub fn origins(&self, lane: &mut Lane, proof: Proof) -> Origins {
+	pub fn origins(&self, lane: &mut Lane, proof: Proof) -> Rc<Origins> {
 		if let Some(holder) = self.last_spread(lane) {
-			return Origins {
+			return Rc::new(Origins {
 				definitions: lane.definitions_spread(holder, self.name).to_vec(),
 				packages: lane.package_giving(holder, self.name).into_iter().collect(),
-			};
+			});
 		}
 		self.value_for(proof).map(|value| lane.origins_of(value, proof)).unwrap_or_default()
 	}

@@ -80,7 +80,9 @@ impl Lane {
 		answer
 	}
 
-	pub(super) fn forget_doubts(&mut self) {
+	pub fn forget_nodes(&mut self) {
+		self.types_at.clear();
+		self.origins.clear();
 		self.doubts = Doubts::default();
 	}
 }

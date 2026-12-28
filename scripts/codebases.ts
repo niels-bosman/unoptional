@@ -62,4 +62,11 @@ export const codebases: Record<string, Codebase> = {
 		install: yarn,
 		args: [],
 	},
+	vue: {
+		repository: 'https://github.com/vuejs/core.git',
+		commit: '2f58b13776679d67f1de87f45e148d72ea73ef9e',
+		folder: '.',
+		install: pnpm('12.29.0'),
+		args: [],
+	},
 }
