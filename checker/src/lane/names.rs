@@ -1,10 +1,12 @@
-use tsrs_ast::Kind;
+use tsrs_ast::{Kind, Symbol};
+use tsrs_core::P;
 
 use super::Lane;
-use super::claims::{is_never_set, is_only_claimed, is_read_early, is_set_in_markup};
+use super::claims::{is_filled_later, is_never_set, is_only_claimed, is_read_early};
 use super::doubts::Asked;
 use super::holes::names_a_key;
 use super::later::{Taken, taken_later};
+use super::loopholes::is_filled_unchecked;
 use super::origins::{may_change, values_of};
 use super::proof::{About, Proof};
 use crate::syntax::*;
@@ -16,7 +18,7 @@ impl Lane {
 		{
 			return true;
 		}
-		if is_set_in_markup(declaration)
+		if is_filled_later(declaration)
 			|| (is(declaration, Kind::PropertyDeclaration) && self.is_open_to_markup(declaration))
 		{
 			return true;
@@ -24,6 +26,23 @@ impl Lane {
 		self.remembered((declaration, Asked::Value), proof, |lane| {
 			values_of(declaration).into_iter().any(|value| lane.may_be_absent(value, proof))
 		})
+	}
+
+	pub(super) fn is_field_doubtful(&mut self, field: P<Symbol>, proof: Proof) -> bool {
+		is_filled_unchecked(field)
+			|| field.declarations().iter().any(|&field| match field.kind() {
+				Kind::PropertyAssignment | Kind::ShorthandPropertyAssignment | Kind::PropertyDeclaration => {
+					self.is_made_doubtful(field, proof)
+				}
+				Kind::GetAccessor => self.returns_doubtful(field, proof),
+				_ => false,
+			})
+	}
+
+	fn is_taken_doubtful(&mut self, pattern: N, taken: &str, proof: Proof) -> bool {
+		let t = self.type_at(pattern);
+		let field = self.checker.get_property_of_type(t, taken);
+		field.is_some_and(|field| self.is_field_doubtful(field, proof))
 	}
 
 	fn is_set_to_doubt(&mut self, declaration: N, proof: Proof) -> bool {
@@ -61,6 +80,7 @@ impl Lane {
 				pattern.is_some_and(|pattern| {
 					self.is_looked_up(pattern, taken)
 						|| (proof.against_null && self.is_left_out_by_library(pattern, taken))
+						|| (self.is_declared_as_present(name, proof) && self.is_taken_doubtful(pattern, taken, proof))
 				}) || holder
 					.is_some_and(|holder| self.is_untyped(holder) || self.is_taken_from_doubt(only.node, holder, proof))
 					|| self.front_of_setter(only.node).is_unchecked

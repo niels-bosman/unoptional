@@ -1,7 +1,6 @@
 use tsrs_ast::{Kind, SymbolFlags};
 use tsrs_checker::TypeFlags;
 
-use super::loopholes::is_filled_unchecked;
 use super::{Lane, Proof, T, is_any, members_of, parts_of};
 use crate::syntax::*;
 
@@ -93,7 +92,7 @@ impl Lane {
 	pub fn surely_holds(&mut self, holder: N, name: &str) -> bool {
 		let t = self.type_at(holder);
 		let Some(property) = self.checker.get_property_of_type(t, name) else { return false };
-		if property.flags().intersects(SymbolFlags::Optional) || is_filled_unchecked(property) {
+		if property.flags().intersects(SymbolFlags::Optional) || self.is_field_doubtful(property, Proof::OF_TYPES) {
 			return false;
 		}
 		let t = self.checker.get_type_of_symbol(property);
@@ -107,7 +106,8 @@ impl Lane {
 		}
 		if let Some(property) = self.checker.get_property_of_type(t, name) {
 			let held = self.checker.get_type_of_symbol(property);
-			return !is_filled_unchecked(property) && self.is_present(held, Proof::AGAINST_NULL);
+			return !self.is_field_doubtful(property, Proof::AGAINST_NULL)
+				&& self.is_present(held, Proof::AGAINST_NULL);
 		}
 		!t.flags().intersects(TypeFlags::Any | TypeFlags::Unknown | GENERIC)
 			&& !self.may_empty_by_name(t, Proof::AGAINST_NULL)

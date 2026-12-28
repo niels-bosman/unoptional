@@ -4,7 +4,6 @@ use tsrs_core::P;
 
 use super::apart::is_primitive;
 use super::expected::is_partial;
-use super::loopholes::is_filled_unchecked;
 use super::packages::{is_built_in, is_function_of_platform, package_declaring};
 use super::{Definition, Lane, Origins, Proof, SEARCH_DEPTH, T, is_any, members_of};
 use crate::facts::Set;
@@ -45,7 +44,7 @@ impl Lane {
 		let held = self.checker.get_type_of_symbol(given);
 		let may_be_missing = !proof.against_null && given.flags().intersects(SymbolFlags::Optional);
 		let is_undeclared = given.declarations().is_empty();
-		let is_unsure = is_undeclared || is_filled_unchecked(given) || is_function_of_platform(given);
+		let is_unsure = is_undeclared || is_function_of_platform(given) || self.is_field_doubtful(given, proof);
 		let is_given = !may_be_missing && !is_unsure && self.is_present(held, proof);
 		(!is_given || !field.is_in_partial).then_some(is_given)
 	}

@@ -23,13 +23,26 @@ pub fn is_never_set(field: N) -> bool {
 		&& field.parent().is_some_and(|class| !is_set_in(class))
 }
 
-const DECORATORS_SET_IN_MARKUP: [&str; 4] = ["Input", "Prop", "attr", "property"];
+const DECORATORS_FILLED_LATER: [&str; 12] = [
+	"Input",
+	"Prop",
+	"attr",
+	"property",
+	"BelongsTo",
+	"BelongsToMany",
+	"HasMany",
+	"HasOne",
+	"ManyToMany",
+	"ManyToOne",
+	"OneToMany",
+	"OneToOne",
+];
 
-pub(super) fn is_set_in_markup(field: N) -> bool {
+pub(super) fn is_filled_later(field: N) -> bool {
 	let decorators = children(field).into_iter().filter(|&part| is(part, Kind::Decorator));
 	let made = decorators.filter_map(|decorator| decorator.expression());
 	let mut names = made.map(|made| callee_name(if is_call(made) { callee_of(made) } else { made }));
-	is(field, Kind::PropertyDeclaration) && names.any(|name| DECORATORS_SET_IN_MARKUP.contains(&name))
+	is(field, Kind::PropertyDeclaration) && names.any(|name| DECORATORS_FILLED_LATER.contains(&name))
 }
 
 fn is_set_before(variable: N, reader: N) -> bool {
