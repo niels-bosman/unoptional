@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use crate::evidence::Withheld;
-use crate::workspace::World;
+use crate::workspace::{World, is_sample};
 
 pub struct ConfigProblem {
 	pub config: String,
@@ -33,6 +33,19 @@ impl Skipped {
 			}
 		});
 		Skipped { packages: packages.collect(), configs }
+	}
+
+	pub fn refuse_to_fix(&self) -> Result<(), String> {
+		let unread = self.configs.iter().filter(|unread| !is_sample(&unread.config));
+		let unread: Vec<String> =
+			unread.map(|ConfigProblem { config, problem }| format!("  {config}: {problem}\n")).collect();
+		if unread.is_empty() {
+			return Ok(());
+		}
+		Err(format!(
+			"--fix changed nothing, because TypeScript could not fully read a config. That can hide a caller, which a fix would then break.\n{}  Repair it, or install what it extends. If it is broken on purpose, name each tsconfig.json to check instead.",
+			unread.concat()
+		))
 	}
 
 	pub fn within(mut self, is_covered: impl Fn(&str) -> bool) -> Skipped {

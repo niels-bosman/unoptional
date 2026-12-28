@@ -93,14 +93,17 @@ pub(super) fn merge_programs(configs: Vec<Parsed>) -> Vec<Planned> {
 	alike
 		.map(|alike| {
 			let (first, _) = &alike[0];
-			let config = first.config.clone();
+			let configs = alike.iter().map(|(parsed, _)| parsed.config.clone()).collect();
+			let references: Set<String> =
+				alike.iter().flat_map(|(parsed, _)| parsed.references.iter().cloned()).collect();
+			let references = references.into_iter().collect();
 			if alike.len() == 1 {
-				return Planned { config, files: first.files.clone(), is_gathered: first.has_strays };
+				return Planned { configs, references, files: first.files.clone(), is_gathered: first.has_strays };
 			}
 			let mut known = Set::default();
 			let own = alike.iter().flat_map(|(_, own)| own.iter().cloned());
 			let files = own.chain(globals_of(first)).filter(|file| known.insert(file.clone())).collect();
-			Planned { config, files, is_gathered: true }
+			Planned { configs, references, files, is_gathered: true }
 		})
 		.collect()
 }

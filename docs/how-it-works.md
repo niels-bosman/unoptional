@@ -117,6 +117,8 @@ Without arguments it reads every `tsconfig.json` in the folder. You can name one
 
 When a config is not valid JSON, or extends a file that is not there, you get a warning (`⚠ TypeScript could not fully read …`). The check goes on with the settings that it could read, and the exit code stays the same.
 
+A setting that it could not read can hide a caller. So when there is something to fix, `--fix` changes nothing then, says which config to repair, and exits with code 2. A config in a folder named `fixtures` or `__fixtures__` does not stop it. For a config that is broken on purpose somewhere else, name each `tsconfig.json` to check instead.
+
 Name files or folders to report and fix only those: `npx unoptional src/billing`. It still reads the whole project, so this is not faster, and callers elsewhere still count. A file that no `tsconfig.json` covers is an error, because it was not checked. `--prune-suppressions` always looks at everything, so it takes no files, folders or `tsconfig.json`.
 
 For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A mapper is code from your dependencies that your `tsconfig.json` names, and it runs like a plugin of ESLint or Vite does. So only check a project whose dependencies you trust.
@@ -164,11 +166,11 @@ For Vue, `@chatium/vue-ts-mapper-rs` works as well as `@vue/content-mapper`. A m
 
 ## Exit codes
 
-| Code | Meaning                                           |
-| ---- | ------------------------------------------------- |
-| 0    | Nothing new to change, or only warnings           |
-| 1    | Something to change                               |
-| 2    | The check could not run, and the message says why |
+| Code | Meaning                                                      |
+| ---- | ------------------------------------------------------------ |
+| 0    | Nothing new to change, or only warnings                      |
+| 1    | Something to change                                          |
+| 2    | The check or `--fix` could not run, and the message says why |
 
 ## Speed
 

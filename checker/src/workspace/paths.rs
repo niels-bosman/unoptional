@@ -58,7 +58,7 @@ const TEST_FOLDERS: [&str; 9] =
 const TEST_PARTS: [&str; 11] =
 	["test", "spec", "test-d", "stories", "story", "cy", "e2e", "mock", "mocks", "fixture", "fixtures"];
 
-pub(super) fn is_sample(path: &str) -> bool {
+pub fn is_sample(path: &str) -> bool {
 	folder_of(path).split('/').any(|folder| matches!(folder, "__fixtures__" | "fixtures"))
 }
 
