@@ -11,8 +11,9 @@ use crate::syntax::*;
 const REMADE: CheckFlags = CheckFlags::Mapped.union(CheckFlags::Synthetic);
 
 fn unpacked_from(element: N) -> Option<(N, &'static str)> {
-	let holder = element.parent().filter(|&pattern| is(pattern, Kind::ObjectBindingPattern))?.parent()?;
-	let source = if is(holder, Kind::VariableDeclaration) { holder.initializer()? } else { holder };
+	let pattern = element.parent().filter(|&pattern| is(pattern, Kind::ObjectBindingPattern))?;
+	let holder = pattern.parent()?;
+	let source = if is(holder, Kind::VariableDeclaration) { holder.initializer().unwrap_or(pattern) } else { holder };
 	Some((source, text_of(element.property_name().or(element.name()))))
 }
 

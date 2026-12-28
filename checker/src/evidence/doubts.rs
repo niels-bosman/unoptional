@@ -10,7 +10,7 @@ use super::reach::Reached;
 use super::receivers::{DeclaredReceiver, receiver_of};
 use super::scene::Scene;
 use super::stages::{Case, reversed};
-use crate::facts::{Key, Set, follow_all, relate};
+use crate::facts::{FileId, Key, Set, follow_all, relate};
 use crate::lane::{About, Definition, Proof};
 use crate::syntax::*;
 use crate::workspace::Files;
@@ -28,6 +28,10 @@ fn is_followed(source: &Definition) -> bool {
 		|| source.key.is_told()
 		|| !is(source.node, Kind::Parameter)
 		|| !is_optional(source.node)
+}
+
+pub fn spots_of(file: FileId, around: impl Iterator<Item = N>) -> impl Iterator<Item = (FileId, Name)> {
+	around.flat_map(names_declared_by).map(move |name| (file, Name::Text(name)))
 }
 
 fn scene_of(files: &Files, node: N) -> Scene<'_> {
@@ -88,12 +92,10 @@ impl Case<'_> {
 
 	pub(super) fn files_around(&self, sources: &[Definition]) -> Reached {
 		let declared = sources.iter().filter(|source| !is(source.node, Kind::Parameter) || is_in_signature(source));
-		let spots = declared.flat_map(|source| {
+		self.reach.files_naming(declared.flat_map(|source| {
 			let own = Some(source.node).filter(|&node| is(node, Kind::VariableDeclaration));
-			let named = own.into_iter().chain(ancestors(source.node)).filter(|around| !name_of(*around).is_empty());
-			named.map(|around| (source.key.file, Name::Text(name_of(around))))
-		});
-		self.reach.files_naming(spots)
+			spots_of(source.key.file, own.into_iter().chain(ancestors(source.node)))
+		}))
 	}
 
 	fn sources_feeding(&self, defaults: &Set<Key>, proof: Proof) -> (Vec<Definition>, Set<Key>) {

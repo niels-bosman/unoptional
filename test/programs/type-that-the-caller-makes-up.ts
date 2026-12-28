@@ -13,16 +13,12 @@ const open = <T = Row>(select: ((row: Row) => T) | null = null) => ({
 })
 
 const showName = (name?: string) => name ?? 'no name' // kept: nothing checks what the query returns
-const showCity = (city?: string) => city ?? 'no city' // ← city
 const showOpen = (isOpen?: boolean) => isOpen ?? 'unknown' // ← isOpen
 
 console.log(showOpen(open().isOpen))
 
-for (const { name } of await query<Row[]>('shops')) {
-	console.log(showName(name))
-}
-for (const { city } of await query<Row[]>('shops', async () => [{ name: 'Ada', city: 'Rome' }])) {
-	console.log(showCity(city))
+for (const row of await query<Row[]>('shops')) {
+	console.log(showName(row.name))
 }
 
 export {}
