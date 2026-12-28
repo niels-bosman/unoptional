@@ -110,6 +110,10 @@ fn parts_of(t: T) -> &'static [T] {
 	if t.flags().intersects(TypeFlags::UnionOrIntersection) { t.types() } else { &[] }
 }
 
+fn members_of(t: &T) -> &[T] {
+	if t.is_union() { parts_of(*t) } else { std::slice::from_ref(t) }
+}
+
 impl Lane {
 	pub fn new(program: &'static dyn Program, files: &'static Files) -> Lane {
 		let memory = Region::new_scratch(FIRST_CHUNK);
