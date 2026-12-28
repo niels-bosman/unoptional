@@ -35,6 +35,19 @@ A finding that rests on the types of a package can now be [an optional to check]
 
 So 0.4% of the errors was wrong, most likely between 0.01% and 2%. That one is Hoppscotch, and we fixed it and Trigger.dev after that. A rule that is made for a project says nothing about the next one, so we do not count that here.
 
+## What 0.8.0 adds
+
+0.8.0 finds a field that an object already has before it gets the type, and it sees calls between projects that refer to each other. In the same 12 projects it reports 66 things that 0.7.0 did not. AI agents read all of them:
+
+| Report  | Findings | Right | Wrong |
+| ------- | -------- | ----- | ----- |
+| Error   | 53       | 53    | 0     |
+| Warning | 13       | 12    | 1     |
+
+The wrong one is [`team` of `SlackAccessResultLike`](https://github.com/triggerdotdev/trigger.dev/blob/33ff850594f22d5bb0303c45cc9a5be500c6e039/apps/webapp/app/models/slackOAuthResultLog.ts#L5) in Trigger.dev. Slack sends `null` when an app is installed for a whole organization, and the types of its package do not say so. The report is a warning that names that package, so `--fix` leaves it alone.
+
+We also ran `--fix` again on Bluesky, Jellyfin, tldraw, Umami and Vue. It made 256 fixes. All 23,452 tests gave the same result before and after, and there was no new type error.
+
 ## The projects
 
 | Project                                                                                                   | Kind                        | Findings | Read |
