@@ -94,6 +94,7 @@ Dead checks that were there before are left alone. [Oxlint finds these](../READM
 - **Defaults without a clear type.** `size = 2` becomes `size: number`, but `sizes = [1]` needs a type from you.
 - **Schemas.** Clients outside your repository may leave the value out, and only you can know.
 - **A type with a comment in the part that has to go**, as in `string /* the id */ | null`, so that the comment is not lost.
+- **What only works together with a finding that it leaves alone.** In `(name: string | null = null)`, the `| null` cannot go while the default stays. This also happens when you accepted the other finding, or did not name its file.
 - **Checks that it cannot safely remove.** [See above](#checks-that-a-fix-makes-useless).
 
 If a file changes during the check, it stops before writing.

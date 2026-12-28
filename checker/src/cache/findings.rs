@@ -1,5 +1,6 @@
 use crate::finding::{Finding, Status};
 use crate::recall::{Reader, Writer};
+use crate::tried::Tried;
 
 const MANUAL: u64 = 0;
 
@@ -47,4 +48,15 @@ pub(super) fn read(from: &mut Reader) -> Option<Finding> {
 			_ => Status::Manual,
 		},
 	})
+}
+
+pub(super) fn write_tried(to: &mut Writer, tried: &Tried) {
+	for places in [&tried.together, &tried.stuck] {
+		to.all(places.iter(), |to, &at| to.number(at as u64));
+	}
+}
+
+pub(super) fn read_tried(from: &mut Reader) -> Option<Tried> {
+	let mut places = || from.all(|from| from.number().map(|at| at as usize));
+	Some(Tried { together: places()?, stuck: places()? })
 }

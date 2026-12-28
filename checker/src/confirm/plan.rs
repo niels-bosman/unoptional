@@ -128,7 +128,7 @@ impl Confirm {
 		self.recalled(Job { member, items, candidates, edited, errors: Mutex::default(), purpose: Purpose::Confirm })
 	}
 
-	pub(super) fn first_round(&self, candidates: &Candidates) -> Round {
+	pub(super) fn first_round(&self, candidates: &Candidates, left_out: Option<&Candidates>) -> Round {
 		let members: Vec<usize> = (0..self.crew.members.len()).collect();
 		let planned = parallel(&members, threads(), |&at| {
 			let loaded = &self.crew.members[at].loaded;
@@ -139,7 +139,7 @@ impl Confirm {
 			let testable = without(&present, &untestable);
 			let refused = after_an_optional(&testable);
 			let applied = without(&testable, &refused);
-			let job = self.job(at, applied.clone(), None, &Set::default());
+			let job = self.job(at, applied.clone(), left_out, &Set::default());
 			(untestable.into_iter().chain(refused), job, applied)
 		});
 		let mut round = Round::default();

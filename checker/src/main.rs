@@ -14,6 +14,7 @@ mod recall;
 mod skipped;
 mod syntax;
 mod threads;
+mod tried;
 mod useless;
 mod workspace;
 

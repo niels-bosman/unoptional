@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use crate::check::is_covered;
 use crate::confirm::Confirm;
 use crate::evidence::{Candidate, Judgement, Rewrite, Role};
-use crate::facts::{FileId, Key, Set};
+use crate::facts::FileId;
 use crate::finding::{Checks, Finding, Place, Status, describe_place, read_place};
 use crate::protocol::Settings;
 use crate::useless::{Useless, find_useless};
@@ -112,21 +112,15 @@ pub fn fix(
 	let world = &confirm.crew.world;
 	let found = reported.iter().zip(findings.iter());
 	let fixable = found.filter(|(_, finding)| finding.status == Status::Fixable);
-	let wanted: Vec<&'static Judgement> = fixable.map(|(judgement, _)| *judgement).collect();
-	let fixed = if wanted.len() == reported.len() { wanted } else { confirm.confirm(&wanted) };
-	let mut changes: Vec<&'static Candidate> = fixed.iter().map(|judgement| judgement.candidate).collect();
+	let mut changes: Vec<&'static Candidate> = fixable.map(|(judgement, _)| judgement.candidate).collect();
 	let is_asked = |file: FileId| is_covered(world.files.name(file), paths);
 	let Useless { removals, mut left } = find_useless(confirm, settings, &changes, &is_asked);
 	left.extend(settings.checks_left.iter().filter_map(|place| read_place(world, place)));
 	let removed = removals.len();
 	changes.extend(removals);
 	let left = apply_fixes(&changes, &left, world)?;
-	let fixed: Set<Key> = fixed.iter().map(|judgement| judgement.candidate.key).collect();
-	for (judgement, finding) in reported.iter().zip(findings) {
-		if finding.status == Status::Fixable {
-			let is_fixed = fixed.contains(&judgement.candidate.key);
-			finding.status = if is_fixed { Status::Fixed } else { Status::Manual };
-		}
+	for finding in findings.iter_mut().filter(|finding| finding.status == Status::Fixable) {
+		finding.status = Status::Fixed;
 	}
 	Ok(Checks { removed, left })
 }
