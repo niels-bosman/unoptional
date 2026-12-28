@@ -18,9 +18,9 @@ The checker believes the types of a library, unless they are `any` or have a `?`
 
 ## A way to fix it
 
-Stay silent about `| null` when the value comes straight from a library. That would also stop [an argument that a library may leave out](wrong-report-null-in-an-argument-that-a-library-may-leave-out.md) and [a callback that gets a never](wrong-report-null-from-a-library-that-gives-our-callback-a-never.md).
+Stay silent about `| null` when the value comes straight from a library.
 
-It costs right findings too. In the 75 `| null` findings of the accuracy check, it would remove these 3 wrong ones and about 6 of the 72 others. We did not build it, so measure that again.
+It costs right findings too. In the 75 `| null` findings of the accuracy check, it would remove the 3 wrong ones, of which this is the last one left, and about 6 of the 72 others. We did not build it, so measure that again.
 
 ## When it is done
 

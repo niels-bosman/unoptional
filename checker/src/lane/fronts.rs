@@ -52,6 +52,13 @@ impl Lane {
 		})
 	}
 
+	pub(super) fn is_argument_left_out_by_library(&mut self, parameter: N) -> bool {
+		let Some((function, at)) = place_among_parameters(parameter) else { return false };
+		let given =
+			self.signatures_expected_of(function).into_iter().filter_map(|signature| parameter_at(signature, at));
+		given.filter(|&given| is_optional(given)).any(|given| self.definition_of(given).is_none())
+	}
+
 	pub(super) fn parameters_before(&mut self, parameter: N) -> Vec<Definition> {
 		let Some((function, at)) = place_among_parameters(parameter) else { return Vec::new() };
 		let signatures = self.signatures_expected_of(function);

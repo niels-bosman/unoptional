@@ -1,4 +1,4 @@
-use tsrs_ast::Kind;
+use tsrs_ast::{Kind, Symbol, SymbolFlags};
 use tsrs_checker::{LiteralValue, Signature, TypeFlags};
 use tsrs_core::P;
 
@@ -114,6 +114,22 @@ impl Lane {
 		self.workspace_types_in(own).iter().copied().filter(|key| !allowed.contains(key)).collect()
 	}
 
+	fn may_be_empty(&mut self, field: P<Symbol>) -> bool {
+		let held = self.checker.get_type_of_symbol(field);
+		field.flags().intersects(SymbolFlags::Optional) || !self.is_present(held, Proof::OF_TYPES)
+	}
+
+	fn fields_loosened(&mut self, own: T, allowed: T) -> Vec<Key> {
+		let mut found = Vec::new();
+		for &field in self.checker.get_properties_of_type(allowed) {
+			let kept = self.checker.get_property_of_type(own, field.name());
+			if let Some(kept) = kept.filter(|&kept| self.may_be_empty(field) && !self.may_be_empty(kept)) {
+				found.extend(self.definitions_of_symbol(kept).iter().map(|definition| definition.key));
+			}
+		}
+		found
+	}
+
 	pub(super) fn types_loosened(&mut self, actual: &[P<Signature>], callers: &[P<Signature>]) -> Vec<Key> {
 		let is_method = |caller: &&P<Signature>| {
 			let declaration = caller.declaration();
@@ -171,6 +187,8 @@ impl Lane {
 		if actual == taken || name.is_empty() || !contains(scope, &|node| changes(node, name)) {
 			return Vec::new();
 		}
-		self.types_beyond(actual, taken)
+		let mut found = self.types_beyond(actual, taken);
+		found.extend(self.fields_loosened(actual, taken));
+		found
 	}
 }

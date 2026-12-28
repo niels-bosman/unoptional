@@ -16,13 +16,13 @@ So 0.7% was wrong. With a sample of this size, the real share is most likely bet
 
 "Right" means that every place gives the value, followed back past the types to where it is made. All these wrong ones have the same cause: a library makes the `null`, and no type in the project says so.
 
-- **Hoppscotch**, [`err` of `formatErrorMessage`](https://github.com/hoppscotch/hoppscotch/blob/f690151d3f262c97305f87ddf141c6c39699b21e/packages/hoppscotch-common/src/App.vue#L31). Browsers give `window.onerror` a `null`, where the type says `error?: Error`. See [the gap](gaps/wrong-report-null-in-an-argument-that-a-library-may-leave-out.md).
+- **Hoppscotch**, [`err` of `formatErrorMessage`](https://github.com/hoppscotch/hoppscotch/blob/f690151d3f262c97305f87ddf141c6c39699b21e/packages/hoppscotch-common/src/App.vue#L31). Browsers give `window.onerror` a `null`, where the type says `error?: Error`. No longer reported.
 - **Bluesky**, [`mimeType` of `extFromMime`](https://github.com/bluesky-social/social-app/blob/946700f30a6fcb239e477a9f5eaf3aeffff344b5/src/lib/media/manip.ts#L423). On a phone, `expo-file-system` gives `null` for a file of an unknown type, where its type says `string`. See [the gap](gaps/wrong-report-null-that-the-type-of-a-library-does-not-mention.md).
-- **Trigger.dev**, [`name` of `JsxNode`](https://github.com/triggerdotdev/trigger.dev/blob/33ff850594f22d5bb0303c45cc9a5be500c6e039/apps/docs/lib/remark-deploy-example.ts#L50), not in the sample. The parser of the docs gives `null` for `<>…</>`, and a cast hides that. No page of theirs has one today. See [the gap](gaps/wrong-report-null-from-a-library-that-gives-our-callback-a-never.md).
+- **Trigger.dev**, [`name` of `JsxNode`](https://github.com/triggerdotdev/trigger.dev/blob/33ff850594f22d5bb0303c45cc9a5be500c6e039/apps/docs/lib/remark-deploy-example.ts#L50), not in the sample. The parser of the docs gives `null` for `<>…</>`, and a cast hides that. No page of theirs has one today. No longer reported.
 
 The unclear one is [`attributes` of `findCoreAttributeClash`](https://github.com/directus/directus/blob/7ef25318fc81c6d713b03e8ba2cc78ee1989facf/app/src/rich-text/validate.ts#L220) in Directus. The value comes from extensions that other people write, maybe in plain JavaScript. None in the repository leaves it out.
 
-Later we found [one more kind of wrong report](gaps/wrong-report-an-object-on-a-line-with-an-ignored-type-error.md), outside these findings.
+Later we found one more in Logto, outside these findings: a value that is left out on a line with `// @ts-expect-error`. That is no longer reported either.
 
 ## What is better since 0.6.1
 
@@ -33,7 +33,7 @@ A finding that rests on the types of a package can now be [an optional to check]
 | Error   | 277      | 276   | 1     | 0       |
 | Warning | 23       | 21    | 1     | 1       |
 
-So 0.4% of the errors is wrong, most likely between 0.01% and 2%. Hoppscotch and Trigger.dev are still errors.
+So 0.4% of the errors was wrong, most likely between 0.01% and 2%. That one is Hoppscotch, and we fixed it and Trigger.dev after that. A rule that is made for a project says nothing about the next one, so we do not count that here.
 
 ## The projects
 

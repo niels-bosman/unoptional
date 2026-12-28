@@ -210,6 +210,12 @@ describe('stays silent about a field', () => {
 		],
 		['when a type error is ignored', more(`// @ts-ignore\nexport const box: Box = { width: 1 }`)],
 		['when a type error is expected', more(`// @ts-expect-error\nexport const box: Box = { width: 'wide' }`)],
+		[
+			'when a type error is ignored next to a variable of it',
+			more(
+				`declare const show: (box: Box, size: number) => void\nconst none = { width: 1 }\n// @ts-ignore\nshow(none, '2')`,
+			),
+		],
 		['when a file opts out of checks', more(`// @ts-nocheck\nexport const box: Box = { width: 1 }`)],
 		[
 			'when plain JavaScript uses the type',

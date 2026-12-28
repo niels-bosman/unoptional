@@ -1,6 +1,8 @@
+type Draft = { name?: string }
+
 const shop = { name: 'Ada' }
 const place = { city: 'Paris' }
-const draft: { name?: string } = shop
+const draft: Draft = shop
 
 draft.name = undefined
 

@@ -85,8 +85,9 @@ fn record_unchecked_flows(
 	let literals = || survey.literals.iter().filter(|&&literal| parts.has(literal, survey));
 	let lines = silenced_lines(files.text(survey.id));
 	if !lines.is_empty() {
-		for &literal in literals().filter(|&&literal| is_silenced(literal, survey, &lines)) {
-			ledger.distrusted_types.extend(lane.types_expected_at(literal, suspects));
+		let values = literals().chain(survey.flows.iter().filter(|&&value| parts.has(value, survey)));
+		for &value in values.filter(|&&value| is_silenced(value, survey, &lines)) {
+			ledger.distrusted_types.extend(lane.types_expected_at(value, suspects));
 		}
 	}
 	for &value in survey.flows.iter().filter(|&&value| parts.has(value, survey) && !is_empty_collection(value)) {
