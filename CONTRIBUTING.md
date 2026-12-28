@@ -39,14 +39,15 @@ Use [Conventional Commits](https://www.conventionalcommits.org), such as `fix: f
 
 A missed optional costs nothing. A wrong one costs trust. When in doubt, the code stays silent, and every reason to stay silent has a test.
 
-Tests go through the command only, so the inside can change freely. There are four kinds:
+Tests go through the command only, so the inside can change freely. There are five kinds:
 
 - **Small cases** (`test/*.test.ts`). `expectMarked` takes files in which a line that must be reported ends in `// ← name`. Nothing else may be reported. `expectSilencedBy` proves that a twist hides a finding: the example must be reported without the twist, and must be silent with it. A test can then never pass because the example did not work at all. It makes the twist, takes it away and makes it again in one folder, so each of these cases also proves that the cache sees that change.
+- **Programs** (`test/programs`). One small `.ts` file each, which runs. The test checks which lines are reported, runs `--fix`, and then the program must print the same and still pass the type check. A line that must be reported ends in `// ← name`, and an optional that must stay says why, as `// kept: reason`. To add a test, add a file: `npm test -- test/programs.test.ts -t update-in-a-list` runs one.
 - **Known gaps** (`test/gaps.test.ts`, and `test/wrong-reports.test.ts` for what it reports by mistake). What the checker still misses or gets wrong, in a test that is marked as failing. The same code without the cause is next to it and must be reported, so the test shows exactly what the gap is. Bun tells you when one of them starts to work, and then it moves to a normal test. [docs/gaps](docs/gaps/README.md) has a file for each one: why it is silent, what must stay silent, and a way to fix it.
 - **Example codebases** (`test/codebases`). Complete small apps. Every optional in them is either marked as a finding or says why it stays, as `// kept: reason`. A line with neither fails. Add a folder to add an app.
 - **Real apps** (`test/open-source/apps.ts`). Pinned commits, with every finding checked by hand.
 
-Found a wrong report? Add the smallest `expectSilencedBy` case that shows it, then fix it.
+Found a wrong report? If a program can show it, add the smallest one to `test/programs`. Otherwise, add the smallest `expectSilencedBy` case. Then fix it.
 
 ## How the code is organised
 

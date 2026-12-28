@@ -4,7 +4,7 @@
 	"jsPlugins": ["./lint/plugin.js"],
 	"categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
 	"options": { "typeAware": true },
-	"ignorePatterns": ["dist", "lint", "test/codebases", "test/open-source/.cache"],
+	"ignorePatterns": ["dist", "lint", "test/codebases", "test/programs", "test/open-source/.cache"],
 	"rules": {
 		"house/no-comments": "error",
 		"house/no-undefined-type": "error",

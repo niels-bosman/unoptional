@@ -15,5 +15,5 @@
 		"noEmit": true
 	},
 	"include": ["src", "test", "scripts"],
-	"exclude": ["test/codebases", "test/open-source/.cache"]
+	"exclude": ["test/codebases", "test/programs", "test/open-source/.cache"]
 }
